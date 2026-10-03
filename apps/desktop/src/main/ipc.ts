@@ -3,7 +3,8 @@ import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { createCategory, listCategories } from './repos/categories';
 import { createCustomer, searchCustomers } from './repos/customers';
-import { checkout, getOrder, listOrders, salesSummary } from './repos/orders';
+import { cancelOrder, checkout, confirmPayment, getOrder, listOrders, salesSummary } from './repos/orders';
+import { getSettings, updateSettings } from './repos/settings';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
 import { findSerial, listSerials, listStockHistory } from './repos/stock';
@@ -45,6 +46,12 @@ export function registerIpc(dbPath: string): void {
       get: getOrder,
       list: listOrders,
       summary: salesSummary,
+      confirmPayment,
+      cancel: cancelOrder,
+    },
+    settings: {
+      get: getSettings,
+      update: updateSettings,
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),

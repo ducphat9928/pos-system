@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react';
+import { Landmark, QrCode, Save, Store } from 'lucide-react';
+import { BANKS, findBank } from '@shared/banks';
+import type { ShopSettings } from '@shared/ipc';
+import { sanitizeDescription, validateVietQr } from '@shared/vietqr';
+import { useHotkeys } from '../../hooks/useHotkeys';
+import { useShopSettings } from '../../hooks/useShopSettings';
+import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '../../ui';
+import { VietQrImage } from '../vietqr/VietQrImage';
+import './settings.css';
+
+const SAMPLE_AMOUNT = 10_000;
+
+export function SettingsPage() {
+  const toast = useToast();
+  const { settings, save } = useShopSettings();
+  const [form, setForm] = useState<ShopSettings | null>(settings);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (settings && !form) setForm(settings);
+  }, [settings, form]);
+
+  const dirty = !!form && !!settings && JSON.stringify(form) !== JSON.stringify(settings);
+
+  const submit = async () => {
+    if (!form || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      setForm(await save(form));
+      toast.success('Đã lưu cài đặt');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  useHotkeys({ 'Ctrl+s': () => void submit() });
+
+  if (!form) return null;
+
+  const set = <K extends keyof ShopSettings>(key: K, value: ShopSettings[K]) => setForm((f) => f && { ...f, [key]: value });
+  const bank = findBank(form.bankBin);
+  const qrError = form.bankBin || form.bankAccountNo ? validateVietQr({ bankBin: form.bankBin, accountNo: form.bankAccountNo }) : null;
+  const canPreview = !!form.bankBin && !!form.bankAccountNo && !qrError;
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="Cài đặt"
+        subtitle="Thông tin in trên hoá đơn và tài khoản nhận chuyển khoản VietQR"
+        actions={
+          <Button variant="primary" icon={Save} shortcut="Ctrl S" loading={saving} disabled={!dirty} onClick={() => void submit()}>
+            Lưu thay đổi
+          </Button>
+        }
+      />
+
+      {error && <Alert className="mb">{error}</Alert>}
+
+      <div className="settings-grid">
+        <Stack gap={20}>
+          <Card
+            title={
+              <span className="row">
+                <Store size={18} /> Thông tin cửa hàng
+              </span>
+            }
+            description="Hiển thị trên thanh bên và in trên hoá đơn"
+          >
+            <FormGrid>
+              <Field label="Tên cửa hàng" full>
+                <Input value={form.shopName} placeholder="VD: Linh Kiện PC Minh Phát" onChange={(e) => set('shopName', e.target.value)} />
+              </Field>
+              <Field label="Số điện thoại">
+                <Input value={form.phone} placeholder="VD: 0912 345 678" onChange={(e) => set('phone', e.target.value)} />
+              </Field>
+              <Field label="Lời chào cuối hoá đơn">
+                <Input value={form.receiptFooter} onChange={(e) => set('receiptFooter', e.target.value)} />
+              </Field>
+              <Field label="Địa chỉ" full>
+                <Input value={form.address} placeholder="Số nhà, đường, xã/phường, tỉnh" onChange={(e) => set('address', e.target.value)} />
+              </Field>
+            </FormGrid>
+          </Card>
+
+          <Card
+            title={
+              <span className="row">
+                <Landmark size={18} /> Tài khoản nhận chuyển khoản
+              </span>
+            }
+            description="Dùng để tạo mã VietQR khi khách thanh toán chuyển khoản"
+          >
+            <FormGrid>
+              <Field label="Ngân hàng" full>
+                <Select value={form.bankBin} onChange={(e) => set('bankBin', e.target.value)}>
+                  <option value="">— Chọn ngân hàng —</option>
+                  {BANKS.map((b) => (
+                    <option key={b.bin} value={b.bin}>
+                      {b.shortName} — {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Số tài khoản" error={form.bankAccountNo ? qrError : null}>
+                <Input
+                  className="mono"
+                  inputMode="numeric"
+                  value={form.bankAccountNo}
+                  onChange={(e) => set('bankAccountNo', e.target.value.replace(/\s/g, ''))}
+                />
+              </Field>
+              <Field label="Tên chủ tài khoản" hint="Tự chuyển IN HOA không dấu khi lưu">
+                <Input value={form.bankAccountName} placeholder="VD: NGUYEN VAN A" onChange={(e) => set('bankAccountName', e.target.value)} />
+              </Field>
+            </FormGrid>
+          </Card>
+        </Stack>
+
+        <Card
+          title={
+            <span className="row">
+              <QrCode size={18} /> Xem trước mã QR
+            </span>
+          }
+          description={`Quét thử bằng app ngân hàng — số tiền mẫu ${SAMPLE_AMOUNT.toLocaleString('vi-VN')} ₫`}
+          className="settings-preview"
+        >
+          {canPreview ? (
+            <Stack gap={14} style={{ alignItems: 'center' }}>
+              <VietQrImage bankBin={form.bankBin} accountNo={form.bankAccountNo} amount={SAMPLE_AMOUNT} description="KIEM TRA QR" size={220} />
+              <div className="settings-preview__bank">
+                <b>{bank?.shortName}</b>
+                <span className="mono">{form.bankAccountNo}</span>
+                <span>{sanitizeDescription(form.bankAccountName).toUpperCase() || '—'}</span>
+              </div>
+              <Alert tone="info">Khi quét, app ngân hàng phải hiện đúng tên chủ tài khoản. Nếu sai, kiểm tra lại ngân hàng và số tài khoản.</Alert>
+            </Stack>
+          ) : (
+            <div className="settings-preview__empty">
+              <QrCode size={40} />
+              <span>Chọn ngân hàng và nhập số tài khoản để xem mã QR</span>
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

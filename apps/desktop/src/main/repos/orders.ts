@@ -1,8 +1,9 @@
 import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, PaymentStatus } from '@pos/shared-types';
 import type { CheckoutInput, CheckoutResult, OrderDetail, OrderQuery, SalesSummary } from '@shared/ipc';
-import { getDb, newSyncMeta, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
+import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
 import { getCustomer } from './customers';
 import { getProduct } from './products';
+import { getSettings } from './settings';
 import { getCurrentStaffId } from './staff';
 import { createStockMovement, getSerial, setSerialStatus } from './stock';
 
@@ -167,8 +168,12 @@ export function checkout(input: CheckoutInput): CheckoutResult {
   if (!Array.isArray(input.items) || input.items.length === 0) throw new Error('Giỏ hàng trống');
   if (input.items.length > MAX_LINES) throw new Error('Đơn hàng quá nhiều dòng');
   if (!isMoney(input.discount)) throw new Error('Giảm giá đơn không hợp lệ');
-  if (input.payment?.method !== 'cash') throw new Error('Phương thức thanh toán không hợp lệ');
-  if (!isMoney(input.payment.received)) throw new Error('Số tiền khách đưa không hợp lệ');
+  const payment = input.payment;
+  if (payment?.method !== 'cash' && payment?.method !== 'vietqr') throw new Error('Phương thức thanh toán không hợp lệ');
+  if (payment.method === 'cash' && !isMoney(payment.received)) throw new Error('Số tiền khách đưa không hợp lệ');
+  if (payment.method === 'vietqr' && !getSettings().bankAccountNo) {
+    throw new Error('Chưa cài đặt tài khoản ngân hàng nhận chuyển khoản');
+  }
 
   return transaction(() => {
     const db = getDb();
@@ -219,18 +224,21 @@ export function checkout(input: CheckoutInput): CheckoutResult {
     const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
     if (input.discount > subtotal) throw new Error('Giảm giá đơn lớn hơn tạm tính');
     const total = subtotal - input.discount;
-    if (input.payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
+    if (payment.method === 'cash' && payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
+    if (payment.method === 'vietqr' && total <= 0) throw new Error('Đơn 0 đồng không cần chuyển khoản');
+    const paidNow = payment.method === 'cash';
 
     const meta = newSyncMeta();
     const code = nextOrderCode();
     db.prepare(
       `INSERT INTO orders (id, created_at, updated_at, deleted_at, version, device_id,
         code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
-      code, input.customerId, getCurrentStaffId(), subtotal, input.discount, total, total,
-      input.note?.trim() || null, meta.createdAt,
+      code, input.customerId, getCurrentStaffId(), paidNow ? 'paid' : 'pending_payment',
+      subtotal, input.discount, total, paidNow ? total : 0,
+      input.note?.trim() || null, paidNow ? meta.createdAt : null,
     );
 
     const insertItem = db.prepare(
@@ -257,13 +265,77 @@ export function checkout(input: CheckoutInput): CheckoutResult {
       if (l.serialId) setSerialStatus(l.serialId, 'sold', meta.id);
     }
 
+    // Hàng được trừ kho ngay cả khi chờ chuyển khoản (giữ hàng); huỷ đơn sẽ trả lại.
     const pm = newSyncMeta();
     db.prepare(
       `INSERT INTO payments (id, created_at, updated_at, deleted_at, version, device_id,
         order_id, method, amount, status, bank_txn_id, confirmed_at)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, 'cash', ?, 'confirmed', NULL, ?)`,
-    ).run(pm.id, pm.createdAt, pm.updatedAt, pm.deviceId, meta.id, total, pm.createdAt);
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, NULL, ?)`,
+    ).run(
+      pm.id, pm.createdAt, pm.updatedAt, pm.deviceId, meta.id, payment.method, total,
+      paidNow ? 'confirmed' : 'pending', paidNow ? pm.createdAt : null,
+    );
 
-    return { ...getOrder(meta.id)!, change: input.payment.received - total };
+    return { ...getOrder(meta.id)!, change: payment.method === 'cash' ? payment.received - total : 0 };
+  });
+}
+
+function getPendingOrder(orderId: ID): OrderDetail {
+  const detail = getOrder(orderId);
+  if (!detail) throw new Error('Không tìm thấy đơn hàng');
+  if (detail.order.status !== 'pending_payment') {
+    throw new Error(`Đơn ${detail.order.code} không ở trạng thái chờ thanh toán`);
+  }
+  return detail;
+}
+
+const BUMP = 'updated_at = ?, version = version + 1, device_id = ?, dirty = 1';
+
+/**
+ * Xác nhận đã nhận tiền chuyển khoản (thu ngân bấm tay, hoặc webhook ngân hàng sau này).
+ * Gọi lại với đơn đã thanh toán sẽ báo lỗi — tránh ghi nhận hai lần.
+ */
+export function confirmPayment(orderId: ID, bankTxnId: string | null = null): OrderDetail {
+  return transaction(() => {
+    const { order, payments } = getPendingOrder(orderId);
+    const now = nowIso();
+    const db = getDb();
+    db.prepare(`UPDATE orders SET status = 'paid', paid_amount = total, paid_at = ?, ${BUMP} WHERE id = ?`).run(
+      now, now, getDeviceId(), order.id,
+    );
+    for (const p of payments.filter((p) => p.status === 'pending')) {
+      db.prepare(`UPDATE payments SET status = 'confirmed', confirmed_at = ?, bank_txn_id = ?, ${BUMP} WHERE id = ?`).run(
+        now, bankTxnId?.trim() || null, now, getDeviceId(), p.id,
+      );
+    }
+    return getOrder(order.id)!;
+  });
+}
+
+/** Huỷ đơn chờ thanh toán: hoàn kho từng dòng và trả serial về kho. */
+export function cancelOrder(orderId: ID, reason: string | null = null): OrderDetail {
+  return transaction(() => {
+    const { order, items, payments } = getPendingOrder(orderId);
+    const now = nowIso();
+    const db = getDb();
+    for (const item of items) {
+      const serial = item.serialId ? getSerial(item.serialId) : null;
+      createStockMovement({
+        productId: item.productId,
+        serialId: item.serialId,
+        type: 'return',
+        qtyChange: item.qty,
+        unitCost: serial?.costPrice ?? getProduct(item.productId)?.costPrice ?? 0,
+        refId: order.id,
+        note: `Huỷ ${order.code}`,
+      });
+      if (item.serialId) setSerialStatus(item.serialId, 'in_stock', null);
+    }
+    const note = [order.note, reason?.trim() && `Huỷ: ${reason.trim()}`].filter(Boolean).join(' · ') || null;
+    db.prepare(`UPDATE orders SET status = 'cancelled', note = ?, ${BUMP} WHERE id = ?`).run(note, now, getDeviceId(), order.id);
+    for (const p of payments.filter((p) => p.status === 'pending')) {
+      db.prepare(`UPDATE payments SET status = 'failed', ${BUMP} WHERE id = ?`).run(now, getDeviceId(), p.id);
+    }
+    return getOrder(order.id)!;
   });
 }

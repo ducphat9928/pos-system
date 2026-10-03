@@ -9,7 +9,8 @@ interface Props {
 }
 
 export function CheckoutSuccessModal({ result, onNewOrder }: Props) {
-  const { order, change, customer } = result;
+  const { order, change, customer, payments } = result;
+  const isTransfer = payments.some((p) => p.method === 'vietqr');
   return (
     <Modal
       title="Thanh toán thành công"
@@ -32,24 +33,33 @@ export function CheckoutSuccessModal({ result, onNewOrder }: Props) {
         <div className="success__icon">
           <CheckCircle2 size={36} />
         </div>
-        <h2 className="success__title">Thanh toán thành công</h2>
+        <h2 className="success__title">{isTransfer ? 'Đã nhận chuyển khoản' : 'Thanh toán thành công'}</h2>
         <div className="success__code mono">{order.code}</div>
         {customer && <div className="muted">Khách: {customer.name}</div>}
 
-        <div className="success__rows">
-          <div className="pay-row">
-            <span className="muted">Tổng tiền</span>
-            <b>{formatVnd(order.total)} ₫</b>
+        {isTransfer ? (
+          <div className="success__change">
+            <span>Đã nhận</span>
+            <strong>{formatVnd(order.total)} ₫</strong>
           </div>
-          <div className="pay-row">
-            <span className="muted">Khách đưa</span>
-            <span>{formatVnd(order.total + change)} ₫</span>
-          </div>
-        </div>
-        <div className="success__change">
-          <span>Tiền thừa</span>
-          <strong>{formatVnd(change)} ₫</strong>
-        </div>
+        ) : (
+          <>
+            <div className="success__rows">
+              <div className="pay-row">
+                <span className="muted">Tổng tiền</span>
+                <b>{formatVnd(order.total)} ₫</b>
+              </div>
+              <div className="pay-row">
+                <span className="muted">Khách đưa</span>
+                <span>{formatVnd(order.total + change)} ₫</span>
+              </div>
+            </div>
+            <div className="success__change">
+              <span>Tiền thừa</span>
+              <strong>{formatVnd(change)} ₫</strong>
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

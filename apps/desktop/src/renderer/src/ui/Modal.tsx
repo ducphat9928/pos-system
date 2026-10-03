@@ -18,6 +18,10 @@ interface ModalProps {
   hideHeader?: boolean;
   /** Không đóng khi bấm ra ngoài (tránh mất dữ liệu đang nhập dở). */
   dismissable?: boolean;
+  /** false: ẩn nút X và bỏ qua Esc — buộc người dùng chọn một nút ở chân modal. */
+  closable?: boolean;
+  /** Phím tắt chỉ chạy khi modal này nằm trên cùng, vd { F9: confirm }. */
+  hotkeys?: Record<string, () => void>;
   children: ReactNode;
 }
 
@@ -31,6 +35,8 @@ export function Modal({
   onSubmit,
   hideHeader,
   dismissable = true,
+  closable = true,
+  hotkeys,
   children,
 }: ModalProps) {
   const [id] = useState(allocModalId);
@@ -38,7 +44,7 @@ export function Modal({
     pushModal(id);
     return () => popModal(id);
   }, [id]);
-  useHotkeys({ Escape: onClose }, { modalId: id });
+  useHotkeys({ ...hotkeys, ...(closable ? { Escape: onClose } : {}) }, { modalId: id });
 
   const content = (
     <>
@@ -48,7 +54,7 @@ export function Modal({
             <h2 className="ui-modal__title">{title}</h2>
             {subtitle && <p className="ui-modal__subtitle">{subtitle}</p>}
           </div>
-          <IconButton icon={X} label="Đóng (Esc)" size="sm" onClick={onClose} />
+          {closable && <IconButton icon={X} label="Đóng (Esc)" size="sm" onClick={onClose} />}
         </div>
       )}
       <div className="ui-modal__body">{children}</div>
@@ -62,7 +68,7 @@ export function Modal({
   };
 
   return createPortal(
-    <div className="ui-modal-backdrop" onMouseDown={dismissable ? onClose : undefined}>
+    <div className="ui-modal-backdrop" onMouseDown={dismissable && closable ? onClose : undefined}>
       {onSubmit ? (
         <form className={cx('ui-modal', `ui-modal--${size}`)} onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
           {content}
