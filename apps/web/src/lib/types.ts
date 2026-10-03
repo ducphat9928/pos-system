@@ -179,3 +179,93 @@ export interface ShopBankEvent {
   orderCode: string | null;
   transactedAt: string;
 }
+
+// ---------- Thiết bị phần cứng (bước G) ----------
+
+export type DeviceType = 'printer_k80' | 'printer_label' | 'scanner' | 'cash_drawer' | 'pos_pc' | 'display' | 'iot' | 'other';
+export type DeviceStatus = 'in_stock' | 'installed' | 'repairing' | 'returned' | 'retired';
+
+export const DEVICE_TYPE: Record<DeviceType, string> = {
+  printer_k80: 'Máy in bill K80',
+  printer_label: 'Máy in tem',
+  scanner: 'Máy quét mã vạch',
+  cash_drawer: 'Két tiền',
+  pos_pc: 'Máy POS / PC',
+  display: 'Màn hình phụ',
+  iot: 'Loa / IoT',
+  other: 'Khác',
+};
+
+export const DEVICE_STATUS: Record<DeviceStatus, { label: string; tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' }> = {
+  in_stock: { label: 'Trong kho', tone: 'primary' },
+  installed: { label: 'Đang dùng tại shop', tone: 'success' },
+  repairing: { label: 'Đang bảo hành', tone: 'warning' },
+  returned: { label: 'Trả nhà phân phối', tone: 'neutral' },
+  retired: { label: 'Thanh lý', tone: 'neutral' },
+};
+
+export const DEVICE_EVENT: Record<string, string> = {
+  stocked: 'Nhập kho',
+  sold: 'Bán cho shop',
+  warranty_in: 'Nhận bảo hành',
+  warranty_out: 'Trả máy bảo hành',
+  loaned: 'Cho shop mượn',
+  loan_returned: 'Thu hồi máy mượn',
+  returned: 'Trả nhà phân phối',
+  retired: 'Thanh lý',
+  note: 'Ghi chú',
+};
+
+export interface DeviceModel {
+  id: string;
+  type: DeviceType;
+  brand: string;
+  model: string;
+  costPrice: number;
+  salePrice: number;
+  warrantyMonths: number;
+  isActive: boolean;
+  inStock: number;
+}
+
+export interface Device {
+  id: string;
+  serial: string;
+  status: DeviceStatus;
+  ownership: 'stock' | 'sold' | 'loan';
+  tenantId: string | null;
+  tenantName: string | null;
+  tenantCode: string | null;
+  modelId: string;
+  type: DeviceType;
+  brand: string;
+  model: string;
+  costPrice: number;
+  soldPrice: number | null;
+  invoiceId: string | null;
+  invoiceCode: string | null;
+  invoiceStatus: InvoiceStatus | null;
+  soldAt: string | null;
+  warrantyUntil: string | null;
+  repairSince: string | null;
+  loanForId: string | null;
+  loanForSerial: string | null;
+  loanDeviceId: string | null;
+  loanDeviceSerial: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface DeviceEvent {
+  id: string;
+  type: string;
+  note: string | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+  tenantName: string | null;
+  actorName: string | null;
+}
+
+export interface DeviceDetail extends Device {
+  events: DeviceEvent[];
+}

@@ -243,6 +243,68 @@ export async function disableShopBankWebhook(tenantId: string): Promise<ActionRe
   return { ok: true, message: 'Đã tắt webhook ngân hàng' };
 }
 
+// ---------- Thiết bị (bước G) ----------
+
+type Done<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function devCall<T extends object>(path: string, method: string, body: unknown, revalidate: string[]): Promise<Done<T>> {
+  let out: T;
+  try {
+    out = await backend<T>(path, { method, body });
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+  for (const p of ['/admin/devices', ...revalidate]) revalidatePath(p);
+  return { ok: true, ...out };
+}
+
+export interface DeviceModelInput {
+  type: string;
+  brand: string;
+  model: string;
+  costPrice: number;
+  salePrice: number;
+  warrantyMonths: number;
+  isActive: boolean;
+}
+
+export async function saveDeviceModel(id: string | null, input: DeviceModelInput) {
+  return devCall(id ? `/admin/device-models/${encodeURIComponent(id)}` : '/admin/device-models', id ? 'PATCH' : 'POST', input, ['/admin/devices/models']);
+}
+
+export async function stockDevices(modelId: string, serials: string[], note: string) {
+  return devCall<{ created: number }>('/admin/devices/bulk', 'POST', { modelId, serials, note }, ['/admin/devices/models']);
+}
+
+export async function sellDevices(tenantId: string, items: { deviceId: string; price: number }[], createInvoice: boolean, note: string) {
+  return devCall<{ invoice: { id: string; code: string; total: number } | null }>(
+    '/admin/devices/sell',
+    'POST',
+    { tenantId, items, createInvoice, note },
+    [`/admin/tenants/${tenantId}`, '/admin/invoices', '/admin/devices/models'],
+  );
+}
+
+export async function deviceWarrantyIn(id: string, note: string, loanDeviceId: string | null) {
+  return devCall(`/admin/devices/${encodeURIComponent(id)}/warranty-in`, 'POST', { note, loanDeviceId }, [`/admin/devices/${id}`]);
+}
+
+export async function deviceWarrantyOut(id: string, note: string, repairFee: number) {
+  return devCall<{ invoice: { id: string; code: string } | null }>(`/admin/devices/${encodeURIComponent(id)}/warranty-out`, 'POST', { note, repairFee }, [
+    `/admin/devices/${id}`,
+    '/admin/invoices',
+  ]);
+}
+
+export async function disposeDevice(id: string, to: 'returned' | 'retired', note: string) {
+  return devCall(`/admin/devices/${encodeURIComponent(id)}/dispose`, 'POST', { to, note }, [`/admin/devices/${id}`]);
+}
+
+export async function addDeviceNote(id: string, note: string) {
+  return devCall(`/admin/devices/${encodeURIComponent(id)}/notes`, 'POST', { note }, [`/admin/devices/${id}`]);
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {
