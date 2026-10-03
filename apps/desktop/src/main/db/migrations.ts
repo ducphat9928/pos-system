@@ -143,4 +143,17 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX cash_entries_occurred_idx ON cash_entries(occurred_at);
   `,
+
+  // 4 — gộp dữ liệu trùng khoá khi đồng bộ (bước M): id bản bị gộp → id bản gốc
+  `
+  CREATE TABLE sync_aliases (
+    entity    TEXT NOT NULL,
+    from_id   TEXT NOT NULL,
+    to_id     TEXT NOT NULL,
+    label     TEXT,
+    merged_at TEXT NOT NULL,
+    PRIMARY KEY (entity, from_id)
+  );
+  CREATE INDEX sync_aliases_merged_idx ON sync_aliases(merged_at);
+  `,
 ];

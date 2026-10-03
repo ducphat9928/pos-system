@@ -12,6 +12,7 @@ git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
 pnpm test:backend               # kỳ vọng 100/100 pass (cần Postgres + apps/backend/.env)
+pnpm test:desktop               # kỳ vọng 7/7 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -30,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L. Backend 100/100 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L, M. Backend 100/100 test, desktop 7/7.
 
 | Khối | Có gì |
 |---|---|
@@ -57,7 +58,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 3 | ~~**K3** Triển khai backend + web + sao lưu Postgres~~ ✅ | `feat/deploy` | xong |
 | 4 | ~~**K4** Log lỗi & sao lưu SQLite tự động trên desktop~~ ✅ | `feat/desktop-ops` | xong |
 | 5 | ~~**L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn)~~ ✅ | `feat/web-admin-dashboard` | xong |
-| 6 | **M** Gộp dữ liệu trùng khoá khi đồng bộ | `fix/sync-unique-merge` | vừa |
+| 6 | ~~**M** Gộp dữ liệu trùng khoá khi đồng bộ~~ ✅ | `fix/sync-unique-merge` | xong |
 | 7 | **N** SMS dự phòng khi không gửi được Zalo | `feat/notify-sms` | nhỏ (chờ chọn nhà mạng) |
 | 8 | **G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động | `feat/devices-photos`, `feat/web-tech-mobile` | vừa |
 | 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
@@ -101,7 +102,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Web: các thẻ số liệu + bảng "Sắp hết hạn" (link sang trang shop).
 - Thêm test backend cho phép tính MRR.
 
-### M — Gộp dữ liệu trùng khoá khi đồng bộ
+### M — Gộp dữ liệu trùng khoá khi đồng bộ ✅ (xong — `src/main/sync-apply.ts`)
 - Hiện tại: `apps/desktop/src/main/sync.ts` (khối `catch` trong vòng áp bản ghi kéo về) **bỏ qua** bản ghi vi phạm UNIQUE (vd cùng SKU / barcode tạo ở hai máy) và chỉ đếm `status.conflicts`.
 - Hướng làm: khi trùng khoá duy nhất ở `products` (sku/barcode), `categories` (tên), `customers` (SĐT):
   1. Coi bản ghi có `created_at` sớm hơn là bản gốc;
@@ -136,4 +137,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K, L đã xong, tiếp theo **M**.
+5. Bước tiếp theo bắt đầu từ đâu — K, L, M đã xong, tiếp theo **N** (cần chọn nhà cung cấp SMS).

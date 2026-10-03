@@ -13,6 +13,7 @@
     "dist:desktop": "pnpm --filter @pos/desktop dist",
     "db:setup": "pnpm --filter @pos/backend db:setup && pnpm --filter @pos/backend db:seed",
     "test:backend": "pnpm --filter @pos/backend test",
+    "test:desktop": "pnpm --filter @pos/desktop test",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },
