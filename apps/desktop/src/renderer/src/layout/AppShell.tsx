@@ -18,10 +18,12 @@ interface AppShellProps<T extends string> {
   active: T;
   onNavigate: (id: T) => void;
   shopName?: string;
+  /** Dải thông báo trên cùng vùng nội dung (vd hạn gói). */
+  banner?: ReactNode;
   children: ReactNode;
 }
 
-export function AppShell<T extends string>({ nav, active, onNavigate, shopName, children }: AppShellProps<T>) {
+export function AppShell<T extends string>({ nav, active, onNavigate, shopName, banner, children }: AppShellProps<T>) {
   return (
     <div className="shell">
       <nav className="sidebar">
@@ -52,7 +54,10 @@ export function AppShell<T extends string>({ nav, active, onNavigate, shopName, 
           ))}
         </div>
       </nav>
-      <main className="shell__main">{children}</main>
+      <main className="shell__main">
+        {banner}
+        <div className="shell__content">{children}</div>
+      </main>
     </div>
   );
 }

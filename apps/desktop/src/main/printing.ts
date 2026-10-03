@@ -3,6 +3,7 @@ import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
 import { receiptHtml, testPageHtml, type ReceiptOptions } from '@shared/receipt';
 import { getDb } from './db/database';
+import { assertCanPrint } from './license';
 import { getOrder } from './repos/orders';
 import { getSettings } from './repos/settings';
 
@@ -81,6 +82,7 @@ async function printHtml(html: string, settings: PrinterSettings): Promise<void>
 export async function printOrder(orderId: ID, opts: Omit<ReceiptOptions, 'paperWidth'> = {}): Promise<void> {
   const detail = getOrder(orderId);
   if (!detail) throw new Error('Không tìm thấy đơn hàng');
+  assertCanPrint(detail.order.createdAt);
   const settings = getPrinterSettings();
   await printHtml(receiptHtml(detail, getSettings(), { ...opts, paperWidth: settings.paperWidth }), settings);
 }

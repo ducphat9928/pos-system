@@ -5,6 +5,7 @@ import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { SalesPage } from './features/sales/SalesPage';
+import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from './hooks/useShopSettings';
@@ -49,7 +50,7 @@ export function App() {
   useHotkeys(Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])));
 
   return (
-    <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName}>
+    <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName} banner={<ExpiryBanner />}>
       {/* Bán hàng luôn mounted để giữ giỏ hàng khi chuyển sang trang khác. */}
       <div hidden={page !== 'sales'} style={{ height: '100%' }}>
         <SalesPage

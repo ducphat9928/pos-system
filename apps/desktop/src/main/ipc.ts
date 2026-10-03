@@ -7,7 +7,7 @@ import { createCustomer, searchCustomers } from './repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from './repos/orders';
 import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
-import { activate, getBilling, getLicenseState, refreshLicense, renew } from './license';
+import { activate, applyUnlock, beginSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
 import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
@@ -70,6 +70,9 @@ export function registerIpc(dbPath: string): void {
       refresh: refreshLicense,
       billing: getBilling,
       renew,
+      applyUnlock,
+      useSoftLockToday,
+      beginSale,
     },
     data: {
       exportExcel,

@@ -2,6 +2,7 @@ import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, Payment
 import type { SQLInputValue } from 'node:sqlite';
 import type { CheckoutInput, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
+import { assertCanCheckout } from '../license';
 import { getCustomer, normalizePhone } from './customers';
 import { getProduct } from './products';
 import { getSettings } from './settings';
@@ -230,6 +231,7 @@ export function checkout(input: CheckoutInput): CheckoutResult {
   if (payment.method === 'vietqr' && !getSettings().bankAccountNo) {
     throw new Error('Chưa cài đặt tài khoản ngân hàng nhận chuyển khoản');
   }
+  assertCanCheckout();
 
   return transaction(() => {
     const db = getDb();

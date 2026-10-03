@@ -2,7 +2,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import type { ID, Product, TrackingMode } from '@pos/shared-types';
 import type { ProductInput, ProductQuery } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
-import { requireFeature } from '../license';
+import { assertCanAddProduct, requireFeature } from '../license';
 import { createStockMovement } from './stock';
 
 interface ProductRow extends SyncRow {
@@ -121,6 +121,7 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
   }
   if (input.trackingMode === 'serial') requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
   return transaction(() => {
+    assertCanAddProduct((getDb().prepare('SELECT COUNT(*) AS n FROM products WHERE deleted_at IS NULL').get() as { n: number }).n);
     assertUnique(input, null);
     const meta = newSyncMeta();
     getDb()
