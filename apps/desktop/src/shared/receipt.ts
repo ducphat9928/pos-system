@@ -45,7 +45,7 @@ export function escapeHtml(s: string): string {
 }
 
 export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: ReceiptOptions): string {
-  const { order, items, payments, customer, staffName } = detail;
+  const { order, items, payments, customer, staffName, tableName } = detail;
   const e = escapeHtml;
   const width = PRINTABLE_MM[opts.paperWidth];
   const small = opts.paperWidth === 58;
@@ -78,7 +78,9 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
           : '')
       : order.status === 'cancelled'
         ? '<div class="stamp">ĐƠN ĐÃ HUỶ</div>'
-        : '';
+        : order.status === 'draft'
+          ? '<div class="stamp">PHIẾU TẠM TÍNH — CHƯA THANH TOÁN</div>'
+          : '';
 
   return `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><title>${e(order.code)}</title>
@@ -115,6 +117,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   ${statusNote}
   <hr>
   <table class="kv">
+    ${tableName ? `<tr><td>Bàn</td><td class="b">${e(tableName)}</td></tr>` : ''}
     <tr><td>Thời gian</td><td>${dateTime(soldAt)}</td></tr>
     ${staffName ? `<tr><td>Thu ngân</td><td>${e(staffName)}</td></tr>` : ''}
     <tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>
