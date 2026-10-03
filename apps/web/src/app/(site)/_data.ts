@@ -1,12 +1,19 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import 'server-only';
 import { backend } from '@/lib/backend';
-import { Landing, type PublicPlan } from './Landing';
 
-export const metadata: Metadata = {
-  title: 'POS bán hàng giá tốt — VietQR tự động, in bill K80, chạy cả khi mất mạng',
-  description: 'Phần mềm bán hàng cho shop linh kiện, điện thoại, tạp hoá, F&B. Không phí khởi tạo, đóng theo tháng, VietQR tự gạch nợ.',
-};
+/** Trang giới thiệu công khai (landing): bảng giá lấy từ backend, liên hệ từ .env. */
+
+export interface PublicPlan {
+  code: string;
+  name: string;
+  vertical: 'retail' | 'fnb';
+  description: string | null;
+  priceMonthly: number;
+  priceSemiannual: number;
+  priceYearly: number;
+  limits: { maxPosDevices?: number | null; maxStaff?: number | null };
+  features: Record<string, boolean>;
+}
 
 /** Giá dự phòng khi chưa kết nối được backend (BOOTSTRAPPED_POS_PLAN mục 2). */
 const FALLBACK: PublicPlan[] = [
@@ -16,23 +23,21 @@ const FALLBACK: PublicPlan[] = [
   { code: 'fnb_pro', name: 'F&B / Spa Chuyên nghiệp', vertical: 'fnb', description: 'Định lượng nguyên vật liệu, màn hình bếp (KDS), hoa hồng thợ/KTV', priceMonthly: 189000, priceSemiannual: 1077000, priceYearly: 1890000, limits: { maxPosDevices: 3 }, features: {} },
 ];
 
-export default async function Home() {
-  let plans = FALLBACK;
+export async function getPlans(): Promise<PublicPlan[]> {
   try {
-    plans = await backend<PublicPlan[]>('/public/plans', { auth: false });
+    return await backend<PublicPlan[]>('/public/plans', { auth: false });
   } catch {
-    /* backend chưa chạy → dùng bảng giá dự phòng */
+    return FALLBACK; // backend chưa chạy → bảng giá dự phòng
   }
-  return (
-    <>
-      <Landing plans={plans} contactPhone={process.env['PUBLIC_CONTACT_PHONE'] ?? ''} contactZalo={process.env['PUBLIC_CONTACT_ZALO'] ?? ''} />
-      <footer className="landing__footer">
-        <span>© {new Date().getFullYear()} POS Linh kiện</span>
-        <span className="row" style={{ gap: 16 }}>
-          <Link href="/portal/login">Cổng chủ cửa hàng</Link>
-          <Link href="/login">Quản trị</Link>
-        </span>
-      </footer>
-    </>
-  );
 }
+
+/** Giá thấp nhất mỗi tháng (gói Bán lẻ Bình dân) — dùng ở tiêu đề các trang. */
+export async function lowestMonthly(): Promise<number> {
+  const plans = await getPlans();
+  return Math.min(...plans.map((p) => p.priceMonthly));
+}
+
+export const contact = {
+  phone: process.env['PUBLIC_CONTACT_PHONE'] ?? '',
+  zalo: process.env['PUBLIC_CONTACT_ZALO'] ?? '',
+};

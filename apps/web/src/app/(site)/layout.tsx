@@ -1,0 +1,29 @@
+import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+// Be Vietnam Pro: font thiết kế cho tiếng Việt — dấu cân đối, dễ đọc. Chỉ dùng cho trang giới thiệu.
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/700.css';
+import '@fontsource/be-vietnam-pro/800.css';
+import './site.css';
+import { contact } from './_data';
+import { SiteFooter } from './_components/SiteFooter';
+import { SiteHeader } from './_components/SiteHeader';
+
+export const metadata: Metadata = {
+  title: { default: 'POS bán hàng giá tốt — VietQR tự động, in bill K80, chạy cả khi mất mạng', template: '%s · POS bán hàng giá tốt' },
+  description: 'Phần mềm bán hàng cho shop linh kiện, điện thoại, tạp hoá, F&B, spa. Không phí khởi tạo, đóng theo tháng, VietQR tự gạch nợ, bán trên máy tính / điện thoại / máy POS.',
+  // Trang giới thiệu cho Google đọc (phần quản trị trong layout gốc vẫn noindex)
+  robots: { index: true, follow: true },
+};
+
+export default function SiteLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="site">
+      <SiteHeader />
+      <main>{children}</main>
+      <SiteFooter phone={contact.phone} zalo={contact.zalo} />
+    </div>
+  );
+}
