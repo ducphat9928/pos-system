@@ -2,6 +2,7 @@
  * Kiểm thử tích hợp với Postgres thật (cần đã chạy pnpm db:setup && pnpm db:seed).
  * Dữ liệu thử dùng mã shop bắt đầu bằng ZZT và được xoá khi xong.
  */
+import './testing/env.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -34,7 +35,7 @@ async function cleanup() {
     await db.query(`DELETE FROM billing_payments WHERE invoice_id IN ${inv}`);
     await db.query(`DELETE FROM invoice_items WHERE invoice_id IN ${inv}`);
     await db.query(`DELETE FROM invoices WHERE tenant_id IN ${zz}`);
-    await db.query("DELETE FROM bank_transactions WHERE provider = 'test'");
+    await db.query("DELETE FROM bank_transactions WHERE provider = 'sepay' AND account_number IN ('0000111122', '999999999')");
     await db.query(`DELETE FROM activation_codes WHERE tenant_id IN ${zz}`);
     await db.query(`DELETE FROM pos_installations WHERE tenant_id IN ${zz}`);
     await db.query(`DELETE FROM subscriptions WHERE tenant_id IN ${zz}`);
@@ -413,6 +414,96 @@ describe('Hoá đơn cước & gia hạn', () => {
     const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_pro'], billingCycle: 'monthly' });
     const v = await api('POST', `/admin/invoices/${r.body.id}/void`);
     assert.equal(v.body.status, 'void');
+  });
+});
+
+describe('Webhook ngân hàng (SePay) tự gạch nợ', () => {
+  let tenantId = '';
+  let txn = 900000000 + Math.floor(Math.random() * 1000000);
+  const KEY = process.env['SEPAY_API_KEY']!;
+
+  const hook = (body: Record<string, unknown>, key: string | null = KEY) =>
+    fetch(base + '/webhooks/sepay', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(key ? { authorization: `Apikey ${key}` } : {}) },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const tx = (content: string, amount: number, extra: Record<string, unknown> = {}) => ({
+    id: ++txn,
+    gateway: 'Vietcombank',
+    transactionDate: '2026-10-03 14:02:37',
+    accountNumber: '0000111122',
+    content,
+    transferType: 'in',
+    transferAmount: amount,
+    referenceCode: `FT${txn}`,
+    ...extra,
+  });
+  const newInvoice = async (cycle = 'monthly') => {
+    const plans = (await api('GET', '/admin/plans')).body;
+    const planId = plans.find((p: any) => p.code === 'retail_basic').id;
+    return (await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId, billingCycle: cycle })).body;
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTHOOK', name: 'Shop Webhook' })).body.id;
+  });
+
+  test('sai / thiếu API key → 401', async () => {
+    assert.equal((await hook(tx('x', 1), null)).status, 401);
+    assert.equal((await hook(tx('x', 1), 'sai-key')).status, 401);
+  });
+
+  test('hoá đơn có QR: đúng tài khoản nhận cước, số tiền, nội dung = mã hoá đơn', async () => {
+    const inv = await newInvoice();
+    assert.deepEqual(inv.payment, { bankBin: '970436', accountNo: '0000111122', accountName: 'POS TEST', amount: 99000, description: inv.code });
+  });
+
+  test('chuyển khoản đúng mã (ngân hàng chèn thêm chữ, viết thường) → tự gạch nợ, áp gói', async () => {
+    const open = (await api('GET', `/admin/invoices?tenantId=${tenantId}&status=open`)).body[0];
+    const body = tx(`MBVCB.123456 ${open.code.toLowerCase()} chuyen tien`, 99000);
+    const r = await hook(body);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.result, 'paid');
+    const detail = (await api('GET', `/admin/invoices/${open.id}`)).body;
+    assert.equal(detail.status, 'paid');
+    assert.equal(detail.payments[0].method, 'vietqr');
+    assert.equal(detail.payments[0].bankTxnId, String(body.id));
+    // SePay gửi lại cùng giao dịch → không ghi nhận hai lần
+    const again = await hook(body);
+    assert.equal(again.body.result, 'duplicate');
+    assert.equal((await api('GET', `/admin/invoices/${open.id}`)).body.payments.length, 1);
+  });
+
+  test('chuyển thiếu → hoá đơn vẫn mở, ghi nhận phần đã nhận', async () => {
+    const inv = await newInvoice('semiannual');
+    const r = await hook(tx(inv.code, 300000));
+    assert.equal(r.body.result, 'partial');
+    assert.equal((await api('GET', `/admin/invoices/${inv.id}`)).body.paidAmount, 300000);
+    assert.equal((await hook(tx(`${inv.code} lan 2`, inv.total - 300000))).body.result, 'paid');
+  });
+
+  test('tiền ra / mã đơn POS / sai tài khoản / mã đã trả → không gạch nợ hoá đơn', async () => {
+    assert.equal((await hook(tx('rut tien', 50000, { transferType: 'out' }))).body.result, 'ignored');
+    assert.equal((await hook(tx('HD2610030001', 120000))).body.result, 'pos_order');
+    // Shop đang gói 6 tháng → hoá đơn gia hạn cùng chu kỳ (không có giảm trừ đổi gói)
+    const inv = await newInvoice('semiannual');
+    assert.equal((await hook(tx(inv.code, inv.total, { accountNumber: '999999999' }))).body.result, 'unmatched');
+    assert.equal((await api('GET', `/admin/invoices/${inv.id}`)).body.status, 'open');
+    await hook(tx(inv.code, inv.total));
+    assert.equal((await hook(tx(inv.code, inv.total))).body.result, 'unmatched'); // trả trùng → vào đối soát
+  });
+
+  test('ghi sai nội dung → đối soát tay gán vào hoá đơn', async () => {
+    const inv = await newInvoice('semiannual');
+    const body = tx('chuyen tien goi cuoc shop', inv.total);
+    assert.equal((await hook(body)).body.result, 'unmatched');
+    const list = (await api('GET', '/admin/bank-transactions')).body;
+    const t = list.find((x: any) => x.txnId === String(body.id));
+    assert.ok(t, 'giao dịch chưa khớp phải hiện trong danh sách đối soát');
+    assert.equal((await api('POST', `/admin/bank-transactions/${t.id}/match`, { invoiceId: inv.id })).status, 200);
+    assert.equal((await api('GET', `/admin/invoices/${inv.id}`)).body.status, 'paid');
+    assert.equal((await api('POST', `/admin/bank-transactions/${t.id}/match`, { ignore: true })).status, 409);
   });
 });
 
