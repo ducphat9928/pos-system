@@ -57,7 +57,7 @@ Không cho thuê máy (tránh giam vốn, khỏi đi thu hồi máy lẻ tẻ). 
 
 - **Khoá / gia hạn tự động (VietQR webhook):** khách bấm "Gia hạn" trên app → hiện QR → chuyển khoản → server tự cộng thời gian sử dụng. Không cần ngồi soát tiền.
 - **Hết hạn mềm dẻo:** khoá tạo đơn mới nhưng vẫn xem báo cáo & xuất Excel; đóng tiền bất kỳ lúc nào → app tự mở khoá ngay.
-  > ⚠️ Bản gốc ghi "quá hạn **1–5 ngày** → Read-Only", **khác** mốc đã chốt ở ADMIN_PLAN mục 5.2 (khoá cứng từ **H+15**). Xem mục 6.
+  > ✅ Đã chốt mốc (ADMIN_PLAN mục 5.2): ân hạn **H→H+3**, khoá mềm **H+4→H+7**, khoá cứng (Read-Only) **từ H+8**; Tết/lễ tự lùi mốc. Thay cho bản gốc "quá hạn 1–5 ngày → Read-Only".
 - **Cắt giảm hỗ trợ tận nơi:**
   - Bộ video / tài liệu hướng dẫn cài đặt trong 3 phút.
   - Hỗ trợ kỹ thuật qua UltraViewer / Zalo thay vì chạy xe tới quầy.
@@ -82,7 +82,7 @@ Không cho thuê máy (tránh giam vốn, khỏi đi thu hồi máy lẻ tẻ). 
 
 | # | Điểm | Hiện trạng | Đề xuất |
 |---|---|---|---|
-| 1 | **Mốc khoá khi hết hạn**: "1–5 ngày → Read-Only" vs đã chốt "khoá cứng từ H+15" | ❓ **Mâu thuẫn — cần chủ dự án chọn** | Giữ H+15 (đã chốt, an toàn với Tết/lễ). Nếu muốn chặt hơn: ân hạn H→H+3, khoá cứng từ H+6 (bỏ khoá mềm) |
+| 1 | **Mốc khoá khi hết hạn** | ✅ **Đã chốt 2026-10-03** | Ân hạn H→H+3, khoá mềm H+4→H+7, khoá cứng từ H+8; kỳ nghỉ Tết/lễ tự lùi mốc; mã mở khoá khẩn cấp 72 giờ |
 | 2 | **Chu kỳ 6 tháng** | `billing_cycle` mới có `monthly` / `yearly` | Thêm `semiannual` |
 | 3 | **4 gói theo 2 ngành** | `plans` có `features` / `limits` dạng JSON | Seed 4 gói; thêm cột `vertical` (`retail` / `fnb`) |
 | 4 | **Serial/IMEI chỉ ở gói Nâng cao** | Desktop đã có serial cho mọi shop | Bật/tắt bằng `features.serialTracking`; cửa hàng linh kiện PC của chủ dự án dùng gói Nâng cao |
