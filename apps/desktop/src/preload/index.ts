@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
+import { BANK_EVENT_CHANNEL, IPC_CHANNELS, type BankEventNotice, type IpcResult, type PosApi, type PosEvents } from '@shared/ipc';
 
 const api: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
 
@@ -15,3 +15,12 @@ for (const [group, fns] of Object.entries(IPC_CHANNELS)) {
 }
 
 contextBridge.exposeInMainWorld('pos', api as unknown as PosApi);
+
+const events: PosEvents = {
+  onBankEvent(cb) {
+    const listener = (_e: Electron.IpcRendererEvent, notice: BankEventNotice) => cb(notice);
+    ipcRenderer.on(BANK_EVENT_CHANNEL, listener);
+    return () => void ipcRenderer.removeListener(BANK_EVENT_CHANNEL, listener);
+  },
+};
+contextBridge.exposeInMainWorld('posEvents', events);

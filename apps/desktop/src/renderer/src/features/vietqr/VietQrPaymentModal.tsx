@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import type { OrderDetail, ShopSettings } from '@shared/ipc';
 import { findBank } from '@pos/shared-types';
@@ -16,14 +16,28 @@ interface Props {
 }
 
 /**
- * Màn khách quét mã. Thu ngân kiểm tra app ngân hàng/biến động số dư rồi bấm "Đã nhận tiền".
- * (Khi có backend + webhook ngân hàng, đơn sẽ tự chuyển sang đã thanh toán.)
+ * Màn khách quét mã. Shop đã bật webhook ngân hàng → tiền về là đơn tự chuyển sang đã thanh toán
+ * (main xác nhận, modal tự đóng). Chưa bật → thu ngân kiểm tra biến động số dư rồi bấm "Đã nhận tiền".
  */
 export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onError }: Props) {
   const { order } = detail;
   const bank = findBank(settings.bankBin);
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [autoConfirm, setAutoConfirm] = useState(false);
+  const [short, setShort] = useState<number | null>(null);
+  const onPaidRef = useRef(onPaid);
+  onPaidRef.current = onPaid;
+
+  useEffect(() => {
+    void window.pos.bank.poke();
+    void window.pos.bank.status().then((s) => setAutoConfirm(s.configured === true));
+    return window.posEvents.onBankEvent((e) => {
+      if (e.order?.order.id !== order.id) return;
+      if (e.result === 'confirmed') onPaidRef.current(e.order);
+      else if (e.result === 'short') setShort((v) => (v ?? 0) + e.amount);
+    });
+  }, [order.id]);
 
   const run = async (kind: 'confirm' | 'cancel') => {
     if (busy) return;
@@ -93,10 +107,19 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
               </div>
             )}
           </div>
-          <div className="qr-pay__waiting">
-            <Loader2 size={16} className="ui-spin" />
-            Đang chờ khách chuyển khoản — kiểm tra biến động số dư rồi bấm “Đã nhận tiền”.
-          </div>
+          {short !== null ? (
+            <div className="qr-pay__waiting qr-pay__waiting--short">
+              <XCircle size={16} />
+              Khách mới chuyển {formatVnd(short)} ₫ — còn thiếu {formatVnd(order.total - short)} ₫.
+            </div>
+          ) : (
+            <div className="qr-pay__waiting">
+              <Loader2 size={16} className="ui-spin" />
+              {autoConfirm
+                ? 'Đang chờ khách chuyển khoản — tiền về máy sẽ tự xác nhận và đọc loa.'
+                : 'Đang chờ khách chuyển khoản — kiểm tra biến động số dư rồi bấm “Đã nhận tiền”.'}
+            </div>
+          )}
         </div>
       </div>
     </Modal>

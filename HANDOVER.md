@@ -133,3 +133,11 @@ pos-system/
   - UI: dải `ExpiryBanner` trên cùng (sắp hết hạn → ân hạn → khoá mềm → khoá → đang dùng mã mở khoá), popup khoá mềm khi mở app, `UnlockModal` dán mã, thẻ Bản quyền có nút "Nhập mã mở khoá".
   - Còn lại của D2: cold storage dữ liệu cloud shop `archived` (làm cùng H — đồng bộ).
   - Tiếp theo: F — webhook xác nhận đơn POS + loa TTS.
+- 2026-10-03: Bước F xong — tiền về tự xác nhận đơn + loa đọc tiền.
+  - Mỗi shop một webhook riêng: Web Admin → trang cửa hàng → thẻ "Webhook ngân hàng" → "Bật webhook" → URL `…/webhooks/sepay/shop` + API key `shk_…` (hiện 1 lần, DB giữ SHA-256). Shop dán vào SePay của tài khoản nhận tiền bán hàng (sự kiện "Có tiền vào", chứng thực API Key). Địa chỉ public đặt bằng `PUBLIC_BACKEND_URL` trong `apps/web/.env.local` (khi lên VPS).
+  - Backend: migration 005 (`tenant_bank_webhooks`, `pos_bank_events` có RLS). Máy POS lấy tiền vào qua `GET /pos/bank-events?after=<id>` (license + `x-device-id`).
+  - Desktop `src/main/bank-feed.ts`: hỏi máy chủ 3 giây/lần khi có đơn chờ chuyển khoản, 5 giây khi không; con trỏ lưu trong `settings` (`bank_events_cursor`). Mã `HD…` khớp đơn chờ và đủ tiền → `confirmPayment` (bankTxnId `bank:<id>`), modal QR tự đóng; chuyển thiếu → cảnh báo, đơn vẫn chờ. Đẩy xuống renderer qua kênh `bank:event` (`window.posEvents.onBankEvent`).
+  - Loa (`src/renderer/src/lib/speech.ts`): giọng Windows tiếng Việt qua `speechSynthesis`, đọc "Đã nhận … đồng" (`readVnd` trong `@pos/shared-types`). Máy không có giọng tiếng Việt → chỉ phát "ting ting" (thẻ Cài đặt hướng dẫn cài: Windows Settings → Language → Tiếng Việt + Text-to-speech). Cài đặt loa lưu theo từng máy (localStorage).
+  - Giao dịch cũ hơn 10 phút (lấy bù lúc mở app) vẫn xác nhận đơn nhưng không đọc loa.
+  - Còn lại: WebSocket; mã đơn có mã máy (nhiều máy POS/shop); cộng dồn nhiều lần chuyển thiếu.
+  - Tiếp theo: G — kho thiết bị & bảo hành, hoặc H — đồng bộ cloud.

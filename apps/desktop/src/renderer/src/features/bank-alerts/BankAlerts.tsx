@@ -1,0 +1,45 @@
+import { useEffect, useRef } from 'react';
+import { readVnd } from '@pos/shared-types';
+import type { BankEventNotice } from '@shared/ipc';
+import { formatVnd, useToast } from '@pos/ui';
+import { announce } from '../../lib/speech';
+
+/** Câu loa đọc cho từng loại giao dịch. */
+export function speechFor(e: BankEventNotice): string {
+  const got = `Đã nhận ${readVnd(e.amount)}`;
+  if (e.result === 'short' && e.order) return `${got}. Đơn còn thiếu ${readVnd(e.order.order.total - e.amount)}`;
+  return got;
+}
+
+/**
+ * Lắng nghe tiền vào từ main (webhook ngân hàng của shop): hiện thông báo + đọc loa,
+ * báo App làm mới số đơn chờ. Không vẽ gì.
+ */
+export function BankAlerts({ onOrdersChanged }: { onOrdersChanged: () => void }) {
+  const toast = useToast();
+  const changedRef = useRef(onOrdersChanged);
+  changedRef.current = onOrdersChanged;
+
+  useEffect(
+    () =>
+      window.posEvents.onBankEvent((e) => {
+        const amount = `${formatVnd(e.amount)} ₫`;
+        if (e.result === 'confirmed' || e.result === 'short') changedRef.current();
+        if (!e.fresh) return; // giao dịch cũ lấy bù lúc mở app: đã xử lý đơn, không làm ồn
+
+        if (e.result === 'confirmed') toast.show({ tone: 'success', title: `Đã nhận ${amount}`, description: `Đơn ${e.orderCode} đã tự chuyển sang Đã thanh toán` });
+        else if (e.result === 'short' && e.order)
+          toast.show({
+            tone: 'danger',
+            title: `Đơn ${e.orderCode} chuyển thiếu`,
+            description: `Nhận ${amount} / cần ${formatVnd(e.order.order.total)} ₫ — đơn vẫn chờ, kiểm tra với khách`,
+            duration: 15_000,
+          });
+        else toast.show({ tone: 'info', title: `Tiền vào ${amount}`, description: e.description || undefined, duration: 8000 });
+        void announce(speechFor(e));
+      }),
+    [toast],
+  );
+
+  return null;
+}

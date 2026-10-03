@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
 import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
+import { startBankFeed } from './bank-feed';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
@@ -59,6 +60,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc(dbPath);
     createWindow();
     startLicenseAutoRefresh();
+    startBankFeed();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

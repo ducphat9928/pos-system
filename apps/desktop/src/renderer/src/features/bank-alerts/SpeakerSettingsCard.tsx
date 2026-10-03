@@ -1,0 +1,102 @@
+import { useEffect, useState } from 'react';
+import { Landmark, Volume2 } from 'lucide-react';
+import type { BankFeedStatus } from '@shared/ipc';
+import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Select, Stack } from '@pos/ui';
+import { formatDateTime } from '../../lib/format';
+import { announce, getSpeakerPrefs, isVietnamese, loadVoices, setSpeakerPrefs, type SpeakerPrefs } from '../../lib/speech';
+
+const SAMPLE = 'Đã nhận một trăm năm mươi nghìn đồng';
+
+/** Cài đặt loa đọc tiền + trạng thái webhook ngân hàng (theo từng máy). */
+export function SpeakerSettingsCard() {
+  const [prefs, setPrefs] = useState<SpeakerPrefs>(getSpeakerPrefs);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [feed, setFeed] = useState<BankFeedStatus | null>(null);
+  const [tested, setTested] = useState<'voice' | 'chime' | 'off' | null>(null);
+
+  useEffect(() => {
+    void loadVoices().then(setVoices);
+    const load = () => void window.pos.bank.status().then(setFeed);
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, []);
+
+  const update = (patch: Partial<SpeakerPrefs>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    setSpeakerPrefs(next);
+  };
+
+  const viVoices = voices.filter(isVietnamese);
+
+  return (
+    <Card
+      title={
+        <span className="row">
+          <Volume2 size={18} /> Loa đọc tiền chuyển khoản
+        </span>
+      }
+      description="Tiền khách chuyển vào tài khoản bán hàng → đọc “Đã nhận … đồng” và tự xác nhận đơn"
+      actions={
+        <Button size="sm" icon={Volume2} onClick={() => void announce(SAMPLE, { ...prefs, enabled: true }).then(setTested)}>
+          Đọc thử
+        </Button>
+      }
+    >
+      <Stack gap={14}>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <Landmark size={16} />
+          <span>Webhook ngân hàng:</span>
+          {feed?.configured === true ? (
+            <Badge tone="success">Đang nhận</Badge>
+          ) : feed?.configured === false ? (
+            <Badge tone="neutral">Chưa bật</Badge>
+          ) : (
+            <Badge tone="warning">Chưa kết nối máy chủ</Badge>
+          )}
+          {feed?.lastOkAt && <span className="muted" style={{ fontSize: 12.5 }}>kiểm tra lúc {formatDateTime(feed.lastOkAt)}</span>}
+        </div>
+        {feed?.configured === false && (
+          <Alert tone="info">Shop chưa bật webhook ngân hàng — liên hệ nhà cung cấp phần mềm để bật. Trong lúc chờ, đơn chuyển khoản vẫn xác nhận bằng nút “Đã nhận tiền”.</Alert>
+        )}
+        {feed?.lastError && feed.configured !== null && <Alert tone="warning">Mất kết nối máy chủ: {feed.lastError}. Đơn sẽ tự xác nhận khi có mạng lại.</Alert>}
+
+        <Checkbox checked={prefs.enabled} onChange={(enabled) => update({ enabled })} label="Bật loa đọc tiền trên máy này" />
+        <FormGrid>
+          <Field label="Giọng đọc">
+            <Select value={prefs.voiceURI} onChange={(e) => update({ voiceURI: e.target.value })} disabled={!prefs.enabled}>
+              <option value="">Tự chọn giọng tiếng Việt</option>
+              {viVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Âm lượng">
+            <Select value={String(prefs.volume)} onChange={(e) => update({ volume: Number(e.target.value) })} disabled={!prefs.enabled}>
+              <option value="1">To</option>
+              <option value="0.7">Vừa</option>
+              <option value="0.4">Nhỏ</option>
+            </Select>
+          </Field>
+          <Field label="Tốc độ đọc">
+            <Select value={String(prefs.rate)} onChange={(e) => update({ rate: Number(e.target.value) })} disabled={!prefs.enabled}>
+              <option value="0.8">Chậm</option>
+              <option value="1">Bình thường</option>
+              <option value="1.2">Nhanh</option>
+            </Select>
+          </Field>
+        </FormGrid>
+        {voices.length > 0 && viVoices.length === 0 && (
+          <Alert tone="warning">
+            Máy chưa có giọng đọc tiếng Việt nên chỉ phát tiếng “ting ting”. Cài thêm: Windows Settings → Time &amp; language → Language &amp; region → Add a language →
+            Tiếng Việt (chọn “Text-to-speech”), rồi khởi động lại ứng dụng.
+          </Alert>
+        )}
+        {tested === 'chime' && viVoices.length > 0 && <Alert tone="warning">Giọng đã chọn không phải tiếng Việt — chỉ phát tiếng “ting ting”.</Alert>}
+      </Stack>
+    </Card>
+  );
+}

@@ -8,6 +8,7 @@ import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
 import { LicenseCard } from '../license/LicenseCard';
+import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { DataExportCard } from './DataExportCard';
 import './settings.css';
 
@@ -154,6 +155,7 @@ export function SettingsPage() {
 
       <Stack gap={20} style={{ marginTop: 20 }}>
         <PrinterSettingsCard shop={form} />
+        <SpeakerSettingsCard />
         <DataExportCard />
       </Stack>
     </div>

@@ -308,7 +308,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
 - [x] **E** Hoá đơn cước + VietQR + webhook SePay + đối soát + gia hạn trên desktop (mục 11.5) — `feat/backend-billing`, `feat/backend-bank-webhook`, `feat/web-billing`, `feat/desktop-renewal`
   - [ ] Còn lại: đẩy realtime (WebSocket) xuống desktop thay cho kiểm tra 5 giây; Zalo ZNS/SMS cảm ơn
-- [ ] **F** Webhook xác nhận đơn POS + loa TTS
+- [x] **F** Webhook xác nhận đơn POS + loa TTS — `feat/backend-pos-bank-events`, `feat/web-shop-bank-webhook`, `feat/desktop-bank-push-tts`
+  - [ ] Còn lại: WebSocket thay cho hỏi máy chủ 3–5 giây; mã đơn có mã máy để nhiều máy POS cùng shop không trùng `HD…`; cộng dồn nhiều lần chuyển thiếu
 - [ ] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt")
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):

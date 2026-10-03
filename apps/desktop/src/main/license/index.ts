@@ -240,8 +240,8 @@ export async function refreshLicense(): Promise<LicenseState> {
   return getLicenseState();
 }
 
-/** Gọi API /pos/billing* bằng license của máy này. */
-async function billingRequest(method: 'GET' | 'POST', path: string, body?: unknown): Promise<PosBilling> {
+/** Gọi API /pos/* bằng license của máy này. */
+export async function posRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
   const token = getSetting(K.token);
   if (!token) throw new Error('Máy chưa kích hoạt');
   let res: Response;
@@ -253,13 +253,16 @@ async function billingRequest(method: 'GET' | 'POST', path: string, body?: unkno
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
-    throw new Error('Không kết nối được máy chủ — cần Internet để gia hạn.');
+    throw new Error(offlineMessage);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.status === 403) setSetting(K.revoked, '1');
   if (!res.ok) throw new Error(String(data['error'] ?? `Lỗi máy chủ (${res.status})`));
-  return data as unknown as PosBilling;
+  return data as unknown as T;
 }
+
+const billingRequest = (method: 'GET' | 'POST', path: string, body?: unknown) =>
+  posRequest<PosBilling>(method, path, body, 'Không kết nối được máy chủ — cần Internet để gia hạn.');
 
 export function getBilling(): Promise<PosBilling> {
   return billingRequest('GET', '/pos/billing');

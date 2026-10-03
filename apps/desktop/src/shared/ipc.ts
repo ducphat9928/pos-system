@@ -252,6 +252,46 @@ export interface SalesSummary {
  * API main process cung cấp cho renderer qua `window.pos`.
  * Thêm hàm mới: khai báo ở đây → cài đặt trong main/ipc.ts → preload tự map theo IPC_CHANNELS.
  */
+// ---------- Tiền vào tài khoản bán hàng (webhook ngân hàng của shop, bước F) ----------
+
+/**
+ * Kết quả xử lý một giao dịch tiền vào:
+ * - confirmed: khớp đơn chờ chuyển khoản, đủ tiền → đã tự xác nhận
+ * - short: khớp đơn nhưng chuyển thiếu → vẫn chờ, thu ngân xử lý
+ * - already_paid: đơn đã thanh toán / huỷ từ trước
+ * - unknown_order: có mã HD… nhưng không có đơn đó trên máy này (vd máy POS khác)
+ * - no_order: tiền vào không kèm mã đơn → chỉ đọc loa
+ */
+export type BankEventResult = 'confirmed' | 'short' | 'already_paid' | 'unknown_order' | 'no_order';
+
+export interface BankEventNotice {
+  id: number;
+  amount: number;
+  description: string;
+  orderCode: string | null;
+  transactedAt: ISODateString;
+  result: BankEventResult;
+  /** Đơn liên quan (đã cập nhật) khi result = confirmed / short. */
+  order: OrderDetail | null;
+  /** Giao dịch mới (vài phút gần đây) → đọc loa; giao dịch cũ lấy bù khi mở app thì không đọc. */
+  fresh: boolean;
+}
+
+export interface BankFeedStatus {
+  /** null = chưa hỏi được máy chủ lần nào. */
+  configured: boolean | null;
+  lastOkAt: ISODateString | null;
+  lastError: string | null;
+}
+
+/** Kênh main → renderer (không thuộc IPC_CHANNELS vì là sự kiện đẩy xuống). */
+export const BANK_EVENT_CHANNEL = 'bank:event';
+
+export interface PosEvents {
+  /** Trả về hàm huỷ đăng ký. */
+  onBankEvent(cb: (e: BankEventNotice) => void): () => void;
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -300,6 +340,11 @@ export interface PosApi {
     /** Xoá mềm phiếu nhập nhầm. */
     remove(id: ID): Promise<void>;
     summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
+  };
+  bank: {
+    status(): Promise<BankFeedStatus>;
+    /** Hỏi máy chủ ngay (vd vừa hiện mã QR) thay vì đợi lượt kế tiếp. */
+    poke(): Promise<void>;
   };
   license: {
     get(): Promise<LicenseState>;
@@ -351,6 +396,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
+  bank: ['status', 'poke'],
   license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
