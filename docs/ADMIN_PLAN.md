@@ -61,6 +61,17 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 
 > Tiền: số nguyên VND. Thời gian: `timestamptz`. Khoá chính: UUID. Mọi bảng có `created_at`, `updated_at`.
 
+### 4.0 Tách dữ liệu theo cửa hàng (đã chốt)
+
+Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách hàng, kho… — các bảng sync từ desktop) đều có **`tenant_id NOT NULL`**:
+
+- **Index bắt đầu bằng `tenant_id`**: `(tenant_id, updated_at)`, `(tenant_id, code)`… — truy vấn một shop không quét dữ liệu shop khác.
+- **Unique theo shop**: `UNIQUE (tenant_id, sku)`, `UNIQUE (tenant_id, code)` — hai shop có thể trùng SKU/mã đơn.
+- **Postgres Row-Level Security** bật trên các bảng này; mỗi request đặt `SET app.tenant_id = …` → lỡ quên `WHERE tenant_id` cũng không lộ dữ liệu shop khác.
+- `tenant_id` **lấy từ license token / JWT**, không bao giờ nhận từ body request.
+- Bảng của Admin (`tenants`, `plans`, `invoices`…) nằm riêng, không bật RLS, chỉ role Admin truy cập.
+- Desktop **không cần** cột `tenant_id` — mỗi máy chỉ thuộc một shop; backend gắn vào khi nhận `/sync/push`.
+
 ### 4.1 Khách hàng (Tenant)
 
 **`tenants`** — một cửa hàng dùng POS
@@ -98,7 +109,7 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 
 ### 4.3 Thiết bị (Hardware)
 
-**`device_models`** — danh mục mẫu máy: `type` (`printer_k80` / `scanner` / `cash_drawer` / `pos_pc` / `display` / `iot`), `brand`, `model`, `cost_price`, `sale_price`, `rent_price_monthly`, `warranty_months`
+**`device_models`** — danh mục mẫu máy: `type` (`printer_k80` / `scanner` / `cash_drawer` / `pos_pc` / `display` / `iot`), `brand`, `model`, `cost_price`, `sale_price`, `warranty_months`
 
 **`devices`** — từng máy cụ thể (theo serial)
 
@@ -106,7 +117,7 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 |---|---|
 | `model_id`, `serial`, `imei` | |
 | `status` | `in_stock` → `installed` → `repairing` → `returned` / `retired` |
-| `ownership` | `sold` (bán đứt) / `rented` (cho thuê kèm gói) / `loan` (cho mượn khi bảo hành) |
+| `ownership` | `sold` (bán đứt — mô hình đã chốt) / `loan` (cho mượn tạm khi bảo hành) |
 | `tenant_id`, `installed_at`, `installed_by` | |
 | `warranty_until` | Tính khi bán: `installed_at + warranty_months` |
 
@@ -133,7 +144,7 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 | `subtotal`, `discount`, `total`, `paid_amount` | |
 | `due_date`, `paid_at` | |
 
-**`invoice_items`** — `type` (`subscription` / `device_sale` / `device_rent` / `service` / `other`), `description`, `qty`, `unit_price`, `device_id`, `period_start`, `period_end`
+**`invoice_items`** — `type` (`subscription` / `device_sale` / `service` / `other`), `description`, `qty`, `unit_price`, `device_id`, `period_start`, `period_end`
 
 **`billing_payments`** — `invoice_id`, `method` (`vietqr` / `cash` / `bank_manual`), `amount`, `bank_txn_id`, `received_at`, `recorded_by`
 
@@ -162,12 +173,19 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 
 ### 5.2 Desktop xử lý thế nào theo trạng thái
 
-| Trạng thái | Bán hàng & in bill | Tính năng theo gói (sync, webhook, TTS…) | Hiển thị |
-|---|---|---|---|
-| `trial` / `active` | ✅ | ✅ theo `features` của gói | — |
-| `past_due` | ✅ | ✅ | Banner vàng "Gói cước hết hạn ngày …, quét QR để gia hạn" |
-| `suspended` | ✅ ❓ | ❌ | Banner đỏ cố định + mã QR gia hạn |
-| `cancelled` / bị thu hồi | ✅ chỉ xem lịch sử & xuất dữ liệu | ❌ | — |
+> ✅ **Đã chốt (2026-10-03):** hết hạn **không chặn bán hàng**. Chỉ dừng **cập nhật phiên bản mới** và dừng **đồng bộ dữ liệu lên DB chung** — dữ liệu vẫn lưu đầy đủ ở máy khách.
+
+| Trạng thái | Bán hàng, in bill, dữ liệu local | Đồng bộ lên DB chung | Tự cập nhật app | Tính năng theo gói (webhook, TTS…) | Hiển thị |
+|---|---|---|---|---|---|
+| `trial` / `active` | ✅ | ✅ | ✅ | ✅ theo `features` của gói | — |
+| `past_due` (ân hạn) | ✅ | ✅ | ✅ | ✅ | Banner vàng "Gói cước hết hạn ngày …, quét QR để gia hạn" |
+| `suspended` | ✅ | ❌ dừng push | ❌ | ❌ | Banner đỏ cố định + mã QR gia hạn |
+| `cancelled` | ✅ | ❌ | ❌ | ❌ | Banner đỏ |
+
+**Cách làm ở desktop:**
+- Bản ghi vẫn được đánh `dirty = 1` như bình thường khi đang `suspended` → **gia hạn lại thì đồng bộ bù** toàn bộ phần còn thiếu, không mất dữ liệu. ❓ xác nhận có muốn đồng bộ bù không.
+- `electron-updater` chỉ kiểm tra bản mới khi license còn hiệu lực.
+- Backend cũng tự chặn: `/sync/push` từ shop `suspended` trả `402` — không phụ thuộc vào việc desktop có tự giác hay không.
 
 > Dữ liệu bán hàng **thuộc về shop** — luôn cho xuất Excel kể cả khi đã huỷ gói.
 
@@ -177,7 +195,7 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 2. Lần đầu mở app desktop → màn "Kích hoạt" → nhập mã → gửi `device_id`, tên máy, phiên bản app.
 3. Backend kiểm tra giới hạn `maxPosDevices` → tạo `pos_installations` → trả **license token đã ký** (Ed25519) chứa: `tenantId`, `deviceId`, `plan`, `features`, `limits`, `periodEnd`, `issuedAt`.
 4. Desktop lưu token, **tự kiểm chữ ký bằng public key nhúng trong app** — không cần mạng.
-5. Mỗi lần online: làm mới token. Không online quá **30 ngày** → coi như `past_due` (vẫn bán được). ❓
+5. Mỗi lần online: làm mới token. Không online quá **30 ngày** → coi như hết hạn: vẫn bán được, chỉ dừng cập nhật app. ❓ số ngày
 6. Sửa giờ máy để "gia hạn" → chặn bằng cách lưu `max(thời gian đã thấy)`; giờ máy lùi bất thường → yêu cầu online.
 
 ### 5.4 Thu tiền
@@ -193,7 +211,6 @@ Kế hoạch này **mở rộng hướng đi** của dự án:
 ### 5.5 Thiết bị
 
 - Bán máy → `invoice_items.type = device_sale`, `devices.ownership = sold`, tính `warranty_until`.
-- Cho thuê → cộng `rent_price_monthly` vào hoá đơn định kỳ; khách nghỉ → thu hồi máy (`returned`).
 - Bảo hành: tạo `device_events(warranty_in)`, có thể cho mượn máy khác (`ownership = loan`), trả lại thì `warranty_out`.
 - Dashboard cảnh báo: máy sắp hết bảo hành, máy đang sửa quá 7 ngày.
 
@@ -272,11 +289,11 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 
 ## ❓ 10. CÂU HỎI CẦN CHỦ DỰ ÁN QUYẾT ĐỊNH
 
-1. **Mô hình kinh doanh:** có thật sự bán/cho thuê POS cho shop khác (SaaS), hay "thiết bị" ở đây là quản lý máy của khách dịch vụ IT/IoT? → quyết định có cần multi-tenant không.
-2. **Hết hạn có chặn bán hàng không?** Đề xuất: **không chặn**, chỉ tắt tính năng theo gói (mục 5.2).
+1. ~~Mô hình kinh doanh~~ → ✅ **Đã chốt:** bán POS cho shop khác, backend tách dữ liệu theo cửa hàng (mục 4.0).
+2. ~~Hết hạn có chặn bán hàng không?~~ → ✅ **Đã chốt:** không chặn; chỉ dừng cập nhật app và dừng đồng bộ lên DB chung, dữ liệu vẫn ở máy khách (mục 5.2). Còn hỏi: gia hạn lại có **đồng bộ bù** phần dữ liệu trong thời gian hết hạn không?
 3. **Giá & giới hạn từng gói** Starter / Pro / Enterprise (số máy POS, nhân viên, tính năng nào).
 4. Số ngày **trial**, **ân hạn**, **offline tối đa**.
-5. Thiết bị chủ yếu **bán đứt** hay **cho thuê kèm gói**?
+5. ~~Bán đứt hay cho thuê thiết bị?~~ → ✅ **Đã chốt:** bán đứt.
 6. Nhà cung cấp webhook ngân hàng: **SePay**, **Casso**, hay API ngân hàng trực tiếp?
 7. Hosting backend: VPS (ở đâu), tên miền?
 8. Có cần **xuất hoá đơn GTGT điện tử** cho khách không?
