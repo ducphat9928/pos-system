@@ -82,3 +82,8 @@ pos-system/
   - Luồng chuyển khoản: checkout `vietqr` → đơn `pending_payment` (đã trừ kho để giữ hàng) → `orders.confirmPayment` (bấm "Đã nhận tiền", sau này webhook gọi) hoặc `orders.cancel` (hoàn kho, serial về `in_stock`).
   - Còn thiếu: danh sách đơn đang chờ chuyển khoản để mở lại khi lỡ tắt app.
   - Tiếp theo: bước 5 — in bill K80 (ESC/POS), danh sách đơn hàng/đơn chờ.
+- 2026-10-03: Bước A (ADMIN_PLAN) xong phần A1–A2.
+  - Màn Đơn hàng (Alt+2): lọc ngày/trạng thái, tìm mã/tên/SĐT; mở lại QR hoặc huỷ đơn chờ; số đơn chờ trên menu + banner ở màn Bán hàng.
+  - In hoá đơn: HTML qua driver Windows (`src/shared/receipt.ts` + `src/main/printing.ts`), không dùng ESC/POS thô để tiếng Việt luôn đúng. Cài đặt máy in lưu theo máy (key `printer_settings`). **Chưa thử trên máy in nhiệt thật.**
+  - Kế hoạch: checklist việc phải làm ở `docs/ADMIN_PLAN.md` mục 8.1; chính sách hết hạn ở mục 11 — **đang mâu thuẫn** với quyết định "không chặn bán hàng", chờ chốt (mục 11.4).
+  - Tiếp theo: A3 sổ thu/chi, A4 xuất Excel — hoặc sang B (backend).
