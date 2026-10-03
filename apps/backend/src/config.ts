@@ -35,6 +35,13 @@ const schema = z.object({
   ZNS_TEMPLATE_OVERDUE: z.string().default(''),
   // Thư mục chứa bản cài desktop cho tự cập nhật (latest.yml + .exe), phục vụ tại /updates. Đường dẫn tương đối tính từ apps/backend.
   UPDATES_DIR: z.string().default('updates'),
+  // SMS dự phòng qua eSMS.vn khi Zalo ZNS lỗi / chưa cấu hình. Bỏ trống = không gửi SMS.
+  ESMS_API_KEY: z.string().default(''),
+  ESMS_SECRET_KEY: z.string().default(''),
+  /** Brandname CSKH đã đăng ký với eSMS (vd POSLINHKIEN). */
+  ESMS_BRANDNAME: z.string().default(''),
+  /** 1 = chế độ thử của eSMS (không gửi thật, không tính tiền). */
+  ESMS_SANDBOX: z.stringbool().default(false),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });

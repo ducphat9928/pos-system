@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 100/100 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 103/103 pass (cần Postgres + apps/backend/.env)
 pnpm test:desktop               # kỳ vọng 7/7 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L, M. Backend 100/100 test, desktop 7/7.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L, M, N. Backend 103/103 test, desktop 7/7.
 
 | Khối | Có gì |
 |---|---|
@@ -41,6 +41,7 @@ Quy tắc bắt buộc:
 
 Chủ dự án còn phải tự làm (không phải code):
 - [ ] Điền `BILLING_*`, `SEPAY_API_KEY` thật trong `apps/backend/.env`.
+- [ ] Đăng ký eSMS.vn + Brandname CSKH, đăng ký 3 mẫu tin (nội dung không dấu theo `renderPreview`) → điền `ESMS_*`.
 - [ ] Đăng ký Zalo OA + duyệt 3 mẫu ZNS → điền `ZALO_*`, `ZNS_TEMPLATE_*` (tham số mẫu ghi ở `apps/backend/src/notify/index.ts`).
 - [ ] Điền `PUBLIC_BACKEND_URL`, `PUBLIC_WEB_URL`, `PUBLIC_CONTACT_PHONE`, `PUBLIC_CONTACT_ZALO` trong `apps/web/.env.local`.
 - [ ] Máy bán hàng cài giọng đọc Tiếng Việt (Windows Settings → Time & Language → Speech).
@@ -59,7 +60,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 4 | ~~**K4** Log lỗi & sao lưu SQLite tự động trên desktop~~ ✅ | `feat/desktop-ops` | xong |
 | 5 | ~~**L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn)~~ ✅ | `feat/web-admin-dashboard` | xong |
 | 6 | ~~**M** Gộp dữ liệu trùng khoá khi đồng bộ~~ ✅ | `fix/sync-unique-merge` | xong |
-| 7 | **N** SMS dự phòng khi không gửi được Zalo | `feat/notify-sms` | nhỏ (chờ chọn nhà mạng) |
+| 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
 | 8 | **G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động | `feat/devices-photos`, `feat/web-tech-mobile` | vừa |
 | 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
 | 10 | **J** Lô / hạn dùng, Zalo OA | nhiều nhánh | vừa |
@@ -112,7 +113,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Thẻ "Đồng bộ cloud" hiển thị danh sách đã gộp thay cho số "bỏ qua".
 - E2E: 2 máy cùng tạo SKU `RAM-8G` khi offline → bật mạng → còn 1 sản phẩm, tồn = tổng nhập hai máy.
 
-### N — SMS dự phòng
+### N — SMS dự phòng ✅ (xong — eSMS.vn, `apps/backend/src/notify/sms.ts`)
 - ❓ Chọn nhà cung cấp (eSMS, SpeedSMS, Stringee…) + brandname.
 - Trong `apps/backend/src/notify/index.ts`: khi ZNS lỗi hẳn (`failed`) hoặc shop không dùng Zalo → gửi SMS bằng `preview` (đã sẵn nội dung). Thêm kênh `channel` vào bảng `notifications` (migration 012/013).
 
@@ -135,6 +136,6 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 
 1. K1: có mua chứng thư code-signing không? Tên hiển thị của app ("POS Linh kiện" hay tên thương hiệu khác)?
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
-3. N: nhà cung cấp SMS nào?
-4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K, L, M đã xong, tiếp theo **N** (cần chọn nhà cung cấp SMS).
+3. ~~N: nhà cung cấp SMS nào?~~ → eSMS.vn (đã chốt 2026-10-03)
+4. ~~G+: lưu ảnh ở đâu?~~ → ổ đĩa VPS (đã chốt 2026-10-03)
+5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N đã xong, tiếp theo **G+** (ảnh lưu trên ổ đĩa VPS — đã chốt).

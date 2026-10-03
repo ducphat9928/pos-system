@@ -1,7 +1,7 @@
 /**
- * Admin: hàng đợi tin nhắn tới chủ shop (Zalo ZNS).
+ * Admin: hàng đợi tin nhắn tới chủ shop (Zalo ZNS, dự phòng SMS eSMS).
  * - GET  /admin/notifications?status=&tenantId=   100 tin gần nhất
- * - GET  /admin/notifications/config              đã cấu hình Zalo / mẫu nào chưa có ID
+ * - GET  /admin/notifications/config              đã cấu hình Zalo / mẫu nào chưa có ID / đã cấu hình SMS
  * - POST /admin/notifications/:id/retry           đưa tin lỗi / bỏ qua vào hàng đợi lại
  */
 import { Router } from 'express';
@@ -11,6 +11,7 @@ import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, route } from '../http/errors.js';
 import { toZnsPhone, znsConfigured } from '../notify/index.js';
+import { smsConfigured } from '../notify/sms.js';
 import { audit } from './audit.js';
 
 export const notificationsRouter = Router();
@@ -21,6 +22,7 @@ notificationsRouter.get(
   route(async (_req, res) => {
     res.json({
       configured: znsConfigured(),
+      sms: smsConfigured(),
       templates: {
         renewal_reminder: !!config.ZNS_TEMPLATE_RENEWAL,
         payment_thanks: !!config.ZNS_TEMPLATE_PAID,
@@ -42,7 +44,7 @@ notificationsRouter.get(
     if (q.tenantId) where.push(`n.tenant_id = $${params.push(q.tenantId)}`);
     const r = await withAdmin((db) =>
       db.query(
-        `SELECT n.id, n.template, n.phone, n.preview, n.status, n.attempts, n.error, n.created_at AS "createdAt", n.sent_at AS "sentAt",
+        `SELECT n.id, n.channel, n.template, n.phone, n.preview, n.status, n.attempts, n.error, n.created_at AS "createdAt", n.sent_at AS "sentAt",
                 t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
          FROM notifications n JOIN tenants t ON t.id = n.tenant_id
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY n.created_at DESC LIMIT 100`,

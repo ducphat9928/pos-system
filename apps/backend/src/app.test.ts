@@ -16,7 +16,8 @@ import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
-import { sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
+import { enqueueNotification, sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
+import { toSmsText } from './notify/sms.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
 import WebSocket from 'ws';
 
@@ -1455,6 +1456,73 @@ describe('Tin nhắn Zalo ZNS tới chủ shop', () => {
           saved.expires_at,
         ]);
     }
+  });
+
+  test('nội dung SMS bỏ dấu tiếng Việt', () => {
+    assert.equal(toSmsText('Shop Đông: đã nhận 99.000đ → cảm ơn'), 'Shop Dong: da nhan 99.000d -> cam on');
+  });
+
+  describe('SMS dự phòng (eSMS giả lập)', () => {
+    const keep = { ...config };
+    const esms: any[] = [];
+    let znsFail = true;
+    before(() => {
+      Object.assign(config, { ESMS_API_KEY: 'ek', ESMS_SECRET_KEY: 'es', ESMS_BRANDNAME: 'POSTEST', ESMS_SANDBOX: true });
+      setNotifyHttp((async (url: any, init: any) => {
+        const body = init.body instanceof URLSearchParams ? Object.fromEntries(init.body) : JSON.parse(init.body);
+        if (String(url).includes('esms.vn')) {
+          esms.push(body);
+          return new Response(JSON.stringify({ CodeResult: '100', SMSID: `sms-${body.RequestId}` }));
+        }
+        if (String(url).includes('oauth')) return new Response(JSON.stringify({ access_token: 'a1', refresh_token: 'r1', expires_in: '90000' }));
+        return new Response(JSON.stringify(znsFail ? { error: -118, message: 'Tài khoản Zalo không tồn tại' } : { error: 0, data: { msg_id: 'z' } }));
+      }) as typeof fetch);
+    });
+    after(async () => {
+      setNotifyHttp(null);
+      Object.assign(config, keep);
+      await su("DELETE FROM integration_tokens WHERE name = 'zalo_oa'");
+    });
+
+    test('ZNS lỗi hẳn 3 lần → thêm tin SMS cùng nội dung, gửi qua eSMS (không dấu, SĐT 0…, chống trùng bằng RequestId)', async () => {
+      Object.assign(config, { ZALO_APP_ID: 'app1', ZALO_APP_SECRET: 'sec', ZALO_REFRESH_TOKEN: 'r0', ZNS_TEMPLATE_OVERDUE: 'T3' });
+      await su("DELETE FROM integration_tokens WHERE name = 'zalo_oa'");
+      const overdue = (await list()).find((x) => x.template === 'overdue' && x.channel === 'zns');
+      assert.equal((await api('POST', `/admin/notifications/${overdue.id}/retry`)).status, 200);
+      for (let i = 0; i < 3; i++) await sendQueued(200);
+      const rows = (await list()).filter((x) => x.template === 'overdue');
+      assert.equal(rows.find((x) => x.channel === 'zns').status, 'failed');
+      const sms = rows.find((x) => x.channel === 'sms');
+      assert.ok(sms, 'đã tạo tin SMS dự phòng');
+      assert.equal(sms.status, 'queued');
+      assert.equal(esms.length, 0, 'SMS gửi ở lượt sau, không gửi ngay');
+
+      await sendQueued(200);
+      assert.equal(esms.length, 1);
+      assert.deepEqual(
+        { Phone: esms[0].Phone, SmsType: esms[0].SmsType, Brandname: esms[0].Brandname, Sandbox: esms[0].Sandbox, RequestId: esms[0].RequestId },
+        { Phone: '0912345678', SmsType: '2', Brandname: 'POSTEST', Sandbox: '1', RequestId: sms.id },
+      );
+      assert.match(esms[0].Content, /^Shop Nhan Tin: goi phan mem POS da het han/);
+      assert.equal((await list()).find((x) => x.id === sms.id).status, 'sent');
+
+      // Lỗi ZNS lần nữa của cùng tin không tạo SMS trùng
+      await api('POST', `/admin/notifications/${overdue.id}/retry`);
+      for (let i = 0; i < 3; i++) await sendQueued(200);
+      assert.equal((await list()).filter((x) => x.template === 'overdue' && x.channel === 'sms').length, 1);
+    });
+
+    test('chưa cấu hình Zalo nhưng có SMS → tin chuyển thẳng sang SMS', async () => {
+      Object.assign(config, { ZALO_APP_ID: '', ZALO_APP_SECRET: '', ZALO_REFRESH_TOKEN: '' });
+      await withAdmin((db) => enqueueNotification(db, { tenantId, template: 'payment_thanks', params: { invoice_code: 'INV000000001', amount: 1000, period_end: '01/01/2027' }, dedupeKey: `zzt-sms-${randomUUID()}` }));
+      const before = esms.length;
+      const r = await sendQueued(200);
+      assert.equal(r.sent, 1);
+      assert.equal(esms.length, before + 1);
+      const row = (await list()).find((x) => x.preview.includes('INV000000001'));
+      assert.deepEqual([row.channel, row.status], ['sms', 'sent']);
+      assert.equal((await api('GET', '/admin/notifications/config')).body.sms, true);
+    });
   });
 });
 

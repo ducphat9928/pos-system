@@ -1,8 +1,11 @@
 /**
- * Tin nhắn tới chủ shop qua Zalo ZNS (hàng đợi `notifications`).
+ * Tin nhắn tới chủ shop qua Zalo ZNS, dự phòng bằng SMS (eSMS.vn) — hàng đợi `notifications`.
  *
  * Luồng: nghiệp vụ gọi enqueueNotification(db, …) TRONG transaction (dedupe_key chống trùng) →
- * job mỗi phút gọi sendQueued() → gửi ZNS; chưa cấu hình Zalo thì đánh dấu `skipped` (Admin vẫn xem được nội dung).
+ * job mỗi phút gọi sendQueued() → gửi ZNS.
+ * - ZNS lỗi hẳn (3 lần) → tạo thêm một tin SMS (channel 'sms', dedupe_key + ':sms') gửi ở lượt sau.
+ * - Chưa cấu hình Zalo / chưa có ID mẫu → chuyển thẳng tin đó sang SMS.
+ * - Không có kênh nào được cấu hình → `skipped` (Admin vẫn xem được nội dung).
  *
  * Mẫu ZNS phải được Zalo duyệt trước, với đúng các tham số dưới đây (template_data):
  *   renewal_reminder: shop_name, invoice_code, amount, due_date
@@ -11,6 +14,7 @@
  */
 import { config } from '../config.js';
 import { withAdmin, type Db } from '../db/pool.js';
+import { sendSms, smsConfigured } from './sms.js';
 
 export type NotificationTemplate = 'renewal_reminder' | 'payment_thanks' | 'overdue';
 
@@ -22,7 +26,7 @@ const TEMPLATE_ID: Record<NotificationTemplate, () => string> = {
 
 const vnd = (n: unknown) => `${Number(n ?? 0).toLocaleString('vi-VN')}đ`;
 
-/** Nội dung đọc được (hiện trên Admin; dùng làm SMS nếu sau này thêm nhà mạng). */
+/** Nội dung đọc được (hiện trên Admin; bỏ dấu thành nội dung SMS dự phòng — xem notify/sms.ts). */
 export function renderPreview(template: NotificationTemplate, p: Record<string, unknown>): string {
   switch (template) {
     case 'renewal_reminder':
@@ -109,63 +113,116 @@ async function accessToken(db: Db): Promise<string> {
 
 const MAX_ATTEMPTS = 3;
 
+type QueuedRow = {
+  id: string;
+  channel: 'zns' | 'sms';
+  template: NotificationTemplate;
+  phone: string;
+  params: Record<string, unknown>;
+  preview: string;
+  attempts: number;
+  dedupe_key: string;
+};
+
+async function markResult(db: Db, n: QueuedRow, ok: boolean, msgId: string | null, error: string): Promise<'sent' | 'failed' | 'retry'> {
+  if (ok) {
+    await db.query("UPDATE notifications SET status = 'sent', sent_at = now(), attempts = attempts + 1, provider_msg_id = $2, error = NULL WHERE id = $1", [
+      n.id,
+      msgId,
+    ]);
+    return 'sent';
+  }
+  const final = n.attempts + 1 >= MAX_ATTEMPTS;
+  await db.query('UPDATE notifications SET status = $2, attempts = attempts + 1, error = $3 WHERE id = $1', [n.id, final ? 'failed' : 'queued', error]);
+  return final ? 'failed' : 'retry';
+}
+
+/** ZNS lỗi hẳn → thêm một tin SMS cùng nội dung (gửi ở lượt sau). */
+async function queueSmsFallback(db: Db, n: QueuedRow): Promise<void> {
+  if (!smsConfigured()) return;
+  await db.query(
+    `INSERT INTO notifications (tenant_id, channel, template, phone, params, preview, status, dedupe_key)
+     SELECT tenant_id, 'sms', template, phone, params, preview, 'queued', dedupe_key || ':sms' FROM notifications WHERE id = $1
+     ON CONFLICT (dedupe_key) DO NOTHING`,
+    [n.id],
+  );
+}
+
 /** Gửi các tin đang chờ. Trả về số tin theo kết quả. */
 export async function sendQueued(limit = 20): Promise<{ sent: number; failed: number; skipped: number }> {
   return withAdmin(async (db) => {
     const out = { sent: 0, failed: 0, skipped: 0 };
-    const rows = await db.query<{ id: string; template: NotificationTemplate; phone: string; params: Record<string, unknown>; attempts: number }>(
-      "SELECT id, template, phone, params, attempts FROM notifications WHERE status = 'queued' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED",
+    const rows = await db.query<QueuedRow>(
+      "SELECT id, channel, template, phone, params, preview, attempts, dedupe_key FROM notifications WHERE status = 'queued' ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED",
       [limit],
     );
     if (!rows.rowCount) return out;
-    if (!znsConfigured()) {
-      await db.query("UPDATE notifications SET status = 'skipped', error = 'Chưa cấu hình Zalo ZNS' WHERE id = ANY($1)", [rows.rows.map((r) => r.id)]);
-      out.skipped = rows.rowCount;
-      return out;
+    const sms = rows.rows.filter((r) => r.channel === 'sms');
+    const zns = rows.rows.filter((r) => r.channel === 'zns');
+
+    /** Tin ZNS không gửi được bằng Zalo (chưa cấu hình / thiếu mẫu): chuyển sang SMS nếu có, không thì bỏ qua. */
+    const divert = async (n: QueuedRow, reason: string) => {
+      if (smsConfigured()) {
+        await db.query("UPDATE notifications SET channel = 'sms', error = $2 WHERE id = $1", [n.id, `${reason} → gửi SMS`]);
+        sms.push({ ...n, channel: 'sms' });
+      } else {
+        await db.query("UPDATE notifications SET status = 'skipped', error = $2 WHERE id = $1", [n.id, reason]);
+        out.skipped++;
+      }
+    };
+
+    if (zns.length && !znsConfigured()) {
+      for (const n of zns) await divert(n, 'Chưa cấu hình Zalo ZNS');
+    } else if (zns.length) {
+      let token: string | null = null;
+      try {
+        token = await accessToken(db);
+      } catch (err) {
+        // Lỗi token: giữ tin trong hàng đợi, lần sau thử lại
+        console.error('[notify]', (err as Error).message);
+      }
+      for (const n of token ? zns : []) {
+        const templateId = TEMPLATE_ID[n.template]();
+        if (!templateId) {
+          await divert(n, `Chưa có ID mẫu ZNS cho ${n.template}`);
+          continue;
+        }
+        let ok = false;
+        let msgId: string | null = null;
+        let error: string;
+        try {
+          const res = await http('https://business.openapi.zalo.me/message/template', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', access_token: token! },
+            body: JSON.stringify({ phone: n.phone, template_id: templateId, template_data: n.params, tracking_id: n.id }),
+            signal: AbortSignal.timeout(15_000),
+          });
+          const j = (await res.json().catch(() => ({}))) as { error?: number; message?: string; data?: { msg_id?: string } };
+          ok = j.error === 0;
+          msgId = j.data?.msg_id ?? null;
+          error = `${j.error ?? res.status}: ${j.message ?? 'lỗi không rõ'}`;
+        } catch (err) {
+          error = (err as Error).message;
+        }
+        const r = await markResult(db, n, ok, msgId, error);
+        if (r === 'sent') out.sent++;
+        if (r === 'failed') {
+          out.failed++;
+          await queueSmsFallback(db, n);
+        }
+      }
     }
-    let token: string;
-    try {
-      token = await accessToken(db);
-    } catch (err) {
-      // Lỗi token: giữ tin trong hàng đợi, lần sau thử lại
-      console.error('[notify]', (err as Error).message);
-      return out;
-    }
-    for (const n of rows.rows) {
-      const templateId = TEMPLATE_ID[n.template]();
-      if (!templateId) {
-        await db.query("UPDATE notifications SET status = 'skipped', error = $2 WHERE id = $1", [n.id, `Chưa có ID mẫu ZNS cho ${n.template}`]);
+
+    for (const n of sms) {
+      if (!smsConfigured()) {
+        await db.query("UPDATE notifications SET status = 'skipped', error = 'Chưa cấu hình SMS (eSMS)' WHERE id = $1", [n.id]);
         out.skipped++;
         continue;
       }
-      let ok = false;
-      let msgId: string | null = null;
-      let error: string;
-      try {
-        const res = await http('https://business.openapi.zalo.me/message/template', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', access_token: token },
-          body: JSON.stringify({ phone: n.phone, template_id: templateId, template_data: n.params, tracking_id: n.id }),
-          signal: AbortSignal.timeout(15_000),
-        });
-        const j = (await res.json().catch(() => ({}))) as { error?: number; message?: string; data?: { msg_id?: string } };
-        ok = j.error === 0;
-        msgId = j.data?.msg_id ?? null;
-        error = `${j.error ?? res.status}: ${j.message ?? 'lỗi không rõ'}`;
-      } catch (err) {
-        error = (err as Error).message;
-      }
-      if (ok) {
-        await db.query("UPDATE notifications SET status = 'sent', sent_at = now(), attempts = attempts + 1, provider_msg_id = $2, error = NULL WHERE id = $1", [
-          n.id,
-          msgId,
-        ]);
-        out.sent++;
-      } else {
-        const final = n.attempts + 1 >= MAX_ATTEMPTS;
-        await db.query('UPDATE notifications SET status = $2, attempts = attempts + 1, error = $3 WHERE id = $1', [n.id, final ? 'failed' : 'queued', error]);
-        if (final) out.failed++;
-      }
+      const res = await sendSms(http, { id: n.id, phone: n.phone, text: n.preview });
+      const r = await markResult(db, n, res.ok, res.ok ? res.msgId : null, res.ok ? '' : res.error);
+      if (r === 'sent') out.sent++;
+      if (r === 'failed') out.failed++;
     }
     return out;
   });
