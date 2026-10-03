@@ -11,6 +11,8 @@ interface ToastInput {
   description?: ReactNode;
   /** ms, mặc định 3500 (lỗi: 6000). */
   duration?: number;
+  /** Thông báo cùng key thay cho thông báo cũ (vd "chuyển thiếu" → "đã nhận đủ" của cùng một đơn). */
+  key?: string;
 }
 
 interface ToastItem extends ToastInput {
@@ -40,7 +42,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (t: ToastInput) => {
       const id = nextId++;
-      setItems((list) => [...list.slice(-3), { ...t, id }]);
+      setItems((list) => [...list.filter((x) => !t.key || x.key !== t.key).slice(-3), { ...t, id }]);
       setTimeout(() => dismiss(id), t.duration ?? (t.tone === 'danger' ? 6000 : 3500));
     },
     [dismiss],

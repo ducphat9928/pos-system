@@ -257,7 +257,7 @@ export interface SalesSummary {
 /**
  * Kết quả xử lý một giao dịch tiền vào:
  * - confirmed: khớp đơn chờ chuyển khoản, đủ tiền → đã tự xác nhận
- * - short: khớp đơn nhưng chuyển thiếu → vẫn chờ, thu ngân xử lý
+ * - short: khớp đơn nhưng tổng đã chuyển (cộng dồn các lần) còn thiếu → vẫn chờ khách chuyển bù
  * - already_paid: đơn đã thanh toán / huỷ từ trước
  * - unknown_order: có mã HD… nhưng không có đơn đó trên máy này (vd máy POS khác)
  * - no_order: tiền vào không kèm mã đơn → chỉ đọc loa
@@ -271,7 +271,7 @@ export interface BankEventNotice {
   orderCode: string | null;
   transactedAt: ISODateString;
   result: BankEventResult;
-  /** Đơn liên quan (đã cập nhật) khi result = confirmed / short. */
+  /** Đơn liên quan (đã cập nhật) khi result = confirmed / short — order.paidAmount = tổng đã nhận. */
   order: OrderDetail | null;
   /** Giao dịch mới (vài phút gần đây) → đọc loa; giao dịch cũ lấy bù khi mở app thì không đọc. */
   fresh: boolean;

@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron';
 import { BANK_EVENT_CHANNEL, type BankEventNotice, type BankEventResult, type BankFeedStatus, type OrderDetail } from '@shared/ipc';
 import { getDb } from './db/database';
 import { getLicenseState, posRequest } from './license';
-import { confirmPayment, countPendingOrders, getOrder } from './repos/orders';
+import { countPendingOrders, getOrder, receiveTransfer } from './repos/orders';
 
 /**
  * Tiền vào tài khoản bán hàng của shop (webhook ngân hàng → backend → đây).
@@ -50,18 +50,16 @@ function handle(e: ServerEvent): BankEventNotice {
       .prepare('SELECT id, status, total FROM orders WHERE code = ? AND deleted_at IS NULL ORDER BY created_at DESC')
       .all(e.orderCode) as { id: string; status: string; total: number }[];
     const pending = rows.find((r) => r.status === 'pending_payment');
-    if (pending && e.amount >= pending.total) {
+    if (pending) {
       try {
-        order = confirmPayment(pending.id, `bank:${e.id}`);
-        result = 'confirmed';
+        const r = receiveTransfer(pending.id, e.amount, `bank:${e.id}`);
+        order = r.detail;
+        result = r.complete ? 'confirmed' : 'short';
       } catch (err) {
-        console.warn('[bank-feed] không xác nhận được đơn', e.orderCode, (err as Error).message);
+        console.warn('[bank-feed] không ghi nhận được tiền vào đơn', e.orderCode, (err as Error).message);
         result = 'short';
         order = getOrder(pending.id);
       }
-    } else if (pending) {
-      result = 'short';
-      order = getOrder(pending.id);
     } else result = rows.length ? 'already_paid' : 'unknown_order';
   }
   return {

@@ -25,7 +25,8 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [autoConfirm, setAutoConfirm] = useState(false);
-  const [short, setShort] = useState<number | null>(null);
+  /** Tổng khách đã chuyển (cộng dồn các lần) khi còn thiếu. */
+  const [short, setShort] = useState<number | null>(order.paidAmount > 0 ? order.paidAmount : null);
   const onPaidRef = useRef(onPaid);
   onPaidRef.current = onPaid;
 
@@ -35,7 +36,7 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
     return window.posEvents.onBankEvent((e) => {
       if (e.order?.order.id !== order.id) return;
       if (e.result === 'confirmed') onPaidRef.current(e.order);
-      else if (e.result === 'short') setShort((v) => (v ?? 0) + e.amount);
+      else if (e.result === 'short') setShort(e.order.order.paidAmount);
     });
   }, [order.id]);
 
@@ -66,7 +67,7 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
         <>
           {confirmCancel ? (
             <Button variant="danger" icon={XCircle} loading={busy === 'cancel'} onClick={() => void run('cancel')}>
-              Xác nhận huỷ đơn
+              {short ? `Huỷ đơn — nhớ hoàn ${formatVnd(short)} ₫ cho khách` : 'Xác nhận huỷ đơn'}
             </Button>
           ) : (
             <Button variant="danger-ghost" icon={XCircle} disabled={!!busy} onClick={() => setConfirmCancel(true)}>
@@ -110,7 +111,7 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
           {short !== null ? (
             <div className="qr-pay__waiting qr-pay__waiting--short">
               <XCircle size={16} />
-              Khách mới chuyển {formatVnd(short)} ₫ — còn thiếu {formatVnd(order.total - short)} ₫.
+              Khách đã chuyển {formatVnd(short)} ₫ — còn thiếu {formatVnd(order.total - short)} ₫. Chuyển bù đủ là đơn tự xác nhận.
             </div>
           ) : (
             <div className="qr-pay__waiting">

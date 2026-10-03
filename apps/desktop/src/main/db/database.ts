@@ -47,16 +47,23 @@ function loadOrCreateDeviceId(db: DatabaseSync): ID {
 }
 
 /** Chạy fn trong một transaction; lỗi → rollback toàn bộ. Không lồng nhau. */
+let txDepth = 0;
+
+/** Gọi lồng nhau (vd receiveTransfer → confirmPayment) dùng SAVEPOINT thay cho BEGIN thứ hai. */
 export function transaction<T>(fn: () => T): T {
   const d = getDb();
-  d.exec('BEGIN IMMEDIATE');
+  const sp = txDepth > 0 ? `sp${txDepth}` : null;
+  d.exec(sp ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
+  txDepth++;
   try {
     const result = fn();
-    d.exec('COMMIT');
+    d.exec(sp ? `RELEASE ${sp}` : 'COMMIT');
     return result;
   } catch (err) {
-    d.exec('ROLLBACK');
+    d.exec(sp ? `ROLLBACK TO ${sp}; RELEASE ${sp}` : 'ROLLBACK');
     throw err;
+  } finally {
+    txDepth--;
   }
 }
 
