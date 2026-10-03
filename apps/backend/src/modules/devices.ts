@@ -8,6 +8,7 @@
  * - POST /admin/devices/:id/warranty-out    trả máy (thu hồi máy mượn, phí sửa → hoá đơn service)
  * - POST /admin/devices/:id/dispose         máy trong kho: trả nhà phân phối / thanh lý
  * - POST /admin/devices/:id/notes
+ * Ảnh thiết bị: modules/device-photos.ts
  */
 import { Router } from 'express';
 import { z } from 'zod';
@@ -192,7 +193,7 @@ devicesRouter.get(
       ...(await getDevice(db, id)),
       events: (
         await db.query(
-          `SELECT e.id, e.type, e.note, e.data, e.created_at AS "createdAt", t.name AS "tenantName", a.name AS "actorName"
+          `SELECT e.id, e.type, e.note, e.data, e.photos, e.created_at AS "createdAt", t.name AS "tenantName", a.name AS "actorName"
            FROM device_events e LEFT JOIN tenants t ON t.id = e.tenant_id LEFT JOIN admin_users a ON a.id = e.actor_id
            WHERE e.device_id = $1 ORDER BY e.created_at DESC, e.id`,
           [id],

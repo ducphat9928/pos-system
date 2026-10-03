@@ -12,3 +12,4 @@ process.env['BILLING_ACCOUNT_NO'] = '0000111122';
 process.env['BILLING_ACCOUNT_NAME'] = 'POS TEST';
 process.env['SYNC_SETTLE_SECONDS'] = '0';
 process.env['UPDATES_DIR'] = mkdtempSync(join(tmpdir(), 'pos-updates-'));
+process.env['UPLOADS_DIR'] = mkdtempSync(join(tmpdir(), 'pos-uploads-'));

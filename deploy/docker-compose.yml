@@ -34,10 +34,13 @@ services:
       PORT: "4000"
       TRUST_PROXY: "1"
       UPDATES_DIR: /updates
+      UPLOADS_DIR: /uploads
       TZ: Asia/Ho_Chi_Minh
     volumes:
       # Bản cài desktop cho tự cập nhật: pnpm --filter @pos/desktop release:publish deploy/updates
       - ./updates:/updates:ro
+      # Ảnh lắp đặt / bảo hành thiết bị — chép ra ngoài VPS cùng bản sao lưu (docs/DEPLOY.md)
+      - ./uploads:/uploads
     depends_on:
       postgres:
         condition: service_healthy

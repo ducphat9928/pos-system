@@ -35,6 +35,8 @@ const schema = z.object({
   ZNS_TEMPLATE_OVERDUE: z.string().default(''),
   // Thư mục chứa bản cài desktop cho tự cập nhật (latest.yml + .exe), phục vụ tại /updates. Đường dẫn tương đối tính từ apps/backend.
   UPDATES_DIR: z.string().default('updates'),
+  // Ảnh lắp đặt / bảo hành thiết bị (UPLOADS_DIR/devices/<id>/). Đường dẫn tương đối tính từ apps/backend. Cần sao lưu cùng Postgres.
+  UPLOADS_DIR: z.string().default('uploads'),
   // SMS dự phòng qua eSMS.vn khi Zalo ZNS lỗi / chưa cấu hình. Bỏ trống = không gửi SMS.
   ESMS_API_KEY: z.string().default(''),
   ESMS_SECRET_KEY: z.string().default(''),

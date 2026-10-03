@@ -1547,6 +1547,49 @@ describe('API công khai', () => {
   });
 });
 
+describe('Ảnh lắp đặt / bảo hành thiết bị (G+)', () => {
+  let deviceId = '';
+  // JPEG nhỏ nhất đủ để nhận dạng theo byte đầu
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+  const upload = (id: string, body: Buffer, type = 'image/jpeg', caption = '') =>
+    fetch(`${base}/admin/devices/${id}/photos${caption ? `?caption=${encodeURIComponent(caption)}` : ''}`, {
+      method: 'POST',
+      headers: { 'content-type': type, authorization: `Bearer ${token}` },
+      body,
+    });
+
+  before(async () => {
+    const model = (await api('POST', '/admin/device-models', { type: 'scanner', brand: 'ZZT Photo', model: `P-${randomUUID().slice(0, 6)}` })).body;
+    deviceId = (await api('POST', '/admin/devices/bulk', { modelId: model.id, serials: [`ZZP${Date.now()}`] })).body.ids[0];
+  });
+
+  test('tải ảnh lên → sự kiện "photo" kèm chú thích, tải lại đúng nội dung', async () => {
+    const r = await upload(deviceId, jpeg, 'image/jpeg', 'Lắp tại quầy 1');
+    assert.equal(r.status, 201);
+    const { file } = (await r.json()) as any;
+    assert.match(file, /^[0-9a-f-]{36}\.jpg$/);
+
+    const d = (await api('GET', `/admin/devices/${deviceId}`)).body;
+    const ev = d.events.find((e: any) => e.type === 'photo');
+    assert.deepEqual([ev.note, ev.photos], ['Lắp tại quầy 1', [file]]);
+
+    const img = await fetch(`${base}/admin/devices/${deviceId}/photos/${file}`, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(img.status, 200);
+    assert.deepEqual(Buffer.from(await img.arrayBuffer()), jpeg);
+  });
+
+  test('không phải ảnh → 400; ảnh của máy khác / tên lạ → 404; chưa đăng nhập → 401', async () => {
+    assert.equal((await upload(deviceId, Buffer.from('not an image at all'))).status, 400);
+    assert.equal((await upload(deviceId, Buffer.from('GIF89a......'), 'image/png')).status, 400);
+    assert.equal((await upload(randomUUID(), jpeg)).status, 404);
+    const file = ((await (await upload(deviceId, jpeg)).json()) as any).file;
+    const other = (await api('GET', '/admin/devices?limit=1&status=in_stock')).body.find((x: any) => x.id !== deviceId);
+    if (other) assert.equal((await fetch(`${base}/admin/devices/${other.id}/photos/${file}`, { headers: { authorization: `Bearer ${token}` } })).status, 404);
+    assert.equal((await fetch(`${base}/admin/devices/${deviceId}/photos/..%2F..%2F.env`, { headers: { authorization: `Bearer ${token}` } })).status, 404);
+    assert.equal((await fetch(`${base}/admin/devices/${deviceId}/photos/${file}`)).status, 401);
+  });
+});
+
 describe('Tổng quan Admin', () => {
   test('MRR quy đổi theo tháng, tiền đã thu tháng này, shop sắp hết hạn', async () => {
     const before = (await api('GET', '/admin/overview')).body;
