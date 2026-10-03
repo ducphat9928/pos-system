@@ -101,3 +101,9 @@ pos-system/
   - Migration backend: file SQL trong `apps/backend/migrations/`, chỉ thêm file mới; `:app_user` được thay bằng tên role backend.
   - API: `/health`, `/admin/auth/login|me`, `/admin/tenants`, `/admin/plans` (JWT 12h, scrypt, khoá 15 phút sau 10 lần sai, ghi `audit_logs`).
   - Tiếp theo: C — Web Admin (Next.js) cho màn Khách hàng + Gói cước, hoặc D1 — license/kích hoạt desktop.
+- 2026-10-03: Bước C xong — `apps/web` (Next.js 16, App Router) + package dùng chung `packages/ui`.
+  - `@pos/ui`: bộ component chuyển từ desktop sang (desktop & web dùng chung). Import `'@pos/ui'` (có `'use client'`), hàm thuần cho Server Component từ `'@pos/ui/utils'`, CSS từ `'@pos/ui/styles.css'`.
+  - Chạy: `pnpm dev:backend` + `pnpm dev:web` → http://localhost:3000 (đăng nhập `admin@pos.local`, mật khẩu `ADMIN_PASSWORD` trong `apps/backend/.env`). Cấu hình web: `apps/web/.env.local` (`BACKEND_URL`).
+  - Token Admin trong cookie httpOnly; mọi lời gọi backend đi từ server Next (`src/lib/backend.ts`), trình duyệt không gọi backend trực tiếp → không cần CORS.
+  - Lưu ý Next: không truyền icon/hàm từ Server Component sang client component (bọc trong client component riêng); form action trả lại `values` khi lỗi để React 19 không xoá chữ đã gõ.
+  - Tiếp theo: D1 — mã kích hoạt + license token ký Ed25519 + màn Kích hoạt trên desktop.

@@ -294,7 +294,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [x] **A3** Sổ thu/chi cơ bản trên desktop (mục 11.1 yêu cầu vẫn dùng được khi hết hạn) — `feat/desktop-cashbook`
 - [x] **A4** Xuất Excel (7 sheet) + sao lưu DB `.sqlite` (mục 11.1: miễn phí kể cả khi hết hạn) — `feat/desktop-export`
 - [x] **B** Backend scaffold + multi-tenant (mục 4.0): auth Admin, CRUD shop & gói, RLS + test tách dữ liệu — `feat/backend-scaffold`
-- [ ] **C** Web Admin: Khách hàng, Gói cước
+- [x] **C** Web Admin: đăng nhập, Khách hàng (danh sách/lọc/tạo/sửa), Gói cước (sửa giá, giới hạn, tính năng) — `feat/web-admin`
 - [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
 - [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
   - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+4) → suspended (H+8) → archived (H+180)`

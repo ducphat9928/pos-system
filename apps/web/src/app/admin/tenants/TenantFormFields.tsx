@@ -1,0 +1,74 @@
+'use client';
+
+import { Field, FormGrid, Input, Select, Textarea } from '@pos/ui';
+import { TENANT_STATUS, type Tenant } from '@/lib/types';
+
+interface Props {
+  tenant?: Tenant;
+  /** Lỗi theo trường từ backend (zod issues). */
+  fields?: Record<string, string>;
+  /** Giá trị vừa gửi khi bị lỗi — ưu tiên hơn dữ liệu gốc để không mất chữ đã gõ. */
+  values?: Record<string, string>;
+  showStatus?: boolean;
+}
+
+/** Các ô nhập dùng chung cho form tạo và sửa cửa hàng (form không kiểm soát — server action đọc FormData). */
+export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Props) {
+  const v = (key: string, fallback: string | null | undefined) => values?.[key] ?? fallback ?? '';
+  return (
+    <FormGrid>
+      <Field label="Tên cửa hàng" required error={fields['name']} full>
+        <Input name="name" defaultValue={v('name', tenant?.name)} placeholder="VD: Linh Kiện PC Minh Phát" required autoFocus={!tenant} />
+      </Field>
+      <Field label="Mã shop" required hint="3–16 chữ IN HOA/số, không dấu — dùng trong nội dung chuyển khoản" error={fields['code']}>
+        <Input
+          name="code"
+          className="mono"
+          defaultValue={v('code', tenant?.code)}
+          placeholder="VD: MINHPHAT"
+          required
+          invalid={!!fields['code']}
+          style={{ textTransform: 'uppercase' }}
+        />
+      </Field>
+      {showStatus ? (
+        <Field label="Trạng thái" hint="Sau này trạng thái hết hạn sẽ do hệ thống tự tính">
+          <Select name="status" defaultValue={v('status', tenant?.status)}>
+            {Object.entries(TENANT_STATUS).map(([k, s]) => (
+              <option key={k} value={k}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : (
+        <Field label="Tỉnh / thành" error={fields['province']}>
+          <Input name="province" defaultValue={v('province', tenant?.province)} />
+        </Field>
+      )}
+      <Field label="Chủ shop" error={fields['ownerName']}>
+        <Input name="ownerName" defaultValue={v('ownerName', tenant?.ownerName)} />
+      </Field>
+      <Field label="Số điện thoại" error={fields['phone']}>
+        <Input name="phone" defaultValue={v('phone', tenant?.phone)} inputMode="tel" />
+      </Field>
+      <Field label="Email" error={fields['email']}>
+        <Input name="email" type="email" defaultValue={v('email', tenant?.email)} invalid={!!fields['email']} />
+      </Field>
+      {showStatus && (
+        <Field label="Tỉnh / thành" error={fields['province']}>
+          <Input name="province" defaultValue={v('province', tenant?.province)} />
+        </Field>
+      )}
+      <Field label="Địa chỉ" error={fields['address']} full>
+        <Input name="address" defaultValue={v('address', tenant?.address)} />
+      </Field>
+      <Field label="Nhãn" hint="Cách nhau bằng dấu phẩy, vd: shop PC, khách quen" error={fields['tags']} full>
+        <Input name="tags" defaultValue={v('tags', tenant?.tags.join(', '))} />
+      </Field>
+      <Field label="Ghi chú nội bộ" error={fields['note']} full>
+        <Textarea name="note" rows={3} defaultValue={v('note', tenant?.note)} />
+      </Field>
+    </FormGrid>
+  );
+}
