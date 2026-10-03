@@ -5,11 +5,10 @@ import type { ShopSettings } from '@shared/ipc';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
 import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
-import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '@pos/ui';
+import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
 import { LicenseCard } from '../license/LicenseCard';
 import { DataExportCard } from './DataExportCard';
-import { VietQrImage } from '../vietqr/VietQrImage';
 import './settings.css';
 
 const SAMPLE_AMOUNT = 10_000;

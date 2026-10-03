@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Cpu, LogOut, Package, Store, type LucideIcon } from 'lucide-react';
+import { Cpu, FileText, LogOut, Package, Scale, Store, type LucideIcon } from 'lucide-react';
 import { Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
 import { logout } from '../actions';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/tenants', label: 'Cửa hàng', icon: Store },
+  { href: '/admin/invoices', label: 'Hoá đơn cước', icon: FileText },
+  { href: '/admin/reconcile', label: 'Đối soát', icon: Scale },
   { href: '/admin/plans', label: 'Gói cước', icon: Package },
 ];
 

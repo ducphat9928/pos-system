@@ -109,6 +109,9 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
+      '@pos/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
       '@pos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -148,7 +151,17 @@ importers:
         version: 5.9.3
 
   packages/ui:
+    dependencies:
+      '@pos/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
     devDependencies:
+      '@types/qrcode':
+        specifier: ^1.5.6
+        version: 1.5.6
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.0

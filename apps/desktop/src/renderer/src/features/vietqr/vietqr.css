@@ -1,25 +1,3 @@
-.vietqr {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 10px;
-  border-radius: var(--radius-lg);
-  background: #fff;
-  border: 1px solid var(--border);
-  box-sizing: content-box;
-}
-.vietqr img {
-  display: block;
-  image-rendering: pixelated;
-}
-.vietqr__error {
-  padding: 16px;
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
-}
-
 .qr-pay {
   display: flex;
   gap: 28px;
