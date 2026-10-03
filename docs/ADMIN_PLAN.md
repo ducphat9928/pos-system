@@ -162,7 +162,7 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 
 ```text
  trial ─┐
-        ├─(hết hạn H)─► overdue_grace ─(H+8)─► soft_locked ─(H+15)─► suspended ─(H+180)─► archived
+        ├─(hết hạn H)─► overdue_grace ─(H+4)─► soft_locked ─(H+8)─► suspended ─(H+180)─► archived
  active ┘      │                │                    │                   │
    ▲           └────────────────┴──────(trả tiền)────┴───────────────────┘
    └──────────────────────────── (trả tiền: khôi phục cả từ archived) ─────────────────┘
@@ -171,7 +171,8 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 
 - **Trial:** 14 ngày, gói Pro đầy đủ. ✅
 - **Tạo hoá đơn tự động:** trước `current_period_end` **7 ngày** → hoá đơn `open` + gửi nhắc (Zalo/SMS ở giai đoạn sau, trước mắt hiện trên Dashboard).
-- **Các mốc hết hạn:** ân hạn H → H+7, khoá mềm H+8 → H+14, khoá cứng từ H+15, đóng băng cloud từ H+180. ✅ Chi tiết mục 11.
+- **Các mốc hết hạn:** ân hạn H → H+3, khoá mềm H+4 → H+7, khoá cứng từ H+8, đóng băng cloud từ H+180. ✅ Chi tiết mục 11.
+- **Kỳ nghỉ (Tết, lễ dài):** Admin cấu hình các khoảng nghỉ (bảng `holiday_windows`); nếu một mốc rơi vào kỳ nghỉ thì mốc đó **lùi sang ngày đầu tiên sau kỳ nghỉ**. Không kéo dài ân hạn cho mọi shop quanh năm.
 - **Trả tiền** → kéo dài **một kỳ theo `billing_cycle`**, **tính từ ngày hết hạn cũ**, không phải ngày trả (trả muộn không được lợi).
 - **Đổi gói giữa kỳ:** nâng cấp có hiệu lực ngay, tính phần chênh lệch theo số ngày còn lại; hạ cấp có hiệu lực từ kỳ sau.
 
@@ -183,9 +184,9 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 | Trạng thái | Mốc | Bán hàng & in bill | Xem lịch sử, xuất Excel, sổ thu chi | Đồng bộ lên DB chung | Tự cập nhật app | Hiển thị |
 |---|---|---|---|---|---|---|
 | `trial` / `active` | — | ✅ | ✅ | ✅ | ✅ | Từ H−7: banner nhẹ + QR gia hạn |
-| `overdue_grace` | H → H+7 | ✅ | ✅ | ✅ | ✅ | Banner vàng |
-| `soft_locked` | H+8 → H+14 | ✅ sau khi bấm "Dùng tạm hôm nay" (1 lần/ngày) | ✅ | ✅ | ❌ | Pop-up mỗi lần mở app + QR |
-| `suspended` | từ H+15 | ❌ (trừ đơn chờ tạo trước đó) | ✅ | ❌ dừng push | ❌ | Banner đỏ cố định + QR, giao diện Read-Only |
+| `overdue_grace` | H → H+3 | ✅ | ✅ | ✅ | ✅ | Banner vàng |
+| `soft_locked` | H+4 → H+7 | ✅ sau khi bấm "Dùng tạm hôm nay" (1 lần/ngày) | ✅ | ✅ | ❌ | Pop-up mỗi lần mở app + QR |
+| `suspended` | từ H+8 | ❌ (trừ đơn chờ tạo trước đó) | ✅ | ❌ dừng push | ❌ | Banner đỏ cố định + QR, giao diện Read-Only |
 | `archived` / `cancelled` | từ H+180 | ❌ | ✅ (dữ liệu trên máy) | ❌ | ❌ | Như `suspended` |
 
 **Nguyên tắc bắt buộc khi khoá:**
@@ -296,7 +297,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [ ] **C** Web Admin: Khách hàng, Gói cước
 - [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
 - [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
-  - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+8) → suspended (H+15) → archived (H+180)`
+  - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+4) → suspended (H+8) → archived (H+180)`
+  - [ ] Bảng `holiday_windows` + màn cấu hình kỳ nghỉ trên Web Admin; job lùi mốc rơi vào kỳ nghỉ
   - [ ] License token mang `periodEnd` → desktop tự tính trạng thái khi offline; chống lùi giờ máy
   - [ ] Desktop: banner nhắc H−7 và ân hạn, pop-up soft-lock + nút "Dùng tạm hôm nay" (1 lần/ngày)
   - [ ] Desktop: khoá cứng — chặn tạo đơn mới & in bill; vẫn xem lịch sử, xuất Excel, sổ thu chi, xử lý đơn chờ cũ; **không khoá giữa đơn đang bán**
@@ -333,7 +335,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 ## ❓ 10. CÂU HỎI CẦN CHỦ DỰ ÁN QUYẾT ĐỊNH
 
 1. ~~Mô hình kinh doanh~~ → ✅ **Đã chốt:** bán POS cho shop khác, backend tách dữ liệu theo cửa hàng (mục 4.0).
-2. ~~Hết hạn có chặn bán hàng không?~~ → ✅ **Đã chốt lần cuối:** khoá theo bậc — ân hạn 7 ngày, khoá mềm 7 ngày, khoá cứng từ H+15; có mã mở khoá khẩn cấp 72 giờ; gia hạn thì đồng bộ bù (mục 5.2, 11).
+2. ~~Hết hạn có chặn bán hàng không?~~ → ✅ **Đã chốt lần cuối:** khoá theo bậc — ân hạn 3 ngày, khoá mềm 4 ngày, khoá cứng từ H+8; mốc tự lùi khi rơi vào kỳ nghỉ Tết/lễ; có mã mở khoá khẩn cấp 72 giờ; gia hạn thì đồng bộ bù (mục 5.2, 11).
 3. **Giá & giới hạn từng gói** Starter / Pro / Enterprise (số máy POS, nhân viên, tính năng nào).
 4. ~~Số ngày trial, ân hạn, offline tối đa~~ → ✅ trial 14 ngày; ân hạn/khoá theo mục 5.2; offline không giới hạn (desktop tự tính mốc theo token).
 5. ~~Bán đứt hay cho thuê thiết bị?~~ → ✅ **Đã chốt (giữ nguyên sau mục 11):** chỉ bán đứt; cân nhắc cho thuê khi có 20–30 shop ổn định.
@@ -366,18 +368,18 @@ Khi hết hạn, hệ thống **không xoá** tài khoản/dữ liệu mà chuy�
 ### 11.2 Quy trình theo thời gian
 
 ```text
- [H − 7 ngày]        [Ngày H: hết hạn]      [H + 8 ngày]          [H + 15 ngày]            [H + 180 ngày]
+ [H − 7 ngày]        [Ngày H: hết hạn]      [H + 4 ngày]          [H + 8 ngày]             [H + 180 ngày]
 ──────┼────────────────────┼─────────────────────┼─────────────────────┼────────────────────────┼──────────►
- Nhắc cước nhẹ        Ân hạn 7 ngày          Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage
+ Nhắc cước nhẹ        Ân hạn 3 ngày          Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage
  (Banner/Zalo ZNS)    (vẫn bán bình thường)  (pop-up ép chọn)      (khoá bán, Read-Only)    (lưu trữ nén 24 tháng)
 ```
 
 | Giai đoạn | Thời điểm | `status` | Hành động |
 |---|---|---|---|
 | 1. Cảnh báo sớm | H−7 → H | `active` | Thanh thông báo nhẹ góc màn hình POS: *"Cước POS sẽ hết hạn trong 7 ngày tới. Quét VietQR để gia hạn nhận ưu đãi."* |
-| 2. Ân hạn | H → H+7 | `overdue_grace` | Vẫn bán hàng và in bill bình thường — đủ dài để qua Tết / nghỉ lễ |
-| 3. Khoá mềm | H+8 → H+14 | `soft_locked` | Mỗi lần mở app hiện pop-up + QR. Bấm **"Dùng tạm hôm nay"** (tối đa **1 lần/ngày**) thì bán được tới hết ngày |
-| 4. Khoá cứng | Từ H+15 | `suspended` | Khoá tạo đơn mới & in bill. Chuyển **Read-Only**: xem lịch sử, xuất Excel, sổ thu chi vẫn dùng được. Đơn chờ tạo trước đó vẫn xử lý được |
+| 2. Ân hạn | H → H+3 | `overdue_grace` | Vẫn bán hàng và in bill bình thường — xử lý thanh toán muộn, ngân hàng lỗi. Tết/lễ dài: mốc tự lùi theo `holiday_windows` |
+| 3. Khoá mềm | H+4 → H+7 | `soft_locked` | Mỗi lần mở app hiện pop-up + QR. Bấm **"Dùng tạm hôm nay"** (tối đa **1 lần/ngày**) thì bán được tới hết ngày |
+| 4. Khoá cứng | Từ H+8 | `suspended` | Khoá tạo đơn mới & in bill. Chuyển **Read-Only**: xem lịch sử, xuất Excel, sổ thu chi vẫn dùng được. Đơn chờ tạo trước đó vẫn xử lý được |
 | 5. Đóng băng | Từ H+180 | `archived` | **Chỉ bản sao trên cloud** được nén, lưu 24 tháng. Dữ liệu trên máy shop **không bao giờ tự xoá**. Khách đóng phí → khôi phục trong vài phút |
 
 **Mã mở khoá khẩn cấp:** ở giai đoạn 3–4, Admin có thể cấp mã (gửi qua Zalo) mở khoá **72 giờ**; desktop tự kiểm chữ ký offline. Mọi lần cấp đều ghi `audit_logs`.
@@ -410,7 +412,8 @@ Khi hết hạn, hệ thống **không xoá** tài khoản/dữ liệu mà chuy�
 
 | # | Vấn đề | Quyết định |
 |---|---|---|
-| 1 | Có khoá bán hàng khi hết hạn không | **Có, theo bậc** — ân hạn H→H+7, khoá mềm H+8→H+14, khoá cứng từ H+15 (thay quyết định cũ "không chặn") |
+| 1 | Có khoá bán hàng khi hết hạn không | **Có, theo bậc** — ân hạn H→H+3, khoá mềm H+4→H+7, khoá cứng từ H+8 (thay quyết định cũ "không chặn" và mốc H+15 trước đó). Lý do: gia hạn tính từ ngày hết hạn cũ nên ân hạn không làm mất tiền của khách trả muộn; thanh toán đã tự động nên phần lớn quá hạn là do quên |
+| 1b | Tết / nghỉ lễ dài | Không kéo dài ân hạn chung — Admin cấu hình `holiday_windows`, mốc rơi vào kỳ nghỉ tự lùi sang sau kỳ nghỉ |
 | 2 | Bán đứt hay cho thuê thiết bị | **Chỉ bán đứt**; cho thuê tạm hoãn (11.3) |
 | 3 | Mốc đóng băng 30 ngày hay H+180 | **H+180**, lưu cloud 24 tháng; chỉ áp dụng bản sao cloud |
 | 4 | "Dùng tạm hôm nay" giới hạn thế nào | **1 lần/ngày**, hiệu lực tới hết ngày đó |
