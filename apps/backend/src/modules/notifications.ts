@@ -1,0 +1,76 @@
+/**
+ * Admin: hàng đợi tin nhắn tới chủ shop (Zalo ZNS).
+ * - GET  /admin/notifications?status=&tenantId=   100 tin gần nhất
+ * - GET  /admin/notifications/config              đã cấu hình Zalo / mẫu nào chưa có ID
+ * - POST /admin/notifications/:id/retry           đưa tin lỗi / bỏ qua vào hàng đợi lại
+ */
+import { Router } from 'express';
+import { z } from 'zod';
+import { config } from '../config.js';
+import { withAdmin } from '../db/pool.js';
+import { requireAdmin } from '../http/auth.js';
+import { HttpError, route } from '../http/errors.js';
+import { toZnsPhone, znsConfigured } from '../notify/index.js';
+import { audit } from './audit.js';
+
+export const notificationsRouter = Router();
+notificationsRouter.use(requireAdmin());
+
+notificationsRouter.get(
+  '/notifications/config',
+  route(async (_req, res) => {
+    res.json({
+      configured: znsConfigured(),
+      templates: {
+        renewal_reminder: !!config.ZNS_TEMPLATE_RENEWAL,
+        payment_thanks: !!config.ZNS_TEMPLATE_PAID,
+        overdue: !!config.ZNS_TEMPLATE_OVERDUE,
+      },
+    });
+  }),
+);
+
+notificationsRouter.get(
+  '/notifications',
+  route(async (req, res) => {
+    const q = z
+      .object({ status: z.enum(['queued', 'sent', 'failed', 'skipped']).optional(), tenantId: z.uuid().optional() })
+      .parse(req.query);
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (q.status) where.push(`n.status = $${params.push(q.status)}`);
+    if (q.tenantId) where.push(`n.tenant_id = $${params.push(q.tenantId)}`);
+    const r = await withAdmin((db) =>
+      db.query(
+        `SELECT n.id, n.template, n.phone, n.preview, n.status, n.attempts, n.error, n.created_at AS "createdAt", n.sent_at AS "sentAt",
+                t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
+         FROM notifications n JOIN tenants t ON t.id = n.tenant_id
+         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY n.created_at DESC LIMIT 100`,
+        params,
+      ),
+    );
+    res.json(r.rows);
+  }),
+);
+
+notificationsRouter.post(
+  '/notifications/:id/retry',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    await withAdmin(async (db) => {
+      // Lấy lại SĐT hiện tại của shop (Admin có thể vừa sửa SĐT)
+      const r = await db.query<{ phone: string | null; status: string }>(
+        'SELECT t.phone, n.status FROM notifications n JOIN tenants t ON t.id = n.tenant_id WHERE n.id = $1',
+        [id],
+      );
+      if (!r.rows[0]) throw new HttpError(404, 'Không tìm thấy tin nhắn');
+      if (r.rows[0].status === 'sent') throw new HttpError(409, 'Tin đã gửi');
+      const phone = toZnsPhone(r.rows[0].phone);
+      if (!phone) throw new HttpError(409, 'Shop chưa có số điện thoại di động hợp lệ');
+      await db.query("UPDATE notifications SET status = 'queued', attempts = 0, error = NULL, phone = $2 WHERE id = $1", [id, phone]);
+      await audit(db, req.admin!.sub, 'notification.retry', 'notification', id);
+    });
+    res.json({ ok: true });
+  }),
+);

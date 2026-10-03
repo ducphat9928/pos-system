@@ -8,6 +8,7 @@ import { bankWebhooksRouter } from './modules/bank-webhooks.js';
 import { billingRouter } from './modules/billing.js';
 import { devicesRouter } from './modules/devices.js';
 import { expirationRouter } from './modules/expiration.js';
+import { notificationsRouter } from './modules/notifications.js';
 import { posRouter } from './modules/pos.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
@@ -40,6 +41,7 @@ export function createApp() {
   app.use('/admin', bankWebhooksRouter);
   app.use('/admin', devicesRouter);
   app.use('/admin', ownerAdminRouter);
+  app.use('/admin', notificationsRouter);
   app.use('/pos', posRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);

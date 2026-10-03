@@ -14,6 +14,7 @@ import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
+import { sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
 import WebSocket from 'ws';
 
@@ -1336,5 +1337,121 @@ describe('Cổng chủ shop /portal', () => {
     const r = await login(owner.email, reset);
     assert.equal(r.status, 200);
     assert.equal(r.body.user.mustChangePassword, true);
+  });
+});
+
+describe('Tin nhắn Zalo ZNS tới chủ shop', () => {
+  let tenantId = '';
+  const list = async () => (await api('GET', `/admin/notifications?tenantId=${tenantId}`)).body as any[];
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return await db.query(sql, params);
+    } finally {
+      await db.end();
+    }
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTZNS', name: 'Shop Nhắn Tin', phone: '0912 345 678' })).body.id;
+  });
+
+  test('chuẩn hoá số điện thoại cho ZNS', () => {
+    assert.equal(toZnsPhone('0912 345 678'), '84912345678');
+    assert.equal(toZnsPhone('+84 38 123 4567'), '84381234567');
+    assert.equal(toZnsPhone('028 3822 1234'), null); // máy bàn
+    assert.equal(toZnsPhone(null), null);
+  });
+
+  test('thu đủ hoá đơn → tin cảm ơn; trả lại cùng hoá đơn không tạo tin trùng', async () => {
+    const plans = (await api('GET', '/admin/plans')).body;
+    const inv = (await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans.find((p: any) => p.code === 'retail_basic').id, billingCycle: 'monthly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: 1000, method: 'cash' }); // 409 hoá đơn đã trả
+    const n = (await list()).filter((x) => x.template === 'payment_thanks');
+    assert.equal(n.length, 1);
+    assert.equal(n[0].phone, '84912345678');
+    assert.equal(n[0].status, 'queued');
+    assert.match(n[0].preview, new RegExp(`Shop Nhắn Tin: đã nhận 99\\.000đ cho hoá đơn ${inv.code}`));
+  });
+
+  test('job gia hạn → tin nhắc; quá hạn → tin báo quá hạn (mỗi mốc một lần)', async () => {
+    await su("UPDATE subscriptions SET current_period_start = now() - interval '27 days', current_period_end = now() + interval '3 days' WHERE tenant_id = $1", [tenantId]);
+    await withAdmin((db) => createDueRenewals(db));
+    await withAdmin((db) => createDueRenewals(db));
+    assert.equal((await list()).filter((x) => x.template === 'renewal_reminder').length, 1);
+
+    await su("UPDATE subscriptions SET current_period_start = now() - interval '32 days', current_period_end = now() - interval '2 days' WHERE tenant_id = $1", [tenantId]);
+    await withAdmin((db) => updateTenantStatuses(db));
+    await withAdmin((db) => updateTenantStatuses(db));
+    const overdue = (await list()).filter((x) => x.template === 'overdue');
+    assert.equal(overdue.length, 1);
+    assert.match(overdue[0].preview, /đang ân hạn/);
+  });
+
+  test('chưa cấu hình Zalo → tin chuyển "bỏ qua", Admin vẫn xem được nội dung', async () => {
+    const r = await sendQueued(200);
+    assert.ok(r.skipped >= 3);
+    const rows = await list();
+    assert.ok(rows.every((x) => x.status === 'skipped' && x.error === 'Chưa cấu hình Zalo ZNS'));
+    assert.deepEqual((await api('GET', '/admin/notifications/config')).body.configured, false);
+  });
+
+  test('đã cấu hình (Zalo giả lập): làm mới token, gửi thành công, lỗi thì thử lại tối đa 3 lần', async () => {
+    const saved = (await su("SELECT * FROM integration_tokens WHERE name = 'zalo_oa'")).rows[0];
+    const keep = { ...config };
+    Object.assign(config, { ZALO_APP_ID: 'app1', ZALO_APP_SECRET: 'sec', ZALO_REFRESH_TOKEN: 'r0', ZNS_TEMPLATE_PAID: 'T1', ZNS_TEMPLATE_RENEWAL: 'T2', ZNS_TEMPLATE_OVERDUE: '' });
+    const calls: { url: string; body: any; headers: any }[] = [];
+    let failSend = false;
+    setNotifyHttp((async (url: any, init: any) => {
+      const body = init.body instanceof URLSearchParams ? Object.fromEntries(init.body) : JSON.parse(init.body);
+      calls.push({ url: String(url), body, headers: init.headers });
+      if (String(url).includes('oauth')) return new Response(JSON.stringify({ access_token: 'a1', refresh_token: 'r1', expires_in: '90000' }));
+      if (failSend) return new Response(JSON.stringify({ error: -124, message: 'Số điện thoại không hợp lệ' }));
+      return new Response(JSON.stringify({ error: 0, message: 'Success', data: { msg_id: `m-${body.tracking_id}` } }));
+    }) as typeof fetch);
+    try {
+      await su("DELETE FROM integration_tokens WHERE name = 'zalo_oa'");
+      const ids = (await list()).map((x) => x.id);
+      for (const id of ids) assert.equal((await api('POST', `/admin/notifications/${id}/retry`)).status, 200);
+
+      const r = await sendQueued(200);
+      assert.equal(r.sent, 2); // cảm ơn + nhắc gia hạn
+      assert.equal(r.skipped, 1); // quá hạn: chưa có ID mẫu
+      const oauth = calls.filter((c) => c.url.includes('oauth'));
+      assert.equal(oauth.length, 1);
+      assert.deepEqual([oauth[0]!.body.refresh_token, oauth[0]!.headers.secret_key], ['r0', 'sec']);
+      const send = calls.find((c) => c.url.includes('message/template'))!;
+      assert.equal(send.headers.access_token, 'a1');
+      assert.equal(send.body.phone, '84912345678');
+      assert.ok(send.body.template_data.shop_name);
+      const tok = (await su("SELECT refresh_token FROM integration_tokens WHERE name = 'zalo_oa'")).rows[0];
+      assert.equal(tok.refresh_token, 'r1', 'refresh token xoay vòng được lưu lại');
+
+      // Lỗi từ Zalo: 3 lần thì dừng, token còn hạn thì không làm mới lại
+      const sent = (await list()).find((x) => x.status === 'sent');
+      assert.equal((await api('POST', `/admin/notifications/${sent.id}/retry`)).status, 409);
+      const overdue = (await list()).find((x) => x.template === 'overdue');
+      config.ZNS_TEMPLATE_OVERDUE = 'T3';
+      await api('POST', `/admin/notifications/${overdue.id}/retry`);
+      failSend = true;
+      for (let i = 0; i < 3; i++) await sendQueued(200);
+      const after = (await list()).find((x) => x.id === overdue.id);
+      assert.deepEqual([after.status, after.attempts], ['failed', 3]);
+      assert.match(after.error, /-124/);
+      assert.equal(calls.filter((c) => c.url.includes('oauth')).length, 1);
+    } finally {
+      setNotifyHttp(null);
+      Object.assign(config, keep);
+      await su("DELETE FROM integration_tokens WHERE name = 'zalo_oa'");
+      if (saved)
+        await su('INSERT INTO integration_tokens (name, access_token, refresh_token, expires_at) VALUES ($1, $2, $3, $4)', [
+          saved.name,
+          saved.access_token,
+          saved.refresh_token,
+          saved.expires_at,
+        ]);
+    }
   });
 });

@@ -2,6 +2,7 @@
  * Trạng thái hết hạn của shop (ADMIN_PLAN mục 5.2, 11) — dùng chung hàm licensePhase với desktop.
  */
 import { licensePhase, PHASE_DAYS, type TenantStatus } from '@pos/shared-types';
+import { enqueueNotification, vnDate } from '../notify/index.js';
 import type { Db } from '../db/pool.js';
 
 const DAY = 86_400_000;
@@ -69,6 +70,15 @@ export async function updateTenantStatuses(db: Db, now = Date.now()): Promise<nu
         r.tenant_id,
         JSON.stringify({ from: r.status, to: next }),
       ]);
+      const label: Partial<Record<TenantStatus, string>> = { overdue_grace: 'đang ân hạn', soft_locked: 'đã khoá mềm', suspended: 'đã khoá bán hàng' };
+      if (label[next]) {
+        await enqueueNotification(db, {
+          tenantId: r.tenant_id,
+          template: 'overdue',
+          params: { status: label[next], period_end: vnDate(r.period_end) },
+          dedupeKey: `overdue:${r.tenant_id}:${next}:${r.period_end.toISOString().slice(0, 10)}`,
+        });
+      }
       changed++;
     }
   }

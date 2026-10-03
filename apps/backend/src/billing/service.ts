@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 import { notifyTenant } from '../realtime/notify.js';
+import { enqueueNotification, vnDate } from '../notify/index.js';
 import { restoreTenant } from './archive.js';
 
 export type BillingCycle = 'monthly' | 'semiannual' | 'yearly';
@@ -249,6 +250,16 @@ export async function recordPayment(
     [inv.id],
   );
   for (const it of items.rows) await applySubscription(db, inv.tenant_id, it.plan_id, it.billing_cycle, it.unit_price);
+  const sub = await db.query<{ current_period_end: Date }>(
+    "SELECT current_period_end FROM subscriptions WHERE tenant_id = $1 AND status <> 'cancelled'",
+    [inv.tenant_id],
+  );
+  await enqueueNotification(db, {
+    tenantId: inv.tenant_id,
+    template: 'payment_thanks',
+    params: { invoice_code: inv.code, amount: paid, period_end: sub.rows[0] ? vnDate(sub.rows[0].current_period_end) : '—' },
+    dedupeKey: `paid:${inv.id}`,
+  });
   return { status: 'paid', invoiceCode: inv.code, remaining: 0 };
 }
 
@@ -271,7 +282,15 @@ export async function createDueRenewals(db: Db): Promise<string[]> {
   const created: string[] = [];
   for (const s of due.rows) {
     if (await openSubscriptionInvoice(db, s.tenant_id)) continue;
-    created.push(await createSubscriptionInvoice(db, { tenantId: s.tenant_id, planId: s.plan_id, cycle: s.billing_cycle, source: 'auto' }));
+    const id = await createSubscriptionInvoice(db, { tenantId: s.tenant_id, planId: s.plan_id, cycle: s.billing_cycle, source: 'auto' });
+    created.push(id);
+    const inv = (await db.query<{ code: string; total: number; due_date: Date }>('SELECT code, total, due_date FROM invoices WHERE id = $1', [id])).rows[0]!;
+    await enqueueNotification(db, {
+      tenantId: s.tenant_id,
+      template: 'renewal_reminder',
+      params: { invoice_code: inv.code, amount: inv.total, due_date: vnDate(inv.due_date) },
+      dedupeKey: `renew:${id}`,
+    });
   }
   return created;
 }
