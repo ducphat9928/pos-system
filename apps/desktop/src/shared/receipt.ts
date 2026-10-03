@@ -15,6 +15,8 @@ export interface ReceiptOptions {
   cash?: { received: number; change: number };
   /** In lại: thêm dòng "BẢN IN LẠI". */
   reprint?: boolean;
+  /** Ảnh VietQR (data URL) in trên bill chưa thanh toán — khách quét ngay trên giấy. */
+  qrDataUrl?: string;
 }
 
 /** Vùng in thực tế: giấy 80mm in được ~72mm, giấy 58mm ~48mm. */
@@ -70,7 +72,10 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
 
   const statusNote =
     order.status === 'pending_payment'
-      ? '<div class="stamp">CHƯA THANH TOÁN</div>'
+      ? '<div class="stamp">CHƯA THANH TOÁN</div>' +
+        (opts.qrDataUrl
+          ? `<div class="c qr"><img src="${opts.qrDataUrl}" alt="VietQR"><div>Quét mã bằng app ngân hàng để thanh toán</div><div class="b">${vnd(order.total - order.paidAmount)} đ · ND: ${e(order.code)}</div></div>`
+          : '')
       : order.status === 'cancelled'
         ? '<div class="stamp">ĐƠN ĐÃ HUỶ</div>'
         : '';
@@ -95,6 +100,8 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   .kv td:last-child { text-align: right; white-space: nowrap; }
   .total td { font-size: 1.3em; font-weight: 700; padding-top: 3px; }
   .foot { margin-top: 8px; text-align: center; font-style: italic; }
+  .qr { margin: 6px 0; }
+  .qr img { display: block; width: ${small ? 34 : 42}mm; height: auto; margin: 0 auto 4px; image-rendering: pixelated; }
 </style></head>
 <body>
   <div class="c">

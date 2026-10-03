@@ -1,4 +1,8 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BrowserWindow } from 'electron';
+import QRCode from 'qrcode';
+import { buildVietQr } from '@pos/shared-types';
 import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
 import { receiptHtml, testPageHtml, type ReceiptOptions } from '@shared/receipt';
@@ -42,11 +46,54 @@ export async function listPrinters(): Promise<PrinterInfo[]> {
   return printers.map((p) => ({ name: p.name, displayName: p.displayName || p.name }));
 }
 
+/** Cửa sổ ẩn hiển thị HTML hoá đơn. HTML là nội dung tĩnh, mọi dữ liệu người dùng đã escape (receipt.ts); sandbox, không preload. */
+async function renderReceiptWindow(html: string): Promise<BrowserWindow> {
+  const win = new BrowserWindow({
+    show: false,
+    width: 400,
+    height: 800,
+    // Bật JavaScript chỉ để main đo chiều cao nội dung (executeJavaScript) — trang không chứa script nào
+    webPreferences: { sandbox: true, javascript: true, contextIsolation: true },
+  });
+  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  return win;
+}
+
+/** Khổ trang (micron) = bề rộng cuộn giấy × chiều cao nội dung đo được (+ 8mm dư cho dao cắt). */
+async function receiptPageSize(win: BrowserWindow, paperWidth: 80 | 58): Promise<{ width: number; height: number }> {
+  // Chiều cao thật của nội dung (documentElement luôn ≥ chiều cao cửa sổ ẩn)
+  const px = Number(await win.webContents.executeJavaScript('Math.ceil(document.body.getBoundingClientRect().height)')) || 800;
+  const mm = Math.ceil((px * 25.4) / 96) + 8;
+  return { width: paperWidth * 1000, height: Math.max(mm, 60) * 1000 };
+}
+
+/** Xuất hoá đơn ra PDF đúng khổ giấy in (kiểm thử mẫu in khi chưa có máy in nhiệt). */
+export async function receiptPdf(html: string, paperWidth: 80 | 58): Promise<Buffer> {
+  const win = await renderReceiptWindow(html);
+  try {
+    const size = await receiptPageSize(win, paperWidth);
+    return await win.webContents.printToPDF({
+      printBackground: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      pageSize: { width: size.width / 25400, height: size.height / 25400 },
+    });
+  } finally {
+    win.destroy();
+  }
+}
+
 /**
  * In một trang HTML qua driver Windows, không hiện hộp thoại.
- * Dùng cửa sổ ẩn, tắt JavaScript (HTML hoá đơn chỉ là nội dung tĩnh).
+ * Dùng cửa sổ ẩn, in đúng khổ cuộn giấy × chiều dài bill.
  */
 async function printHtml(html: string, settings: PrinterSettings): Promise<void> {
+  // Kiểm thử tự động: ghi PDF đúng khổ in thay vì gửi ra máy in
+  const e2eDir = process.env['POS_E2E_PRINT_DIR'];
+  if (e2eDir) {
+    const name = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? 'in';
+    writeFileSync(join(e2eDir, `${name}-${settings.paperWidth}mm.pdf`), await receiptPdf(html, settings.paperWidth));
+    return;
+  }
   if (settings.printerName) {
     const printers = await listPrinters();
     if (!printers.some((p) => p.name === settings.printerName)) {
@@ -54,14 +101,9 @@ async function printHtml(html: string, settings: PrinterSettings): Promise<void>
     }
   }
 
-  const win = new BrowserWindow({
-    show: false,
-    width: 400,
-    height: 800,
-    webPreferences: { sandbox: true, javascript: false, contextIsolation: true },
-  });
+  const win = await renderReceiptWindow(html);
   try {
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const pageSize = await receiptPageSize(win, settings.paperWidth);
     await new Promise<void>((resolve, reject) => {
       win.webContents.print(
         {
@@ -70,6 +112,8 @@ async function printHtml(html: string, settings: PrinterSettings): Promise<void>
           deviceName: settings.printerName || undefined,
           copies: settings.copies,
           margins: { marginType: 'none' },
+          // Trang đúng khổ cuộn giấy × chiều dài bill: driver không đẩy giấy trắng tới hết trang A4 / 297mm
+          pageSize,
         },
         (success, failureReason) => (success ? resolve() : reject(new Error(`In thất bại: ${failureReason || 'không rõ lý do'}`))),
       );
@@ -84,7 +128,19 @@ export async function printOrder(orderId: ID, opts: Omit<ReceiptOptions, 'paperW
   if (!detail) throw new Error('Không tìm thấy đơn hàng');
   assertCanPrint(detail.order.createdAt);
   const settings = getPrinterSettings();
-  await printHtml(receiptHtml(detail, getSettings(), { ...opts, paperWidth: settings.paperWidth }), settings);
+  const shop = getSettings();
+  // Đơn chờ chuyển khoản: in kèm VietQR (nội dung = mã đơn để webhook ngân hàng tự xác nhận)
+  let qrDataUrl: string | undefined;
+  if (detail.order.status === 'pending_payment' && shop.bankBin && shop.bankAccountNo) {
+    const payload = buildVietQr({
+      bankBin: shop.bankBin,
+      accountNo: shop.bankAccountNo,
+      amount: detail.order.total - detail.order.paidAmount,
+      description: detail.order.code,
+    });
+    qrDataUrl = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 360 });
+  }
+  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl }), settings);
 }
 
 export async function printTest(): Promise<void> {

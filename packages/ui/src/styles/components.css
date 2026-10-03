@@ -627,9 +627,15 @@
 /* ===== Page header ===== */
 .ui-page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   margin-bottom: 20px;
+}
+/* Màn hẹp: nút hành động xuống dòng thay vì ép tiêu đề */
+.ui-page-header > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 .ui-page-header__title {
   font-size: 22px;
@@ -643,6 +649,7 @@
 }
 .ui-page-header__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-left: auto;

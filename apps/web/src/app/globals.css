@@ -131,7 +131,7 @@ a.row-link {
 }
 .detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 20px;
   align-items: start;
 }
@@ -177,9 +177,13 @@ a.row-link {
 }
 .invoice-mini li {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
+}
+/* Email / tên mẫu máy dài không đẩy tràn thẻ hẹp */
+.invoice-mini li > :first-child {
+  overflow-wrap: anywhere;
 }
 
 /* Gói cước */
@@ -721,4 +725,64 @@ a.row-link {
 }
 .landing__footer a {
   color: var(--muted);
+}
+
+/* ---------- Web Admin trên màn hẹp (máy tính bảng / điện thoại) ---------- */
+@media (max-width: 1100px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .admin-shell {
+    flex-direction: column;
+  }
+  /* Thanh bên → thanh điều hướng ngang cuộn được trên cùng */
+  .sidebar {
+    z-index: 20;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    height: auto;
+    padding: 8px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sidebar__brand {
+    padding: 0 6px 0 0;
+  }
+  .sidebar__brand > div:last-child,
+  .sidebar__foot b,
+  .sidebar__foot span {
+    display: none;
+  }
+  .sidebar__logo {
+    width: 32px;
+    height: 32px;
+  }
+  .sidebar__item {
+    flex-shrink: 0;
+    height: 36px;
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+  .sidebar__foot {
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+  }
+  .sidebar__logout {
+    margin: 0;
+    width: auto;
+    white-space: nowrap;
+  }
+  .page {
+    padding: 16px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
 }
