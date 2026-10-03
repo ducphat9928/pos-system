@@ -92,7 +92,9 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 9d | ✅ **V** Ảnh sản phẩm: thu nhỏ trên máy POS (~400px WebP, 15–30KB), lưu file theo mã băm nội dung, đồng bộ lên máy chủ chỉ khi máy chủ chưa có (không trùng, cache lâu dài) | `feat/product-images` | vừa |
 | 9e | ✅ **S** Kiểu sản phẩm **Dịch vụ** (không trừ kho — nail, spa, sửa chữa, công lắp đặt) + lưới **Chọn nhanh** (ô có ảnh theo danh mục) ở màn Bán hàng | `feat/sales-quick-pick` | vừa |
 | 9f | ✅ **T** **Trả hàng / đổi hàng** cho đơn đã thanh toán (trả một phần, hoàn kho / serial / lô, hoàn tiền ghi sổ thu chi, báo cáo trừ theo ngày trả). Còn lại: "Sửa đơn" chờ chuyển khoản (hiện: huỷ rồi bán lại) | `feat/order-returns` | vừa |
-| 9g | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
+| 9g | **I1** Sơ đồ bàn / phòng, đơn mở tại bàn (thêm món nhiều lần), phiếu bếp, chuyển / gộp bàn, thanh toán theo bàn | `feat/desktop-tables` | lớn |
+| 9g2 | **I1+** **QR gọi món tại bàn**: mỗi bàn một mã QR → khách mở trang web xem thực đơn, gọi món → máy POS báo ngay, nhân viên bấm Nhận → món vào đơn của bàn (+ in phiếu bếp) | `feat/qr-order` | lớn |
+| 9g3 | **I2 / I3** Định lượng nguyên liệu, KDS, hoa hồng thợ / KTV | nhiều nhánh | lớn |
 | 9h | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
 | 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
 
@@ -166,7 +168,21 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 ### I — F&B / Spa (khi bản Bán lẻ đã có khách trả tiền ổn định)
 - Cờ gói: `tableMap`, `kitchenPrint`, `kds`, `recipes`, `commissions` (đã có nhãn ở `apps/web/src/app/Landing.tsx`).
 - Desktop: sơ đồ bàn/phòng, order tại bàn (đơn mở nhiều lần thêm món), in phiếu bếp/bar qua máy in LAN, KDS, định lượng nguyên liệu trừ kho, hoa hồng thợ/KTV.
-- Nên tách thành I1 (bàn + order + phiếu bếp) → I2 (định lượng) → I3 (KDS, hoa hồng).
+- Nên tách thành I1 (bàn + order + phiếu bếp) → I1+ (QR gọi món) → I2 (định lượng) → I3 (KDS, hoa hồng).
+
+#### I1 — Bàn + order tại bàn + phiếu bếp (`feat/desktop-tables`)
+- Bảng `dining_tables` (tên, khu vực, thứ tự) đồng bộ như dữ liệu khác; `orders.table_id` + đơn `draft` = bàn đang phục vụ.
+- Thêm món nhiều lần (mỗi lần gọi là dòng mới, có ghi chú "ít đá…"); **Gửi bếp** in phiếu các món chưa gửi; xoá món đã gửi → in phiếu HUỶ.
+- Chưa trừ kho lúc gọi món — trừ khi thanh toán (FEFO / dịch vụ như bán tại quầy). Không nhận hàng serial tại bàn.
+- Chuyển bàn / gộp bàn; thanh toán tiền mặt hoặc VietQR (huỷ QR → bàn quay lại đang phục vụ); hoá đơn in tên bàn.
+- Gói: `tableMap` (sơ đồ bàn), `kitchenPrint` (phiếu bếp — máy in bếp cài trong Windows, máy in LAN cũng được).
+
+#### I1+ — QR gọi món tại bàn (`feat/qr-order`)
+- Cờ gói mới `qrOrder`. Máy POS đăng ký mã QR của bàn với máy chủ (cần mạng) → mã ngẫu nhiên khó đoán, in ra dán bàn.
+- Trang web công khai `/order/<mã>` (điện thoại): thực đơn lấy từ dữ liệu đồng bộ (sản phẩm đang bán, theo danh mục, có ảnh), giỏ món + ghi chú → gửi.
+- Máy chủ tính giá theo dữ liệu của shop (không tin giá từ trình duyệt), giới hạn số yêu cầu chờ mỗi bàn, báo máy POS qua WebSocket.
+- Máy POS: thông báo + đọc loa "Bàn 5 gọi món", nhân viên **Nhận** (món vào đơn của bàn, tự gửi bếp nếu bật) hoặc **Từ chối**; khách thấy trạng thái trên điện thoại.
+- Nhiều máy cùng shop: máy chủ chỉ cho một máy nhận mỗi yêu cầu.
 
 ### J — Lô / hạn dùng ✅ (xong), Zalo OA (chưa làm)
 - `batchExpiry`: bảng lô trên desktop, nhập kho theo lô + hạn, xuất FEFO, cảnh báo sắp hết hạn.
