@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
+import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
 
@@ -29,6 +30,11 @@ async function cleanup() {
   await db.connect();
   try {
     const zz = "(SELECT id FROM tenants WHERE code LIKE 'ZZT%')";
+    const inv = `(SELECT id FROM invoices WHERE tenant_id IN ${zz})`;
+    await db.query(`DELETE FROM billing_payments WHERE invoice_id IN ${inv}`);
+    await db.query(`DELETE FROM invoice_items WHERE invoice_id IN ${inv}`);
+    await db.query(`DELETE FROM invoices WHERE tenant_id IN ${zz}`);
+    await db.query("DELETE FROM bank_transactions WHERE provider = 'test'");
     await db.query(`DELETE FROM activation_codes WHERE tenant_id IN ${zz}`);
     await db.query(`DELETE FROM pos_installations WHERE tenant_id IN ${zz}`);
     await db.query(`DELETE FROM subscriptions WHERE tenant_id IN ${zz}`);
@@ -236,6 +242,177 @@ describe('Kích hoạt máy POS & license', () => {
     const id = codes.body.find((c: any) => code.endsWith(c.hint) && !c.usedAt).id;
     assert.equal((await api('POST', `/admin/activation-codes/${id}/revoke`)).status, 200);
     assert.equal((await activate(code, randomUUID())).status, 400);
+  });
+});
+
+describe('Hoá đơn cước & gia hạn', () => {
+  let tenantId = '';
+  let license = '';
+  const device = randomUUID();
+  const plans: Record<string, string> = {};
+  const DAY = 86_400_000;
+
+  /** Chạy SQL bằng tài khoản quản trị DB — để giả lập thời gian (dời hạn gói). */
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.end();
+    }
+  };
+  const sub = async () => (await su("SELECT p.code, s.billing_cycle, s.status, s.current_period_start AS start, s.current_period_end AS end FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.tenant_id = $1 AND s.status <> 'cancelled'", [tenantId]))[0];
+  const pay = (id: string, amount: number) => api('POST', `/admin/invoices/${id}/payments`, { method: 'cash', amount });
+  const pos = (method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${license}`, 'x-device-id': device },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const monthsBetween = (a: Date, b: Date) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+
+  before(async () => {
+    for (const p of (await api('GET', '/admin/plans')).body) plans[p.code] = p.id;
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTBILL', name: 'Shop Hoá Đơn' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    license = (await api('POST', '/pos/activate', { code, deviceId: device }, false)).body.token; // → dùng thử
+  });
+
+  let invoiceId = '';
+
+  test('đăng ký gói năm khi đang dùng thử → hoá đơn INV, không trừ tiền dùng thử', async () => {
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_basic'], billingCycle: 'yearly' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.match(r.body.code, /^INV\d{9}$/);
+    assert.equal(r.body.status, 'open');
+    assert.equal(r.body.total, 990000);
+    assert.equal(r.body.discount, 0);
+    assert.match(r.body.items[0].description, /Đăng ký gói Bán lẻ Bình dân · 12 tháng/);
+    invoiceId = r.body.id;
+    assert.equal((await sub()).status, 'trial'); // chưa trả tiền → vẫn dùng thử
+  });
+
+  test('đã có hoá đơn gói đang mở → Admin không tạo thêm', async () => {
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_pro'], billingCycle: 'monthly' });
+    assert.equal(r.status, 409);
+  });
+
+  test('desktop xem hoá đơn và bấm Gia hạn → dùng lại hoá đơn đang mở', async () => {
+    const g = await pos('GET', '/pos/billing');
+    assert.equal(g.status, 200, JSON.stringify(g.body));
+    assert.equal(g.body.invoices.length, 1);
+    const r = await pos('POST', '/pos/billing/renew', {});
+    assert.equal(r.body.invoices.length, 1);
+    assert.equal(r.body.invoices[0].id, invoiceId);
+  });
+
+  test('dùng thử, chưa có hoá đơn, không chọn gói → 400 yêu cầu chọn gói', async () => {
+    const other = (await api('POST', '/admin/tenants', { code: 'ZZTBIL2', name: 'Shop 2' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${other}/activation-codes`)).body.code;
+    const dev2 = randomUUID();
+    const tok = (await api('POST', '/pos/activate', { code, deviceId: dev2 }, false)).body.token;
+    const call = (body: unknown) =>
+      fetch(base + '/pos/billing/renew', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}`, 'x-device-id': dev2 },
+        body: JSON.stringify(body),
+      }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+    assert.equal((await call({})).status, 400);
+    const ok = await call({ planCode: 'retail_basic', billingCycle: 'semiannual' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.invoices[0].total, 564000);
+  });
+
+  test('desktop: thiếu x-device-id → 401', async () => {
+    const r = await fetch(base + '/pos/billing', { headers: { authorization: `Bearer ${license}` } });
+    assert.equal(r.status, 401);
+  });
+
+  test('thu thiếu → hoá đơn vẫn mở; thu đủ → áp gói năm, shop chuyển Đang dùng', async () => {
+    const p1 = await pay(invoiceId, 500000);
+    assert.equal(p1.body.status, 'open');
+    assert.equal(p1.body.paidAmount, 500000);
+    const p2 = await pay(invoiceId, 490000);
+    assert.equal(p2.body.status, 'paid');
+    assert.equal(p2.body.payments.length, 2);
+    const s = await sub();
+    assert.equal(s.code, 'retail_basic');
+    assert.equal(s.status, 'active');
+    assert.equal(monthsBetween(s.start, s.end), 12);
+    assert.ok(Math.abs(s.start.getTime() - Date.now()) < 60_000, 'hết dùng thử → kỳ mới tính từ lúc trả');
+    const t = await api('GET', `/admin/tenants/${tenantId}`);
+    assert.equal(t.body.status, 'active');
+  });
+
+  test('license làm mới mang gói mới: hết dùng thử, tắt serial', async () => {
+    const r = await fetch(base + '/pos/license/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${license}` },
+      body: JSON.stringify({ deviceId: device }),
+    }).then((x) => x.json() as Promise<any>);
+    assert.equal(r.claims.plan.code, 'retail_basic');
+    assert.equal(r.claims.plan.isTrial, false);
+    assert.equal(r.claims.features.serialTracking, false);
+    license = r.token;
+  });
+
+  test('thu tiền hoá đơn đã trả / huỷ hoá đơn đã thu → 409', async () => {
+    assert.equal((await pay(invoiceId, 1000)).status, 409);
+    assert.equal((await api('POST', `/admin/invoices/${invoiceId}/void`)).status, 409);
+  });
+
+  test('job gia hạn: tạo hoá đơn trước hạn 7 ngày, chạy lại không tạo trùng', async () => {
+    const oldEnd = new Date(Date.now() + 3 * DAY);
+    await su("UPDATE subscriptions SET current_period_end = $2 WHERE tenant_id = $1 AND status <> 'cancelled'", [tenantId, oldEnd]);
+    const first = await withAdmin((db) => createDueRenewals(db));
+    const second = await withAdmin((db) => createDueRenewals(db));
+    const mine = (await api('GET', `/admin/invoices?tenantId=${tenantId}&status=open`)).body;
+    assert.equal(mine.length, 1);
+    assert.ok(first.includes(mine[0].id));
+    assert.ok(!second.includes(mine[0].id));
+    const detail = await api('GET', `/admin/invoices/${mine[0].id}`);
+    assert.match(detail.body.items[0].description, /^Gia hạn/);
+    // Trả đúng hạn → nối tiếp từ ngày hết hạn cũ (không mất 3 ngày còn lại)
+    await pay(mine[0].id, detail.body.total);
+    const s = await sub();
+    assert.ok(Math.abs(s.start.getTime() - oldEnd.getTime()) < 1000, 'kỳ mới bắt đầu đúng ngày hết hạn cũ');
+    assert.equal(monthsBetween(s.start, s.end), 12);
+  });
+
+  test('quá hạn lâu (đã khoá cứng) mới gia hạn → kỳ mới tính từ ngày trả', async () => {
+    await su("UPDATE subscriptions SET current_period_start = now() - interval '400 days', current_period_end = now() - interval '20 days' WHERE tenant_id = $1 AND status <> 'cancelled'", [tenantId]);
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_basic'], billingCycle: 'yearly' });
+    await pay(r.body.id, r.body.total);
+    const s = await sub();
+    assert.ok(Math.abs(s.start.getTime() - Date.now()) < 60_000);
+  });
+
+  test('đổi gói giữa kỳ → trừ tiền gói cũ chưa dùng', async () => {
+    // Gói năm 990k, còn ~nửa kỳ → được trừ tối đa bằng giá gói mới
+    await su("UPDATE subscriptions SET current_period_start = now() - interval '182 days', current_period_end = now() + interval '183 days' WHERE tenant_id = $1 AND status <> 'cancelled'", [tenantId]);
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_pro'], billingCycle: 'yearly' });
+    assert.equal(r.body.subtotal, 1490000);
+    assert.ok(r.body.discount > 480000 && r.body.discount < 510000, `trừ ${r.body.discount}`);
+    assert.equal(r.body.discount % 1000, 0);
+    assert.match(r.body.note, /tiền gói cũ chưa dùng/);
+    await pay(r.body.id, r.body.total);
+    const s = await sub();
+    assert.equal(s.code, 'retail_pro');
+    assert.ok(Math.abs(s.start.getTime() - Date.now()) < 60_000, 'đổi gói → kỳ mới từ bây giờ');
+  });
+
+  test('tiền cũ còn lại đủ trả gói mới → hoá đơn 0đ tự hoàn tất', async () => {
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_basic'], billingCycle: 'monthly' });
+    assert.equal(r.body.total, 0);
+    assert.equal(r.body.status, 'paid');
+    assert.equal((await sub()).code, 'retail_basic');
+  });
+
+  test('huỷ hoá đơn chưa thu tiền', async () => {
+    const r = await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans['retail_pro'], billingCycle: 'monthly' });
+    const v = await api('POST', `/admin/invoices/${r.body.id}/void`);
+    assert.equal(v.body.status, 'void');
   });
 });
 
