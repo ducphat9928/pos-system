@@ -3,10 +3,11 @@
  * - POST /pos/activate         mã kích hoạt + device_id → license token
  * - POST /pos/license/refresh  license token cũ → token mới (gói/hạn mới nhất), cập nhật last_seen
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
-import type { LicenseResponse } from '@pos/shared-types';
-import { pool, withTenant } from '../db/pool.js';
+import type { LicenseClaims, LicenseResponse } from '@pos/shared-types';
+import { billingBank, createSubscriptionInvoice, openSubscriptionInvoice, paymentInfo } from '../billing/service.js';
+import { pool, withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
 import { activeInstallations, buildLicensePayload, ensureTrialSubscription, hashCode } from '../license/service.js';
 import { signLicense, verifyLicense } from '../license/token.js';
@@ -106,6 +107,91 @@ posRouter.post(
       return respond(db, installationId);
     });
     res.json(result);
+  }),
+);
+
+/**
+ * Xác thực request từ máy POS bằng license token + header x-device-id.
+ * Máy bị thu hồi → 403. Trả về claims đã kiểm chữ ký.
+ */
+async function posAuth(req: Request): Promise<LicenseClaims> {
+  const header = req.headers.authorization ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  let claims: LicenseClaims;
+  try {
+    claims = await verifyLicense(token);
+  } catch {
+    throw new HttpError(401, 'License không hợp lệ');
+  }
+  if (claims.deviceId !== req.headers['x-device-id']) throw new HttpError(401, 'License không thuộc máy này');
+  const revoked = await withTenant(claims.tenant.id, async (db) => {
+    const r = await db.query<{ revoked_at: Date | null }>('SELECT revoked_at FROM pos_installations WHERE id = $1', [claims.sub]);
+    return !r.rows[0] || r.rows[0].revoked_at !== null;
+  });
+  if (revoked) throw new HttpError(403, 'Máy này đã bị thu hồi quyền sử dụng');
+  return claims;
+}
+
+async function openInvoices(db: Db, tenantId: string) {
+  const r = await db.query<{ id: string; code: string; total: number; paid_amount: number; status: string; due_date: Date; note: string | null }>(
+    "SELECT id, code, total, paid_amount, status, due_date, note FROM invoices WHERE tenant_id = $1 AND status = 'open' ORDER BY created_at",
+    [tenantId],
+  );
+  const out = [];
+  for (const inv of r.rows) {
+    const items = await db.query<{ description: string; amount: number }>('SELECT description, amount FROM invoice_items WHERE invoice_id = $1', [inv.id]);
+    out.push({
+      id: inv.id,
+      code: inv.code,
+      total: inv.total,
+      paidAmount: inv.paid_amount,
+      dueDate: inv.due_date,
+      note: inv.note,
+      items: items.rows,
+      payment: paymentInfo(inv),
+    });
+  }
+  return out;
+}
+
+/** Thông tin thanh toán cước cho màn "Gia hạn" trên desktop. */
+posRouter.get(
+  '/billing',
+  route(async (req, res) => {
+    const claims = await posAuth(req);
+    const out = await withTenant(claims.tenant.id, async (db) => {
+      const plans = await db.query(
+        `SELECT code, name, vertical, price_monthly AS "priceMonthly", price_semiannual AS "priceSemiannual", price_yearly AS "priceYearly"
+         FROM plans WHERE is_public ORDER BY vertical, sort_order`,
+      );
+      return { bankConfigured: billingBank() !== null, invoices: await openInvoices(db, claims.tenant.id), plans: plans.rows };
+    });
+    res.json(out);
+  }),
+);
+
+/** Khách tự bấm "Gia hạn" trên app: tạo (hoặc dùng lại) hoá đơn gói đang mở. */
+posRouter.post(
+  '/billing/renew',
+  route(async (req, res) => {
+    const claims = await posAuth(req);
+    const body = z
+      .object({ planCode: z.string().max(32).optional(), billingCycle: z.enum(['monthly', 'semiannual', 'yearly']).optional() })
+      .parse(req.body ?? {});
+    const out = await withTenant(claims.tenant.id, async (db) => {
+      // Đã có hoá đơn gói đang mở (Admin tạo sẵn / job gia hạn) → trả luôn, không bắt chọn lại.
+      if (!body.planCode && (await openSubscriptionInvoice(db, claims.tenant.id))) {
+        return { bankConfigured: billingBank() !== null, invoices: await openInvoices(db, claims.tenant.id) };
+      }
+      const planCode = body.planCode ?? (claims.plan && !claims.plan.isTrial ? claims.plan.code : undefined);
+      if (!planCode) throw new HttpError(400, 'Chọn gói cước muốn đăng ký');
+      const plan = await db.query<{ id: string }>('SELECT id FROM plans WHERE code = $1 AND is_public', [planCode]);
+      if (!plan.rows[0]) throw new HttpError(404, 'Không tìm thấy gói cước');
+      const cycle = body.billingCycle ?? claims.plan?.billingCycle ?? 'monthly';
+      await createSubscriptionInvoice(db, { tenantId: claims.tenant.id, planId: plan.rows[0].id, cycle, source: 'pos' });
+      return { bankConfigured: billingBank() !== null, invoices: await openInvoices(db, claims.tenant.id) };
+    });
+    res.json(out);
   }),
 );
 

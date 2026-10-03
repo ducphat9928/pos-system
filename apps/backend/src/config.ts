@@ -16,6 +16,10 @@ const schema = z.object({
   APP_DB_PASSWORD: z.string().min(16, 'APP_DB_PASSWORD phải ≥ 16 ký tự'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET phải ≥ 32 ký tự'),
   LICENSE_PRIVATE_KEY: z.string().min(64, 'Chưa có LICENSE_PRIVATE_KEY — chạy: pnpm --filter @pos/backend license:keygen'),
+  // Tài khoản nhận tiền cước (VietQR trên hoá đơn INV…). Bỏ trống = chỉ thu tay.
+  BILLING_BANK_BIN: z.string().regex(/^(\d{6})?$/, 'BILLING_BANK_BIN là mã BIN 6 số').default(''),
+  BILLING_ACCOUNT_NO: z.string().regex(/^([0-9A-Za-z]{4,19})?$/, 'BILLING_ACCOUNT_NO không hợp lệ').default(''),
+  BILLING_ACCOUNT_NAME: z.string().default(''),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });

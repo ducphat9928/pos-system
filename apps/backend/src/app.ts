@@ -4,6 +4,7 @@ import { pool } from './db/pool.js';
 import { errorHandler, HttpError } from './http/errors.js';
 import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
+import { billingRouter } from './modules/billing.js';
 import { posRouter } from './modules/pos.js';
 import { plansRouter } from './modules/plans.js';
 import { tenantsRouter } from './modules/tenants.js';
@@ -27,6 +28,7 @@ export function createApp() {
   app.use('/admin/tenants', tenantsRouter);
   app.use('/admin/plans', plansRouter);
   app.use('/admin', activationRouter);
+  app.use('/admin', billingRouter);
   app.use('/pos', posRouter);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));
