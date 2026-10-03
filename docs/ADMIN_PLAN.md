@@ -296,15 +296,15 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [x] **B** Backend scaffold + multi-tenant (mục 4.0): auth Admin, CRUD shop & gói, RLS + test tách dữ liệu — `feat/backend-scaffold`
 - [x] **C** Web Admin: đăng nhập, Khách hàng (danh sách/lọc/tạo/sửa), Gói cước (sửa giá, giới hạn, tính năng) — `feat/web-admin`
 - [x] **D1** License token ký Ed25519 + màn Kích hoạt desktop + cấp mã / thu hồi máy trên Web Admin — `feat/backend-license`, `feat/web-activation`, `feat/desktop-activation`
-- [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
-  - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+4) → suspended (H+8) → archived (H+180)`
-  - [ ] Bảng `holiday_windows` + màn cấu hình kỳ nghỉ trên Web Admin; job lùi mốc rơi vào kỳ nghỉ
-  - [ ] License token mang `periodEnd` → desktop tự tính trạng thái khi offline; chống lùi giờ máy
-  - [ ] Desktop: banner nhắc H−7 và ân hạn, pop-up soft-lock + nút "Dùng tạm hôm nay" (1 lần/ngày)
-  - [ ] Desktop: khoá cứng — chặn tạo đơn mới & in bill; vẫn xem lịch sử, xuất Excel, sổ thu chi, xử lý đơn chờ cũ; **không khoá giữa đơn đang bán**
-  - [ ] Desktop: chặn thêm sản phẩm mới khi ≥ 20 sản phẩm lúc hết hạn
-  - [ ] Mã mở khoá khẩn cấp 72 giờ: Admin cấp, desktop kiểm chữ ký offline, ghi `audit_logs`
-  - [ ] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
+- [x] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/web-expiration`, `feat/desktop-expiration`:
+  - [x] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+4) → suspended (H+8) → archived (H+180)`
+  - [x] Bảng `holiday_windows` + màn cấu hình kỳ nghỉ trên Web Admin; job lùi mốc rơi vào kỳ nghỉ
+  - [x] License token mang `periodEnd` → desktop tự tính trạng thái khi offline; chống lùi giờ máy
+  - [x] Desktop: banner nhắc H−7 và ân hạn, pop-up soft-lock + nút "Dùng tạm hôm nay" (1 lần/ngày)
+  - [x] Desktop: khoá cứng — chặn tạo đơn mới & in bill; vẫn xem lịch sử, xuất Excel, sổ thu chi, xử lý đơn chờ cũ; **không khoá giữa đơn đang bán**
+  - [x] Desktop: chặn thêm sản phẩm mới khi ≥ 20 sản phẩm lúc hết hạn
+  - [x] Mã mở khoá khẩn cấp 72 giờ: Admin cấp, desktop kiểm chữ ký offline, ghi `audit_logs`
+  - [x] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
   - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
 - [x] **E** Hoá đơn cước + VietQR + webhook SePay + đối soát + gia hạn trên desktop (mục 11.5) — `feat/backend-billing`, `feat/backend-bank-webhook`, `feat/web-billing`, `feat/desktop-renewal`
   - [ ] Còn lại: đẩy realtime (WebSocket) xuống desktop thay cho kiểm tra 5 giây; Zalo ZNS/SMS cảm ơn

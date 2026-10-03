@@ -4,7 +4,7 @@ import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
 import type { LicenseState, PosBilling } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
-import { verifyLicenseToken } from './verify';
+import { verifyLicenseToken, verifyUnlockToken } from './verify';
 
 /**
  * License của máy này: lưu trong bảng settings (local), kiểm chữ ký offline.
@@ -17,7 +17,12 @@ const K = {
   maxSeen: 'license_max_seen', // thời điểm lớn nhất từng thấy (ms) — chống lùi giờ máy
   lastRefresh: 'license_last_refresh',
   revoked: 'license_revoked',
+  unlock: 'license_unlock_token', // mã mở khoá khẩn cấp 72 giờ
+  softBypass: 'license_soft_bypass_date', // ngày (yyyy-mm-dd) đã bấm "Dùng tạm hôm nay"
 } as const;
+
+/** Giai đoạn vẫn bán hàng bình thường. */
+const SELLING_PHASES = new Set(['ok', 'expiring', 'grace']);
 
 const DEFAULT_SERVER = 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -72,15 +77,106 @@ export function getLicenseState(): LicenseState {
 
   const { now, rollback } = effectiveNow();
   const cancelled = claims.tenant.status === 'cancelled';
+  // Mốc khoá = hạn đã lùi qua kỳ nghỉ (lockFrom); license cũ chưa có lockFrom thì dùng periodEnd.
+  const phase = cancelled ? 'suspended' : licensePhase(claims.lockFrom ?? claims.periodEnd, now);
+  const unlockUntil = validUnlockUntil(claims.tenant.id, now);
+  const softBypassToday = getSetting(K.softBypass) === localDate(now);
   return {
     status: 'active',
     ...base,
     claims,
-    phase: cancelled ? 'suspended' : licensePhase(claims.periodEnd, now),
+    phase,
     daysLeft: daysUntil(claims.periodEnd, now),
     lastRefreshAt: getSetting(K.lastRefresh),
     clockRollback: rollback,
+    unlockUntil,
+    softBypassToday,
+    canSell: unlockUntil !== null || SELLING_PHASES.has(phase) || (phase === 'soft_locked' && softBypassToday),
   };
+}
+
+/** yyyy-mm-dd theo giờ máy. */
+function localDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function validUnlockUntil(tenantId: string, now: number): string | null {
+  const token = getSetting(K.unlock);
+  if (!token) return null;
+  try {
+    const u = verifyUnlockToken(token);
+    if (u.tenantId !== tenantId || u.exp * 1000 <= now) return null;
+    return new Date(u.exp * 1000).toISOString();
+  } catch {
+    return null;
+  }
+}
+
+export function applyUnlock(code: string): LicenseState {
+  const s = getLicenseState();
+  if (s.status !== 'active') throw new Error('Máy chưa kích hoạt');
+  let u;
+  try {
+    u = verifyUnlockToken(code.replace(/\s+/g, ''));
+  } catch {
+    throw new Error('Mã mở khoá không hợp lệ — sao chép lại đầy đủ từ tin nhắn');
+  }
+  if (u.tenantId !== s.claims.tenant.id) throw new Error('Mã mở khoá không dành cho cửa hàng này');
+  if (u.exp * 1000 <= effectiveNow().now) throw new Error('Mã mở khoá đã hết hạn — xin mã mới');
+  setSetting(K.unlock, code.replace(/\s+/g, ''));
+  return getLicenseState();
+}
+
+export function useSoftLockToday(): LicenseState {
+  const s = getLicenseState();
+  if (s.status !== 'active' || s.phase !== 'soft_locked') return s;
+  setSetting(K.softBypass, localDate(effectiveNow().now));
+  return getLicenseState();
+}
+
+// ---------- Kiểm soát bán hàng theo giai đoạn ----------
+
+const SALE_ALLOWANCE_MS = 12 * 60 * 60_000;
+/** "Suất bán" cấp lúc bắt đầu đơn — chỉ trong bộ nhớ, tắt app là hết. */
+let saleAllowedUntil = 0;
+
+function lockedReason(s: Extract<LicenseState, { status: 'active' }>): string {
+  if (s.phase === 'soft_locked') return 'Gói cước đã quá hạn. Gia hạn, hoặc bấm “Dùng tạm hôm nay” để tiếp tục bán.';
+  return 'Gói cước đã hết hạn — đã khoá tạo đơn mới và in hoá đơn. Gia hạn để tiếp tục bán hàng.';
+}
+
+export function beginSale(): { ok: boolean; reason?: string } {
+  const s = getLicenseState();
+  if (s.status !== 'active') return { ok: false, reason: 'Máy chưa kích hoạt' };
+  if (!s.canSell) return { ok: false, reason: lockedReason(s) };
+  saleAllowedUntil = Date.now() + SALE_ALLOWANCE_MS;
+  return { ok: true };
+}
+
+/** Gọi trong orders.checkout: cho qua nếu đang được bán, hoặc đơn này đã được cấp suất bán lúc bắt đầu. */
+export function assertCanCheckout(): void {
+  const s = getLicenseState();
+  if (s.status !== 'active') throw new Error('Máy chưa kích hoạt');
+  if (!s.canSell && Date.now() > saleAllowedUntil) throw new Error(lockedReason(s));
+  saleAllowedUntil = 0; // suất bán dùng một lần — đơn sau phải kiểm lại
+}
+
+/** In hoá đơn: chặn khi đang khoá; vẫn cho in đơn vừa bán xong (≤ 1 giờ) để hoàn tất đơn đang dở. */
+export function assertCanPrint(orderCreatedAt: string): void {
+  const s = getLicenseState();
+  if (s.status !== 'active') throw new Error('Máy chưa kích hoạt');
+  if (s.canSell || Date.now() - Date.parse(orderCreatedAt) < 60 * 60_000) return;
+  throw new Error('Gói cước đã hết hạn — đã khoá in hoá đơn. Gia hạn để tiếp tục.');
+}
+
+/** Hết hạn (đang khoá): chỉ cho thêm sản phẩm mới khi còn dưới 20 sản phẩm (ADMIN_PLAN mục 11.1). */
+export const LOCKED_PRODUCT_LIMIT = 20;
+export function assertCanAddProduct(currentCount: number): void {
+  const s = getLicenseState();
+  if (s.status === 'active' && !s.canSell && currentCount >= LOCKED_PRODUCT_LIMIT) {
+    throw new Error(`Gói cước đã hết hạn — chỉ được có tối đa ${LOCKED_PRODUCT_LIMIT} sản phẩm. Gia hạn để thêm sản phẩm.`);
+  }
 }
 
 /** Chặn tính năng không có trong gói — kiểm ở main (giao diện chỉ để ẩn/disable cho dễ hiểu). */

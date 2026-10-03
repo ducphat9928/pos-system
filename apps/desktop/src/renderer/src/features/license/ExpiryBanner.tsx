@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Clock, KeyRound, Lock } from 'lucide-react';
+import { Button, cx } from '@pos/ui';
+import { useLicense } from '../../hooks/useLicense';
+import { formatDateTime } from '../../lib/format';
+import { LockedModal } from './LockedModal';
+import { RenewModal } from './RenewModal';
+import { UnlockModal } from './UnlockModal';
+import './license.css';
+
+/**
+ * Dải thông báo hạn gói phía trên nội dung (ADMIN_PLAN mục 5.2):
+ * sắp hết hạn → ân hạn → khoá mềm → khoá; kèm Gia hạn / Nhập mã mở khoá.
+ * Mở app khi đang khoá mềm (chưa "Dùng tạm hôm nay") → hiện popup một lần.
+ */
+export function ExpiryBanner() {
+  const { license } = useLicense();
+  const [modal, setModal] = useState<'renew' | 'unlock' | 'locked' | null>(null);
+  const [popupShown, setPopupShown] = useState(false);
+
+  const softPending = license?.status === 'active' && license.phase === 'soft_locked' && !license.canSell;
+  useEffect(() => {
+    if (softPending && !popupShown) {
+      setPopupShown(true);
+      setModal('locked');
+    }
+  }, [softPending, popupShown]);
+
+  if (license?.status !== 'active') return null;
+  const { phase, daysLeft, unlockUntil, softBypassToday } = license;
+
+  let tone: 'warning' | 'danger' | 'info';
+  let Icon = AlertTriangle;
+  let text: string;
+  if (unlockUntil && !['ok', 'expiring'].includes(phase)) {
+    tone = 'info';
+    Icon = KeyRound;
+    text = `Đang dùng mã mở khoá khẩn cấp đến ${formatDateTime(unlockUntil)}. Gia hạn để không bị khoá lại.`;
+  } else if (phase === 'expiring') {
+    tone = 'warning';
+    Icon = Clock;
+    text = daysLeft === 0 ? 'Gói cước hết hạn hôm nay.' : `Gói cước còn ${daysLeft} ngày nữa hết hạn.`;
+  } else if (phase === 'grace') {
+    tone = 'warning';
+    text = `Gói cước đã hết hạn ${Math.abs(daysLeft ?? 0)} ngày — đang trong thời gian ân hạn, vẫn bán hàng bình thường.`;
+  } else if (phase === 'soft_locked') {
+    tone = 'danger';
+    Icon = Lock;
+    text = softBypassToday
+      ? 'Gói cước đã quá hạn — đang dùng tạm đến hết hôm nay.'
+      : 'Gói cước đã quá hạn — đang khoá mềm. Gia hạn hoặc “Dùng tạm hôm nay” để bán hàng.';
+  } else if (phase === 'suspended' || phase === 'archived') {
+    tone = 'danger';
+    Icon = Lock;
+    text = 'Gói cước đã hết hạn — đã khoá tạo đơn mới và in hoá đơn. Vẫn xem lịch sử, xuất Excel, sổ thu chi được.';
+  } else {
+    return null;
+  }
+
+  return (
+    <>
+      <div className={cx('expiry-banner', `expiry-banner--${tone}`)} role="status">
+        <Icon size={17} />
+        <span className="expiry-banner__text">{text}</span>
+        {phase === 'soft_locked' && !softBypassToday && !unlockUntil && (
+          <Button size="sm" onClick={() => setModal('locked')}>
+            Dùng tạm hôm nay
+          </Button>
+        )}
+        {['soft_locked', 'suspended', 'archived'].includes(phase) && !unlockUntil && (
+          <Button size="sm" icon={KeyRound} onClick={() => setModal('unlock')}>
+            Nhập mã mở khoá
+          </Button>
+        )}
+        <Button size="sm" variant="primary" onClick={() => setModal('renew')}>
+          Gia hạn
+        </Button>
+      </div>
+      {modal === 'renew' && <RenewModal onClose={() => setModal(null)} />}
+      {modal === 'unlock' && <UnlockModal onClose={() => setModal(null)} />}
+      {modal === 'locked' && <LockedModal onClose={() => setModal(null)} />}
+    </>
+  );
+}

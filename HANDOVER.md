@@ -125,3 +125,11 @@ pos-system/
   - Web Admin: Hoá đơn cước, Đối soát, nút Đăng ký/Gia hạn gói ở trang cửa hàng. Desktop: nút Gia hạn trong thẻ Bản quyền → QR → tự báo thành công khi tiền về (kiểm tra mỗi 5 giây).
   - Test backend: 46/46. Biến môi trường test tách ở `apps/backend/src/testing/env.ts`.
   - Tiếp theo: D2 — khoá theo giai đoạn hết hạn.
+- 2026-10-03: Bước D2 xong — khoá theo giai đoạn hết hạn (ADMIN_PLAN mục 5.2 + 11).
+  - Backend: job mỗi giờ cập nhật trạng thái shop; bảng `holiday_windows` lùi mốc khoá (license mang `lockFrom`); `POST /admin/tenants/:id/emergency-unlock` cấp mã 72 giờ (JWS `pos-unlock`, ghi `audit_logs`). Web Admin: màn Kỳ nghỉ + nút "Mở khoá khẩn cấp" ở trang cửa hàng.
+  - Desktop tính giai đoạn từ `lockFrom` (offline, chống lùi giờ). `LicenseState.canSell` = ok/sắp hết hạn/ân hạn, hoặc khoá mềm đã bấm "Dùng tạm hôm nay" (lưu ngày trong `settings`), hoặc mã mở khoá còn hạn.
+  - Chặn thật ở main (`src/main/license/index.ts`): `assertCanCheckout` (orders.checkout), `assertCanPrint` (in bill; đơn vừa bán ≤ 1 giờ vẫn in được), `assertCanAddProduct` (khoá: tối đa 20 sản phẩm). Xác nhận / huỷ đơn chờ chuyển khoản cũ **không** bị chặn.
+  - Không khoá giữa đơn: thêm món đầu tiên vào giỏ gọi `license.beginSale()` → cấp "suất bán" 12 giờ cho đơn đó; đang khoá thì hiện modal khoá ngay lúc quét, không đợi tới lúc thanh toán.
+  - UI: dải `ExpiryBanner` trên cùng (sắp hết hạn → ân hạn → khoá mềm → khoá → đang dùng mã mở khoá), popup khoá mềm khi mở app, `UnlockModal` dán mã, thẻ Bản quyền có nút "Nhập mã mở khoá".
+  - Còn lại của D2: cold storage dữ liệu cloud shop `archived` (làm cùng H — đồng bộ).
+  - Tiếp theo: F — webhook xác nhận đơn POS + loa TTS.

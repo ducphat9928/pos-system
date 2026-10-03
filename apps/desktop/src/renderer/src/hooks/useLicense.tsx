@@ -7,6 +7,9 @@ interface Ctx {
   license: LicenseState | null;
   activate: (code: string, serverUrl?: string) => Promise<void>;
   refresh: () => Promise<void>;
+  applyUnlock: (code: string) => Promise<void>;
+  /** Khoá mềm: dùng tạm đến hết hôm nay. */
+  softLockToday: () => Promise<void>;
 }
 
 const LicenseContext = createContext<Ctx | null>(null);
@@ -32,7 +35,17 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     setLicense(await window.pos.license.refresh());
   }, []);
 
-  return <LicenseContext.Provider value={{ license, activate, refresh }}>{children}</LicenseContext.Provider>;
+  const applyUnlock = useCallback(async (code: string) => {
+    setLicense(await window.pos.license.applyUnlock(code));
+  }, []);
+
+  const softLockToday = useCallback(async () => {
+    setLicense(await window.pos.license.useSoftLockToday());
+  }, []);
+
+  return (
+    <LicenseContext.Provider value={{ license, activate, refresh, applyUnlock, softLockToday }}>{children}</LicenseContext.Provider>
+  );
 }
 
 export function useLicense(): Ctx {

@@ -3,8 +3,14 @@
   height: 100%;
 }
 .shell__main {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
+}
+.shell__content {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 .page {

@@ -10,6 +10,7 @@ import { Alert, Button, PageHeader, Row, Stat, useToast } from '@pos/ui';
 import { CartTable } from './CartTable';
 import { CheckoutSuccessModal } from './CheckoutSuccessModal';
 import { CustomerPicker } from './CustomerPicker';
+import { LockedModal } from '../license/LockedModal';
 import { usePrinter } from '../printing/usePrinter';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { PaymentPanel, type PayMethod } from './PaymentPanel';
@@ -40,6 +41,8 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [paying, setPaying] = useState(false);
+  /** Bắt đầu đơn mới khi gói đang khoá → lý do từ main. */
+  const [locked, setLocked] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLInputElement>(null);
   const { printing, printOrder } = usePrinter();
@@ -74,7 +77,12 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     focusSearch();
   }, [active, loadSummary]);
 
-  const onAdd = (product: Product, serial?: ProductSerial) => {
+  const onAdd = async (product: Product, serial?: ProductSerial) => {
+    // Món đầu tiên của đơn → xin "suất bán". Đã vào đơn thì không bao giờ bị khoá giữa chừng.
+    if (cart.lines.length === 0) {
+      const res = await window.pos.license.beginSale();
+      if (!res.ok) return setLocked(res.reason ?? 'Gói cước đã hết hạn');
+    }
     if (product.trackingMode === 'serial' && !serial) return setPickSerialFor(product);
     cart.add(product, serial ?? null);
     focusSearch();
@@ -189,6 +197,15 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         </div>
       </aside>
 
+      {locked && (
+        <LockedModal
+          reason={locked}
+          onClose={() => {
+            setLocked(null);
+            focusSearch();
+          }}
+        />
+      )}
       {pickSerialFor && (
         <SerialPickerModal
           product={pickSerialFor}

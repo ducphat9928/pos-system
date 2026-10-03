@@ -115,6 +115,16 @@ export type LicenseState =
       lastRefreshAt: ISODateString | null;
       /** Giờ máy bị lùi so với thời điểm lớn nhất từng thấy → đang tính hạn theo mốc đó. */
       clockRollback: boolean;
+      /** Mã mở khoá khẩn cấp còn hiệu lực đến lúc này (null = không có). */
+      unlockUntil: ISODateString | null;
+      /** Đã bấm "Dùng tạm hôm nay" trong ngày (chỉ có nghĩa khi phase = soft_locked). */
+      softBypassToday: boolean;
+      /**
+       * Được tạo đơn mới & in bill không (ADMIN_PLAN mục 5.2):
+       * ok/expiring/grace → có; soft_locked → chỉ khi đã "Dùng tạm hôm nay"; suspended/archived → không;
+       * mã mở khoá khẩn cấp còn hạn → luôn có.
+       */
+      canSell: boolean;
     };
 
 /** Hoá đơn cước đang mở của shop (từ máy chủ). */
@@ -301,6 +311,15 @@ export interface PosApi {
     billing(): Promise<PosBilling>;
     /** Tạo (hoặc lấy lại) hoá đơn gia hạn; đang dùng thử thì phải chọn gói. */
     renew(opts?: { planCode?: string; billingCycle?: 'monthly' | 'semiannual' | 'yearly' }): Promise<PosBilling>;
+    /** Dán mã mở khoá khẩn cấp (Admin gửi qua Zalo) — kiểm chữ ký offline. */
+    applyUnlock(code: string): Promise<LicenseState>;
+    /** Khoá mềm: dùng tạm đến hết hôm nay (1 lần/ngày). */
+    useSoftLockToday(): Promise<LicenseState>;
+    /**
+     * Gọi khi bắt đầu đơn mới (thêm món đầu tiên vào giỏ). Được phép → main cấp "suất bán"
+     * để đơn này thanh toán xong kể cả khi vừa chạm mốc khoá — không bao giờ khoá giữa đơn.
+     */
+    beginSale(): Promise<{ ok: boolean; reason?: string }>;
   };
   data: {
     /** Xuất toàn bộ dữ liệu ra một file Excel nhiều sheet (luôn được phép, kể cả khi hết hạn gói). */
@@ -332,7 +351,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
-  license: ['get', 'activate', 'refresh', 'billing', 'renew'],
+  license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
