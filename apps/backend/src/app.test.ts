@@ -1247,6 +1247,9 @@ describe('Cổng chủ shop /portal', () => {
   let otherTenantId = '';
   let owner = { id: '', email: '', password: '', token: '' };
   let otherToken = '';
+  /** Đẩy dữ liệu đồng bộ bằng license máy POS của shop (gán trong before). */
+  let pushAs: (entity: string, rows: unknown[]) => Promise<Response> = async () => new Response();
+  let pushDevice = '';
 
   const portal = (t: string, method: string, path: string, body?: unknown) =>
     fetch(base + path, {
@@ -1269,6 +1272,8 @@ describe('Cổng chủ shop /portal', () => {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${license}`, 'x-device-id': device },
         body: JSON.stringify({ entity, rows }),
       });
+    pushAs = push;
+    pushDevice = device;
     const meta = (id: string, at: string) => ({ id, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: device });
     // 2026-09-30T17:30Z = 00:30 ngày 1/10 giờ VN
     await push('orders', [
@@ -1361,6 +1366,20 @@ describe('Cổng chủ shop /portal', () => {
     assert.equal((await portal(otherToken, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02')).body.revenue, 0);
     assert.equal((await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-05&to=2026-10-01')).status, 400);
     assert.equal((await portal(owner.token, 'GET', '/portal/reports/sales?from=2025-01-01&to=2026-10-01')).status, 400, 'tối đa 1 năm');
+  });
+
+  test('trả hàng (phiếu từ máy POS) trừ doanh thu ngày trả', async () => {
+    const before = (await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02')).body;
+    const at = '2026-10-02T05:00:00.000Z';
+    await pushAs('order_returns', [
+      { id: 'ret1', created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: pushDevice, order_id: 'o1', code: 'TH261002001', refund_amount: 150000, refund_method: 'cash', restock: 1 },
+    ]);
+    const after = (await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02')).body;
+    assert.equal(after.revenue, before.revenue - 150000);
+    assert.equal(after.refunds, 150000);
+    assert.equal(after.days.find((d: any) => d.day === '2026-10-02').revenue, 0);
+    const d2 = (await portal(owner.token, 'GET', '/portal/reports/day?date=2026-10-02')).body;
+    assert.deepEqual([d2.revenue, d2.refunds], [0, 150000]);
   });
 
   test('chi tiết một ngày: mặt hàng đã bán + danh sách đơn (giờ VN, bỏ đơn huỷ)', async () => {
