@@ -19,6 +19,7 @@ const K = {
   revoked: 'license_revoked',
   unlock: 'license_unlock_token', // mã mở khoá khẩn cấp 72 giờ
   softBypass: 'license_soft_bypass_date', // ngày (yyyy-mm-dd) đã bấm "Dùng tạm hôm nay"
+  user: 'pos_user', // người đăng nhập (app mobile, POST /pos/login) — JSON PosUser
 } as const;
 
 /** Giai đoạn vẫn bán hàng bình thường. */
@@ -243,14 +244,53 @@ function store(res: LicenseResponse): void {
   setSetting(K.revoked, null);
 }
 
-export async function activate(code: string, url?: string): Promise<LicenseState> {
+function normalizeServer(url?: string): string {
   const server = (url?.trim() || serverUrl()).replace(/\/+$/, '');
   if (!/^https?:\/\/[^\s]+$/.test(server)) throw new Error('Địa chỉ máy chủ không hợp lệ (vd: https://pos.tenmien.vn)');
+  return server;
+}
+
+export async function activate(code: string, url?: string): Promise<LicenseState> {
+  const server = normalizeServer(url);
   if (!code.trim()) throw new Error('Nhập mã kích hoạt');
   const { status, data } = await post(`${server}/pos/activate`, { code: code.trim(), ...deviceInfo() });
   if (status !== 200) throw new Error(String(data['error'] ?? `Kích hoạt thất bại (${status})`));
   store(data as unknown as LicenseResponse);
   setSetting(K.serverUrl, server);
+  return getLicenseState();
+}
+
+/** Người đang đăng nhập máy này (app mobile); null = máy kích hoạt bằng mã. */
+export interface PosUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'cashier';
+  mustChangePassword: boolean;
+}
+
+export function currentUser(): PosUser | null {
+  const raw = getSetting(K.user);
+  return raw ? (JSON.parse(raw) as PosUser) : null;
+}
+
+/** Đăng nhập bằng tài khoản chủ shop / thu ngân: máy chủ tự kích hoạt máy này (tính vào số máy của gói). */
+export async function login(email: string, password: string, url?: string): Promise<LicenseState> {
+  const server = normalizeServer(url);
+  if (!email.trim() || !password) throw new Error('Nhập email và mật khẩu');
+  const { status, data } = await post(`${server}/pos/login`, { email: email.trim(), password, ...deviceInfo() });
+  if (status !== 200) throw new Error(String(data['error'] ?? `Đăng nhập thất bại (${status})`));
+  store(data as unknown as LicenseResponse);
+  setSetting(K.serverUrl, server);
+  setSetting(K.user, JSON.stringify(data['user']));
+  return getLicenseState();
+}
+
+/** Đăng xuất: bỏ license trên máy (dữ liệu bán hàng vẫn giữ, đơn chưa đồng bộ sẽ đẩy sau khi đăng nhập lại). */
+export function logout(): LicenseState {
+  setSetting(K.token, null);
+  setSetting(K.user, null);
+  setSetting(K.unlock, null);
   return getLicenseState();
 }
 

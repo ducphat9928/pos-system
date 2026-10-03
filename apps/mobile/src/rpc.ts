@@ -1,0 +1,58 @@
+/**
+ * Giao tiếp giao diện ↔ Worker. MobileApi = phần PosApi của desktop app mobile dùng được
+ * (cùng kiểu dữ liệu, cùng hàm main) + đăng nhập bằng tài khoản.
+ */
+import type { LicenseState, PosApi } from '@shared/ipc';
+import type { PosUser } from '../../desktop/src/main/license';
+
+export type { PosUser };
+
+export interface MobileApi {
+  products: PosApi['products'];
+  categories: PosApi['categories'];
+  stock: PosApi['stock'];
+  customers: PosApi['customers'];
+  orders: PosApi['orders'];
+  settings: PosApi['settings'];
+  cashbook: PosApi['cashbook'];
+  sync: PosApi['sync'];
+  bank: PosApi['bank'];
+  reports: PosApi['reports'];
+  returns: PosApi['returns'];
+  license: Omit<PosApi['license'], 'activate'> & {
+    /** Đăng nhập email + mật khẩu (chủ shop / thu ngân) — tự kích hoạt máy này. */
+    login(email: string, password: string, serverUrl?: string): Promise<LicenseState>;
+    logout(): Promise<LicenseState>;
+    user(): Promise<PosUser | null>;
+  };
+  app: {
+    info(): Promise<{ version: string; deviceId: string }>;
+    /** Xuất nguyên file SQLite (sao lưu). */
+    exportDb(): Promise<Uint8Array>;
+  };
+}
+
+export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] } = {
+  products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
+  categories: ['list', 'create'],
+  stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
+  customers: ['search', 'create'],
+  orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
+  settings: ['get', 'update'],
+  cashbook: ['list', 'create', 'remove', 'summary'],
+  sync: ['status', 'now'],
+  bank: ['status', 'poke'],
+  reports: ['sales', 'day'],
+  returns: ['returnable', 'list', 'create'],
+  license: ['get', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
+  app: ['info', 'exportDb'],
+};
+
+export type WorkerRequest = { id: number; group: string; fn: string; args: unknown[] };
+
+export type WorkerMessage =
+  | { type: 'ready' }
+  | { type: 'fatal'; error: string }
+  | { type: 'result'; id: number; ok: true; data: unknown }
+  | { type: 'result'; id: number; ok: false; error: string }
+  | { type: 'event'; channel: string; payload?: unknown };

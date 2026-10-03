@@ -1,0 +1,16 @@
+{
+  "name": "POS bán hàng",
+  "short_name": "POS",
+  "description": "Bán hàng trên điện thoại / máy POS Android — chạy được khi mất mạng, tự đồng bộ với máy tính tiền của shop",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f9",
+  "theme_color": "#2563eb",
+  "lang": "vi",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

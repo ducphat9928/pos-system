@@ -24,6 +24,16 @@ import { plansRouter } from './modules/plans.js';
 import { syncRouter } from './modules/sync.js';
 import { tenantsRouter } from './modules/tenants.js';
 
+const posCors: express.RequestHandler = (req, res, next) => {
+  res.setHeader('access-control-allow-origin', '*');
+  res.setHeader('cross-origin-resource-policy', 'cross-origin');
+  if (req.method !== 'OPTIONS') return next();
+  res.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS');
+  res.setHeader('access-control-allow-headers', 'authorization, content-type, x-device-id');
+  res.setHeader('access-control-max-age', '86400');
+  res.status(204).end();
+};
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -68,6 +78,8 @@ export function createApp() {
   app.use('/admin', notificationsRouter);
   app.use('/admin', overviewRouter);
   app.use('/admin', adminUsersRouter);
+  // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
+  app.use(['/pos', '/sync'], posCors);
   app.use('/pos', posRouter);
   app.use('/pos', posQrRouter);
   app.use('/sync', syncRouter);

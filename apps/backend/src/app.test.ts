@@ -86,6 +86,20 @@ describe('Health & đăng nhập', () => {
     assert.equal(r.body.db, 'up');
   });
 
+  test('CORS: app mobile (PWA) gọi được /pos, /sync; /admin thì không', async () => {
+    const pre = await fetch(base + '/pos/login', {
+      method: 'OPTIONS',
+      headers: { origin: 'https://shop.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
+    });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+    assert.match(pre.headers.get('access-control-allow-headers') ?? '', /authorization/);
+    const sync = await fetch(base + '/sync/pull', { headers: { origin: 'https://shop.example' } });
+    assert.equal(sync.headers.get('access-control-allow-origin'), '*');
+    const admin = await fetch(base + '/admin/tenants', { headers: { origin: 'https://shop.example' } });
+    assert.equal(admin.headers.get('access-control-allow-origin'), null);
+  });
+
   test('sai mật khẩu → 401', async () => {
     const r = await api('POST', '/admin/auth/login', { email: config.ADMIN_EMAIL, password: 'sai-mat-khau' }, false);
     assert.equal(r.status, 401);

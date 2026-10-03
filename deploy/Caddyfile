@@ -4,8 +4,11 @@
 }
 
 # Web: trang chủ bảng giá, Web Admin /admin, cổng chủ shop /portal
+# App bán hàng điện thoại /app/ (PWA, file tĩnh trong web): /app → /app/, /app/ → index.html
 {$WEB_DOMAIN} {
 	encode zstd gzip
+	redir /app /app/ 308
+	rewrite /app/ /app/index.html
 	reverse_proxy web:3000
 }
 
