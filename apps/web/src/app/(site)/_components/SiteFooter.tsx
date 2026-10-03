@@ -1,0 +1,75 @@
+import Link from 'next/link';
+import { ArrowRight, Cpu, MessageCircle, Phone } from 'lucide-react';
+import { TABS } from './tabs';
+
+/** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang. */
+export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
+  return (
+    <>
+      <section id="lien-he" className="site-cta">
+        <div className="site-container site-cta__inner">
+          <div>
+            <h2>Dùng thử 14 ngày miễn phí</h2>
+            <p>Nhắn Zalo hoặc gọi để nhận mã kích hoạt — kỹ thuật cài từ xa cho bạn trong 10 phút. Không cần thẻ, không ràng buộc.</p>
+          </div>
+          <div className="site-cta__actions">
+            {zalo && (
+              <a className="site-btn site-btn--white site-btn--lg" href={zalo} target="_blank" rel="noreferrer">
+                <MessageCircle size={20} /> Nhắn Zalo
+              </a>
+            )}
+            {phone && (
+              <a className="site-btn site-btn--ghost-white site-btn--lg" href={`tel:${phone.replace(/\s/g, '')}`}>
+                <Phone size={20} /> {phone}
+              </a>
+            )}
+            {!phone && !zalo && <span className="site-cta__note">(Chủ dự án điền PUBLIC_CONTACT_PHONE / PUBLIC_CONTACT_ZALO trong apps/web/.env.local)</span>}
+          </div>
+        </div>
+      </section>
+
+      <footer className="site-footer">
+        <div className="site-container site-footer__inner">
+          <div className="site-footer__brand">
+            <span className="site-brand">
+              <span className="site-brand__logo">
+                <Cpu size={18} />
+              </span>
+              <span className="site-brand__name">
+                POS<b>Linh kiện</b>
+              </span>
+            </span>
+            <p>Phần mềm bán hàng giá tốt cho shop nhỏ: bán lẻ, linh kiện, điện thoại, F&B, spa, nail.</p>
+          </div>
+          <div className="site-footer__col">
+            <h4>Giới thiệu</h4>
+            {TABS.map((t) => (
+              <Link key={t.href} href={t.href}>
+                {t.label}
+              </Link>
+            ))}
+          </div>
+          <div className="site-footer__col">
+            <h4>Đăng nhập</h4>
+            <Link href="/portal/login">Cổng chủ cửa hàng</Link>
+            <a href="/app/">Bán hàng trên điện thoại</a>
+            <Link href="/login">Quản trị hệ thống</Link>
+          </div>
+          <div className="site-footer__col">
+            <h4>Liên hệ</h4>
+            {phone && <a href={`tel:${phone.replace(/\s/g, '')}`}>{phone}</a>}
+            {zalo && (
+              <a href={zalo} target="_blank" rel="noreferrer">
+                Zalo hỗ trợ
+              </a>
+            )}
+            <a href="#lien-he">
+              Dùng thử miễn phí <ArrowRight size={14} />
+            </a>
+          </div>
+        </div>
+        <div className="site-container site-footer__copy">© {new Date().getFullYear()} POS Linh kiện</div>
+      </footer>
+    </>
+  );
+}
