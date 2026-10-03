@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ReceiptText, Trash2 } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
 import type { CheckoutResult, OrderDetail, SalesSummary } from '@shared/ipc';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { todayRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
-import { Button, PageHeader, Row, Stat, useToast } from '../../ui';
+import { Alert, Button, PageHeader, Row, Stat, useToast } from '../../ui';
 import { CartTable } from './CartTable';
 import { CheckoutSuccessModal } from './CheckoutSuccessModal';
 import { CustomerPicker } from './CustomerPicker';
@@ -19,10 +19,14 @@ import './sales.css';
 
 interface Props {
   active: boolean;
+  /** Số đơn đang chờ chuyển khoản (mọi ngày). */
+  pendingCount: number;
+  onOrdersChanged: () => void;
+  onOpenPendingOrders: () => void;
   onOpenSettings: () => void;
 }
 
-export function SalesPage({ active, onOpenSettings }: Props) {
+export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPendingOrders, onOpenSettings }: Props) {
   const toast = useToast();
   const cart = useCart();
   const { settings } = useShopSettings();
@@ -83,8 +87,10 @@ export function SalesPage({ active, onOpenSettings }: Props) {
         discount,
         payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
       });
-      if (method === 'vietqr') setPendingQr(res);
-      else {
+      if (method === 'vietqr') {
+        setPendingQr(res);
+        onOrdersChanged();
+      } else {
         setDone(res);
         void loadSummary();
       }
@@ -118,6 +124,18 @@ export function SalesPage({ active, onOpenSettings }: Props) {
             )
           }
         />
+        {pendingCount > 0 && !pendingQr && (
+          <Alert tone="warning">
+            <span className="row" style={{ gap: 12 }}>
+              <span>
+                Có <b>{pendingCount}</b> đơn đang chờ chuyển khoản — hàng vẫn đang được giữ.
+              </span>
+              <Button size="sm" icon={ReceiptText} onClick={onOpenPendingOrders}>
+                Xem đơn chờ
+              </Button>
+            </span>
+          </Alert>
+        )}
         <ProductSearch ref={searchRef} serialIdsInCart={cart.serialIds} onAdd={onAdd} onError={(m) => toast.error(m)} />
         <CartTable cart={cart} />
       </section>
@@ -181,10 +199,12 @@ export function SalesPage({ active, onOpenSettings }: Props) {
             setPendingQr(null);
             setDone({ ...detail, change: 0 });
             void loadSummary();
+            onOrdersChanged();
           }}
           onCancelled={() => {
             // Giữ giỏ hàng để thu ngân có thể đổi sang tiền mặt.
             setPendingQr(null);
+            onOrdersChanged();
             toast.show({ tone: 'info', title: `Đã huỷ đơn ${pendingQr.order.code}`, description: 'Giỏ hàng vẫn còn, có thể thanh toán cách khác.' });
             focusSearch();
           }}

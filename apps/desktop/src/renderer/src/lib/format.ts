@@ -1,4 +1,26 @@
-import type { SerialStatus, StockMovementType } from '@pos/shared-types';
+import type { OrderStatus, PaymentMethod, SerialStatus, StockMovementType } from '@pos/shared-types';
+
+export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
+  draft: 'Nháp',
+  pending_payment: 'Chờ chuyển khoản',
+  paid: 'Đã thanh toán',
+  cancelled: 'Đã huỷ',
+  refunded: 'Đã hoàn tiền',
+};
+
+export const ORDER_STATUS_TONE = {
+  draft: 'neutral',
+  pending_payment: 'warning',
+  paid: 'success',
+  cancelled: 'danger',
+  refunded: 'neutral',
+} as const satisfies Record<OrderStatus, string>;
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  cash: 'Tiền mặt',
+  vietqr: 'Chuyển khoản',
+  card: 'Thẻ',
+};
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 

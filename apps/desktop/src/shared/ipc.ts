@@ -5,7 +5,9 @@ import type {
   ISODateString,
   Order,
   OrderItem,
+  OrderStatus,
   Payment,
+  PaymentMethod,
   Product,
   ProductSerial,
   SerialStatus,
@@ -106,11 +108,25 @@ export interface ShopSettings {
   receiptFooter: string;
 }
 
+export interface OrderItemDetail extends OrderItem {
+  /** Chuỗi serial (để hiển thị/in hoá đơn), null với hàng không quản lý serial. */
+  serialNumber: string | null;
+}
+
 export interface OrderDetail {
   order: Order;
-  items: OrderItem[];
+  items: OrderItemDetail[];
   payments: Payment[];
   customer: Customer | null;
+  staffName: string | null;
+}
+
+/** Một dòng trong danh sách đơn (đã join sẵn thông tin hiển thị). */
+export interface OrderListItem extends Order {
+  customerName: string | null;
+  customerPhone: string | null;
+  itemCount: number;
+  paymentMethod: PaymentMethod | null;
 }
 
 export interface CheckoutResult extends OrderDetail {
@@ -121,6 +137,9 @@ export interface CheckoutResult extends OrderDetail {
 export interface OrderQuery {
   from?: ISODateString;
   to?: ISODateString;
+  status?: OrderStatus;
+  /** Mã đơn, tên hoặc SĐT khách. */
+  search?: string;
   limit?: number;
 }
 
@@ -161,7 +180,9 @@ export interface PosApi {
   orders: {
     checkout(input: CheckoutInput): Promise<CheckoutResult>;
     get(id: ID): Promise<OrderDetail | null>;
-    list(query?: OrderQuery): Promise<Order[]>;
+    list(query?: OrderQuery): Promise<OrderListItem[]>;
+    /** Đơn đang chờ chuyển khoản (mọi ngày) — để nhắc thu ngân xử lý. */
+    countPending(): Promise<number>;
     /** Số đơn đã thanh toán và doanh thu trong khoảng thời gian. */
     summary(from: ISODateString, to: ISODateString): Promise<SalesSummary>;
     /** Xác nhận đã nhận tiền cho đơn chờ chuyển khoản. */
@@ -184,7 +205,7 @@ export const IPC_CHANNELS = {
   categories: ['list', 'create'],
   stock: ['receive', 'listSerials', 'findSerial', 'history'],
   customers: ['search', 'create'],
-  orders: ['checkout', 'get', 'list', 'summary', 'confirmPayment', 'cancel'],
+  orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };

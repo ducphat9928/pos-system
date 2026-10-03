@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { Package, Settings, ShoppingCart } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Package, ReceiptText, Settings, ShoppingCart } from 'lucide-react';
+import type { OrderStatus } from '@pos/shared-types';
+import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { SalesPage } from './features/sales/SalesPage';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -7,26 +9,58 @@ import { useHotkeys } from './hooks/useHotkeys';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'products' | 'settings';
+type Page = 'sales' | 'orders' | 'products' | 'settings';
 
-const NAV: NavItem<Page>[] = [
-  { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
-  { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+2' },
-  { id: 'settings', label: 'Cài đặt', icon: Settings, shortcut: 'Alt+3' },
-];
+const PENDING_POLL_MS = 30_000;
 
 export function App() {
   const [page, setPage] = useState<Page>('sales');
+  // Bộ lọc mở sẵn khi vào trang Đơn hàng; đổi key để trang mount lại với bộ lọc mới.
+  const [ordersView, setOrdersView] = useState<{ key: number; status: OrderStatus | '' }>({ key: 0, status: '' });
+  const [pendingCount, setPendingCount] = useState(0);
   const { settings } = useShopSettings();
 
-  useHotkeys(Object.fromEntries(NAV.map((n) => [n.shortcut!, () => setPage(n.id)])));
+  const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
+
+  useEffect(() => {
+    refreshPending();
+    const t = setInterval(refreshPending, PENDING_POLL_MS);
+    return () => clearInterval(t);
+  }, [refreshPending]);
+
+  useEffect(refreshPending, [page, refreshPending]);
+
+  const openOrders = (status: OrderStatus | '' = '') => {
+    setOrdersView((v) => ({ key: v.key + 1, status }));
+    setPage('orders');
+  };
+
+  const nav: NavItem<Page>[] = [
+    { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
+    { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
+    { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
+    { id: 'settings', label: 'Cài đặt', icon: Settings, shortcut: 'Alt+4' },
+  ];
+
+  const navigate = (id: Page) => (id === 'orders' ? openOrders() : setPage(id));
+
+  useHotkeys(Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])));
 
   return (
-    <AppShell nav={NAV} active={page} onNavigate={setPage} shopName={settings?.shopName}>
-      {/* Bán hàng luôn mounted để giữ giỏ hàng khi chuyển sang xem kho. */}
+    <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName}>
+      {/* Bán hàng luôn mounted để giữ giỏ hàng khi chuyển sang trang khác. */}
       <div hidden={page !== 'sales'} style={{ height: '100%' }}>
-        <SalesPage active={page === 'sales'} onOpenSettings={() => setPage('settings')} />
+        <SalesPage
+          active={page === 'sales'}
+          pendingCount={pendingCount}
+          onOrdersChanged={refreshPending}
+          onOpenPendingOrders={() => openOrders('pending_payment')}
+          onOpenSettings={() => setPage('settings')}
+        />
       </div>
+      {page === 'orders' && (
+        <OrdersPage key={ordersView.key} initialStatus={ordersView.status} onOrdersChanged={refreshPending} />
+      )}
       {page === 'products' && <ProductsPage />}
       {page === 'settings' && <SettingsPage />}
     </AppShell>

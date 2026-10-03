@@ -1,0 +1,193 @@
+import { useCallback, useEffect, useState } from 'react';
+import { QrCode, XCircle } from 'lucide-react';
+import type { OrderDetail } from '@shared/ipc';
+import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
+import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
+import { formatVnd } from '../../lib/money';
+import { Alert, Badge, Button, Modal, Stack, TableWrap, useToast } from '../../ui';
+import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
+import './orders.css';
+
+interface Props {
+  orderId: string;
+  onClose: () => void;
+  onChanged: () => void;
+}
+
+export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
+  const toast = useToast();
+  const { settings } = useShopSettings();
+  const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => setDetail(await window.pos.orders.get(orderId)), [orderId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!detail) return null;
+  const { order, items, payments, customer, staffName } = detail;
+  const pending = order.status === 'pending_payment';
+  const lineDiscount = items.reduce((s, i) => s + i.discount, 0);
+
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      await window.pos.orders.cancel(order.id, 'Huỷ từ danh sách đơn');
+      toast.show({ tone: 'info', title: `Đã huỷ đơn ${order.code}`, description: 'Hàng đã được trả về kho.' });
+      onChanged();
+      await load();
+      setConfirmCancel(false);
+    } catch (e) {
+      toast.error('Không huỷ được đơn', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Modal
+        title={
+          <span className="row">
+            Đơn <span className="mono">{order.code}</span>
+            <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+          </span>
+        }
+        subtitle={`${formatDateTime(order.createdAt)}${staffName ? ` · Thu ngân: ${staffName}` : ''}`}
+        size="lg"
+        onClose={onClose}
+        footer={
+          <>
+            {pending &&
+              (confirmCancel ? (
+                <Button variant="danger" icon={XCircle} loading={busy} onClick={() => void cancel()}>
+                  Xác nhận huỷ & trả hàng về kho
+                </Button>
+              ) : (
+                <Button variant="danger-ghost" icon={XCircle} onClick={() => setConfirmCancel(true)}>
+                  Huỷ đơn
+                </Button>
+              ))}
+            <span className="spacer" />
+            {pending && (
+              <Button variant="primary" icon={QrCode} disabled={!hasBankAccount(settings)} onClick={() => setShowQr(true)}>
+                Mở mã QR thanh toán
+              </Button>
+            )}
+          </>
+        }
+      >
+        <Stack gap={16}>
+          {pending && (
+            <Alert tone="warning">
+              Đơn đang chờ chuyển khoản — hàng đang được giữ trong kho. Mở mã QR để khách quét lại, hoặc huỷ đơn để trả hàng về kho.
+            </Alert>
+          )}
+
+          <div className="order-meta">
+            <div>
+              <span>Khách hàng</span>
+              <b>{customer ? customer.name : 'Khách lẻ'}</b>
+              {customer?.phone && <span className="mono">{customer.phone}</span>}
+            </div>
+            <div>
+              <span>Thanh toán</span>
+              {payments.length === 0 ? (
+                <b>—</b>
+              ) : (
+                payments.map((p) => (
+                  <b key={p.id}>
+                    {PAYMENT_METHOD_LABEL[p.method]} · {formatVnd(p.amount)} ₫
+                    {p.status === 'pending' && <span className="text-warning"> (chờ)</span>}
+                    {p.status === 'failed' && <span className="text-danger"> (huỷ)</span>}
+                  </b>
+                ))
+              )}
+              {order.paidAt && <span>lúc {formatDateTime(order.paidAt)}</span>}
+            </div>
+            {order.note && (
+              <div>
+                <span>Ghi chú</span>
+                <b>{order.note}</b>
+              </div>
+            )}
+          </div>
+
+          <TableWrap>
+            <table className="ui-table ui-table--compact">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th className="num">SL</th>
+                  <th className="num">Đơn giá</th>
+                  <th className="num">Giảm</th>
+                  <th className="num">Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{i.productName}</div>
+                      <div className="cell-sub">
+                        {i.serialNumber && <span className="mono">S/N {i.serialNumber} · </span>}
+                        {i.warrantyMonths > 0 ? `BH ${i.warrantyMonths} tháng` : 'Không bảo hành'}
+                      </div>
+                    </td>
+                    <td className="num">{i.qty}</td>
+                    <td className="num">{formatVnd(i.unitPrice)}</td>
+                    <td className="num muted">{i.discount ? formatVnd(i.discount) : '—'}</td>
+                    <td className="num" style={{ fontWeight: 600 }}>
+                      {formatVnd(i.lineTotal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+
+          <div className="order-totals">
+            <div>
+              <span>Tạm tính{lineDiscount > 0 && ` (đã giảm ${formatVnd(lineDiscount)} trên từng dòng)`}</span>
+              <span>{formatVnd(order.subtotal)} ₫</span>
+            </div>
+            {order.discount > 0 && (
+              <div>
+                <span>Giảm giá đơn</span>
+                <span>−{formatVnd(order.discount)} ₫</span>
+              </div>
+            )}
+            <div className="order-totals__grand">
+              <span>Tổng cộng</span>
+              <span>{formatVnd(order.total)} ₫</span>
+            </div>
+          </div>
+        </Stack>
+      </Modal>
+
+      {showQr && hasBankAccount(settings) && (
+        <VietQrPaymentModal
+          detail={detail}
+          settings={settings}
+          onPaid={async () => {
+            setShowQr(false);
+            toast.success(`Đã nhận tiền đơn ${order.code}`);
+            onChanged();
+            await load();
+          }}
+          onCancelled={async () => {
+            setShowQr(false);
+            toast.show({ tone: 'info', title: `Đã huỷ đơn ${order.code}`, description: 'Hàng đã được trả về kho.' });
+            onChanged();
+            await load();
+          }}
+          onError={(m) => toast.error('Lỗi', m)}
+        />
+      )}
+    </>
+  );
+}
