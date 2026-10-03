@@ -9,3 +9,4 @@ export * from './sync.js';
 export * from './banks.js';
 export * from './vietqr.js';
 export * from './license-phase.js';
+export * from './money-words.js';

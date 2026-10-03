@@ -5,6 +5,7 @@ import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { SalesPage } from './features/sales/SalesPage';
+import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useHotkeys } from '@pos/ui';
@@ -67,6 +68,7 @@ export function App() {
       {page === 'products' && <ProductsPage />}
       {page === 'cashbook' && <CashbookPage />}
       {page === 'settings' && <SettingsPage />}
+      <BankAlerts onOrdersChanged={refreshPending} />
     </AppShell>
   );
 }
