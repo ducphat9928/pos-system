@@ -48,6 +48,30 @@ Chủ dự án còn phải tự làm (không phải code):
 
 ---
 
+### Dùng trên điện thoại & in ấn — hiện trạng (2026-10-03)
+
+| Phần | Điện thoại | Ghi chú |
+|---|---|---|
+| App bán hàng (POS) | ❌ chỉ Windows | Electron + SQLite offline. Bản cho điện thoại / máy POS Android chưa làm — xem mục 2, bước **P** |
+| Web Admin | ✅ | Từ < 900px thanh bên thành thanh điều hướng ngang, trang chi tiết 1 cột |
+| Cổng chủ shop `/portal` | ✅ | Doanh thu, lọc khoảng ngày, xem đã bán theo ngày |
+| Kỹ thuật viên `/tech` | ✅ | Thiết kế cho điện thoại: quét serial bằng camera, chụp ảnh |
+
+| In ấn | Trạng thái |
+|---|---|
+| Hoá đơn K80 / K58 qua driver Windows | ✅ in đúng khổ cuộn giấy × chiều dài bill (không đẩy giấy trắng A4), tiếng Việt có dấu, serial + hạn bảo hành, tiền khách đưa / thừa, số liên, tự in sau thanh toán, in lại |
+| Bill chờ chuyển khoản | ✅ in kèm VietQR đúng số tiền, nội dung = mã đơn (webhook tự xác nhận) |
+| Kiểm mẫu in không cần máy in | ✅ `POS_E2E_PRINT_DIR=<thư mục>` → lệnh in ghi PDF đúng khổ |
+| Thử trên máy in nhiệt thật (Xprinter / Epson TM) | ❌ **chưa** — chủ dự án thử: Cài đặt → Máy in → In thử, rồi in 1 đơn |
+| Mở két tiền | ⚠️ qua tuỳ chọn "Cash drawer" của driver máy in (chưa gửi lệnh ESC/POS riêng) |
+| In tem mã vạch sản phẩm (máy in tem 40×30 / 50×30) | ❌ chưa làm — bước **Q** |
+| Phiếu bếp / bar (F&B) | ❌ thuộc bước I1 |
+| Hoá đơn A4 / hoá đơn VAT điện tử | ❌ chưa làm (VAT điện tử cần nhà cung cấp — ADMIN_PLAN §9) |
+
+Kết nối tài khoản ngân hàng của shop để tự biết khách đã chuyển khoản: **đã có** (SePay webhook) — hướng dẫn cài: [BANK_CONNECT.md](BANK_CONNECT.md).
+
+---
+
 ## 2. Thứ tự đề xuất cho luồng tiếp theo
 
 Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán lẻ, nhưng **chưa cài được lên máy khách** (chưa có bản cài, chưa tự cập nhật, chưa có chỗ chạy backend). Vì vậy làm **K — Đóng gói & phát hành** trước, rồi tới các việc giúp vận hành (L, M), cuối cùng mới mở ngành mới (I, J).
@@ -62,7 +86,10 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 6 | ~~**M** Gộp dữ liệu trùng khoá khi đồng bộ~~ ✅ | `fix/sync-unique-merge` | xong |
 | 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
 | 8 | ~~**G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động~~ ✅ | `feat/devices-photos`, `feat/web-tech-mobile` | xong |
-| 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
+| 9 | **R** Báo cáo doanh thu trên app desktop (lọc khoảng ngày, đã bán theo ngày) | `feat/desktop-reports` | nhỏ |
+| 9b | **Q** In tem mã vạch sản phẩm | `feat/desktop-barcode-labels` | nhỏ |
+| 9c | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
+| 9d | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
 | 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
 
 Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).

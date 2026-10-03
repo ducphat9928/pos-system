@@ -218,3 +218,29 @@
 .success__change strong {
   font-size: 24px;
 }
+
+@media (max-width: 1279px) {
+  .sales__main {
+    padding: 16px;
+    gap: 12px;
+  }
+  .sales__side {
+    width: 320px;
+  }
+  .side-section {
+    padding: 16px;
+  }
+  /* Cột số trong giỏ hẹp lại để tên sản phẩm còn chỗ (độ rộng gốc đặt inline trong CartTable) */
+  .cart-table .ui-table th:nth-child(3) {
+    width: 64px !important;
+  }
+  .cart-table .ui-table th:nth-child(4) {
+    width: 112px !important;
+  }
+  .cart-table .ui-table th:nth-child(5) {
+    width: 92px !important;
+  }
+  .cart-table .ui-table th:nth-child(6) {
+    width: 100px !important;
+  }
+}
