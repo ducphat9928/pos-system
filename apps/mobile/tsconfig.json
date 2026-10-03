@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["../desktop/src/shared/*"],
+      "node:sqlite": ["./src/worker/shims/sqlite.ts"]
+    }
+  },
+  "include": ["src/**/*", "vite.config.ts"]
+}
