@@ -10,6 +10,7 @@ type Status = 'queued' | 'sent' | 'failed' | 'skipped';
 
 interface Notification {
   id: string;
+  channel: 'zns' | 'sms';
   template: 'renewal_reminder' | 'payment_thanks' | 'overdue';
   phone: string | null;
   preview: string;
@@ -36,7 +37,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const { status = '' } = await searchParams;
   const [rows, cfg] = await Promise.all([
     backend<Notification[]>(`/admin/notifications${status in STATUS ? `?status=${status}` : ''}`),
-    backend<{ configured: boolean; templates: Record<string, boolean> }>('/admin/notifications/config'),
+    backend<{ configured: boolean; sms: boolean; templates: Record<string, boolean> }>('/admin/notifications/config'),
   ]);
   const missing = Object.entries(cfg.templates)
     .filter(([, ok]) => !ok)
@@ -44,18 +45,24 @@ export default async function NotificationsPage({ searchParams }: { searchParams
 
   return (
     <div className="page">
-      <PageHeader title="Tin nhắn" subtitle="Zalo ZNS tới chủ shop: nhắc gia hạn trước 7 ngày, cảm ơn thanh toán, báo quá hạn" actions={<NotificationFilter value={status as Status | ''} />} />
+      <PageHeader title="Tin nhắn" subtitle="Zalo ZNS tới chủ shop (dự phòng SMS): nhắc gia hạn trước 7 ngày, cảm ơn thanh toán, báo quá hạn" actions={<NotificationFilter value={status as Status | ''} />} />
       {!cfg.configured ? (
         <Alert tone="info" className="mb">
-          Chưa cấu hình Zalo ZNS — tin được ghi lại ở đây (trạng thái “Bỏ qua”) nhưng chưa gửi. Cấu hình trong <span className="mono">apps/backend/.env</span>:{' '}
+          Chưa cấu hình Zalo ZNS — {cfg.sms ? 'tin được gửi bằng SMS (eSMS).' : 'tin được ghi lại ở đây (trạng thái “Bỏ qua”) nhưng chưa gửi.'} Cấu hình trong <span className="mono">apps/backend/.env</span>:{' '}
           <span className="mono">ZALO_APP_ID</span>, <span className="mono">ZALO_APP_SECRET</span>, <span className="mono">ZALO_REFRESH_TOKEN</span> và ID mẫu ZNS đã duyệt.
         </Alert>
       ) : (
         missing.length > 0 && (
           <Alert tone="warning" className="mb">
-            Chưa có ID mẫu ZNS cho: {missing.join(', ')}.
+            Chưa có ID mẫu ZNS cho: {missing.join(', ')}{cfg.sms ? ' — các tin này gửi bằng SMS.' : '.'}
           </Alert>
         )
+      )}
+      {!cfg.sms && (
+        <Alert tone="info" className="mb">
+          Chưa cấu hình SMS dự phòng (eSMS.vn): tin Zalo lỗi sẽ không được gửi lại bằng SMS. Điền <span className="mono">ESMS_API_KEY</span>,{' '}
+          <span className="mono">ESMS_SECRET_KEY</span>, <span className="mono">ESMS_BRANDNAME</span> trong <span className="mono">apps/backend/.env</span>.
+        </Alert>
       )}
       <TableWrap>
         {rows.length === 0 ? (
@@ -82,7 +89,10 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                     <Link href={`/admin/tenants/${n.tenantId}`}>{n.tenantName}</Link>
                     <div className="cell-sub mono">{n.phone ?? 'chưa có SĐT'}</div>
                   </td>
-                  <td className="nowrap">{TEMPLATE[n.template]}</td>
+                  <td className="nowrap">
+                    {TEMPLATE[n.template]}
+                    <div className="cell-sub">{n.channel === 'sms' ? 'SMS' : 'Zalo ZNS'}</div>
+                  </td>
                   <td style={{ maxWidth: 420, fontSize: 13 }}>{n.preview}</td>
                   <td>
                     <Badge tone={STATUS[n.status].tone}>{STATUS[n.status].label}</Badge>

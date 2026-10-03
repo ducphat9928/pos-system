@@ -326,7 +326,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Áp `features.bankWebhook` / `features.tts` (trước đây gói Bình dân cũng được tự xác nhận + loa)
   - [x] Dashboard "Tổng quan" Admin (MRR, tiền đã thu, hoá đơn chờ thu, shop sắp hết hạn, cảnh báo — mục 6) — `feat/web-admin-dashboard`
   - [x] Gộp dữ liệu trùng khoá khi kéo về (SKU / mã vạch / serial / SĐT / tên danh mục tạo ở hai máy → giữ bản tạo trước, tồn kho cộng dồn) — `fix/sync-unique-merge`
-  - [ ] Còn lại: SMS khi không có Zalo
+  - [x] SMS dự phòng qua eSMS.vn khi Zalo lỗi / chưa cấu hình — `feat/notify-sms` (cần tài khoản eSMS + Brandname CSKH)
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md) — còn video hướng dẫn:
   - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
   - [x] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1 (đã có: serialTracking; các cờ khác gắn khi làm tính năng tương ứng)
