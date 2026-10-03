@@ -12,6 +12,7 @@
     "db:setup": "tsx src/db/setup.ts",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "license:keygen": "tsx src/license/keygen.ts",
     "test": "tsx --test src/app.test.ts"
   },
   "dependencies": {
