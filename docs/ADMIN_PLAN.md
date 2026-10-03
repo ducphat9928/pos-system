@@ -305,10 +305,10 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Desktop: chặn thêm sản phẩm mới khi ≥ 20 sản phẩm lúc hết hạn
   - [x] Mã mở khoá khẩn cấp 72 giờ: Admin cấp, desktop kiểm chữ ký offline, ghi `audit_logs`
   - [x] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
-  - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
+  - [x] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá) — `feat/backend-cold-storage`
 - [x] **E** Hoá đơn cước + VietQR + webhook SePay + đối soát + gia hạn trên desktop (mục 11.5) — `feat/backend-billing`, `feat/backend-bank-webhook`, `feat/web-billing`, `feat/desktop-renewal`
   - [x] Đẩy realtime (WebSocket) xuống desktop — `feat/realtime-ws`
-  - [ ] Còn lại: Zalo ZNS/SMS cảm ơn (làm cùng H)
+  - [x] Zalo ZNS cảm ơn / nhắc gia hạn / báo quá hạn — `feat/notifications` (cần OA + mẫu được duyệt mới gửi thật; SMS chưa có nhà mạng)
 - [x] **F** Webhook xác nhận đơn POS + loa TTS — `feat/backend-pos-bank-events`, `feat/web-shop-bank-webhook`, `feat/desktop-bank-push-tts`
 - [x] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt") — `feat/backend-devices`, `feat/web-admin-devices`
   - [ ] Còn lại: ảnh chụp khi lắp đặt / bảo hành (`device_events.photos`); giao diện rút gọn cho kỹ thuật viên trên điện thoại
@@ -317,17 +317,19 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Cộng dồn nhiều lần chuyển thiếu (`orders.paid_amount`), đủ tiền thì tự xác nhận
   - [x] Toast có `key` để thông báo "chuyển thiếu" được thay bằng "đã nhận đủ"
   - [x] WebSocket `/pos/stream` (Postgres `LISTEN/NOTIFY` → máy POS): tiền về + gia hạn / thu hồi máy đẩy ngay; giữ hỏi máy chủ làm dự phòng
-- [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
-  - [ ] Đồng bộ: bảng `sync_records` (JSONB theo shop, RLS), `POST /sync/push` + `GET /sync/pull` (ghi đè theo `updated_at`), chặn `402` khi shop từ `suspended`, chỉ gói có `cloudSync`; desktop đẩy bản ghi `dirty`, kéo bản ghi máy khác, tồn kho tính lại từ `stock_movements`; thẻ "Đồng bộ cloud" trong Cài đặt
-  - [ ] Lưu trữ lạnh shop `archived` (H+180): nén dữ liệu cloud vào `tenant_archives`, tự khôi phục khi gia hạn (còn lại từ D2)
-  - [ ] Cổng chủ shop `/portal`: tài khoản `tenant_users` do Admin tạo; xem gói/hạn, hoá đơn + QR, máy POS, thiết bị & bảo hành, báo cáo doanh thu từ dữ liệu đồng bộ
-  - [ ] Zalo ZNS / SMS: hàng đợi `notifications` + job gửi (nhắc H−7, cảm ơn thanh toán, báo quá hạn); chưa có tài khoản ZNS thì chỉ ghi log — cần OA + mẫu tin được duyệt mới gửi thật (còn lại từ E)
-  - [ ] Trang giá trên web landing (`/`, 2 tab ngành) đọc từ `GET /public/plans`
-- [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):
+- [x] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS — `feat/backend-sync`, `feat/desktop-sync`, `feat/backend-cold-storage`, `feat/owner-portal`, `feat/notifications`, `feat/web-landing-pricing`
+  - [x] Đồng bộ: bảng `sync_records` (JSONB theo shop, RLS), `POST /sync/push` + `GET /sync/pull` (ghi đè theo `updated_at`), chặn `402` khi shop từ `suspended`, chỉ gói có `cloudSync`; desktop đẩy bản ghi `dirty`, kéo bản ghi máy khác, tồn kho tính lại từ `stock_movements`; thẻ "Đồng bộ cloud" trong Cài đặt
+  - [x] Lưu trữ lạnh shop `archived` (H+180): nén dữ liệu cloud vào `tenant_archives`, tự khôi phục khi gia hạn (còn lại từ D2)
+  - [x] Cổng chủ shop `/portal`: tài khoản `tenant_users` do Admin tạo; xem gói/hạn, hoá đơn + QR, máy POS, thiết bị & bảo hành, báo cáo doanh thu từ dữ liệu đồng bộ
+  - [x] Zalo ZNS / SMS: hàng đợi `notifications` + job gửi (nhắc H−7, cảm ơn thanh toán, báo quá hạn); chưa có tài khoản ZNS thì chỉ ghi log — cần OA + mẫu tin được duyệt mới gửi thật (còn lại từ E)
+  - [x] Trang giá trên web landing (`/`, 2 tab ngành) đọc từ `GET /public/plans`
+  - [x] Áp `features.bankWebhook` / `features.tts` (trước đây gói Bình dân cũng được tự xác nhận + loa)
+  - [ ] Còn lại: gộp dữ liệu trùng khoá khi kéo về (vd cùng SKU tạo ở hai máy — hiện bỏ qua và báo số lượng); Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn — mục 6); SMS khi không có Zalo
+- [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md) — còn video hướng dẫn:
   - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
   - [x] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1 (đã có: serialTracking; các cờ khác gắn khi làm tính năng tương ứng)
   - [x] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
-  - [ ] Trang giá trên web landing (2 tab ngành, combo phần cứng) — cùng C
+  - [x] Trang giá trên web landing (2 tab ngành, combo phần cứng) — `feat/web-landing-pricing`
   - [ ] Video / tài liệu hướng dẫn cài đặt 3 phút — khi đóng gói bản cài
 - [ ] **I** Ngành F&B / Spa: sơ đồ bàn, order tại bàn, phiếu bếp, KDS, định lượng, hoa hồng thợ — sau khi bản Bán lẻ có khách trả tiền ổn định
 - [ ] **J** Lô / hạn dùng, Zalo OA
