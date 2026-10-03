@@ -288,8 +288,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 
 - [x] **A1** Danh sách đơn hàng + xử lý đơn chờ chuyển khoản — `feat/desktop-orders-list`
 - [x] **A2** In hoá đơn K80/K58 qua driver Windows — `feat/desktop-print-k80`
-- [ ] **A3** Sổ thu/chi cơ bản trên desktop (mục 11.1 yêu cầu vẫn dùng được khi hết hạn) — `feat/desktop-cashbook`
-- [ ] **A4** Xuất Excel/Zip sản phẩm, khách hàng, đơn hàng (mục 11.1: miễn phí kể cả khi hết hạn) — `feat/desktop-export`
+- [x] **A3** Sổ thu/chi cơ bản trên desktop (mục 11.1 yêu cầu vẫn dùng được khi hết hạn) — `feat/desktop-cashbook`
+- [x] **A4** Xuất Excel (7 sheet) + sao lưu DB `.sqlite` (mục 11.1: miễn phí kể cả khi hết hạn) — `feat/desktop-export`
 - [ ] **B** Backend scaffold + multi-tenant (mục 4.0)
 - [ ] **C** Web Admin: Khách hàng, Gói cước
 - [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
