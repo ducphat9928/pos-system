@@ -39,6 +39,12 @@ function setSetting(key: string, value: string | null): void {
   else getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 }
 
+/** Thông tin để mở kết nối realtime (src/main/realtime.ts); null khi chưa kích hoạt. */
+export function posConnection(): { serverUrl: string; token: string; deviceId: string } | null {
+  const token = getSetting(K.token);
+  return token ? { serverUrl: serverUrl(), token, deviceId: getDeviceId() } : null;
+}
+
 function serverUrl(): string {
   return getSetting(K.serverUrl) ?? DEFAULT_SERVER;
 }

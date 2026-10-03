@@ -24,7 +24,11 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     load();
     // Tính lại giai đoạn hết hạn định kỳ (qua ngày mới, main vừa làm mới ngầm…).
     const t = setInterval(load, RECHECK_MS);
-    return () => clearInterval(t);
+    const off = window.posEvents.onLicenseChanged(load); // gia hạn / đổi gói / thu hồi máy → cập nhật ngay
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, []);
 
   const activate = useCallback(async (code: string, serverUrl?: string) => {

@@ -145,3 +145,9 @@ pos-system/
   - Backend: migration 006 (`device_models`, `devices`, `device_events`; RLS để cổng chủ shop chỉ thấy máy của mình, máy trong kho chỉ Admin thấy). API `/admin/device-models`, `/admin/devices` (nhập kho hàng loạt, bán kèm hoá đơn `device_sale`, nhận / trả bảo hành, cho mượn máy, phí sửa → hoá đơn `service`, trả nhà phân phối / thanh lý, cảnh báo). Hàm `createInvoice` dùng chung cho hoá đơn tay. Test backend: 68/68.
   - Web Admin: menu Thiết bị (lọc, cảnh báo sửa quá 7 ngày / hết bảo hành trong 30 ngày, nhập kho quét serial, bán máy), Mẫu máy, chi tiết máy có nhật ký; thẻ Thiết bị ở trang cửa hàng. Menu "Hoá đơn cước" đổi thành "Hoá đơn".
   - **Tạm dừng tại đây (theo yêu cầu).** Việc còn lại xem ADMIN_PLAN mục 8.1: "Tồn đọng sau F" (mã đơn có số máy POS → cộng dồn chuyển thiếu → toast có key → WebSocket), rồi H (đồng bộ cloud → lưu trữ lạnh → cổng chủ shop → Zalo ZNS → trang giá landing).
+- 2026-10-03: Xong tồn đọng của F.
+  - Mã đơn có số máy POS: migration 007 `pos_installations.terminal_no` (01–99, cấp lúc kích hoạt, không dùng lại số của máy đã thu hồi); license mang `terminalNo`; mã đơn mới `HD` + yyMMdd + số máy + STT 4 số (vd `HD261003010001`). Máy dùng license cũ vẫn sinh mã 10 số cho tới lần làm mới license kế tiếp; webhook nhận cả hai.
+  - Chuyển thiếu cộng dồn vào `orders.paid_amount` (`receiveTransfer`), đủ thì tự xác nhận. `transaction()` của desktop nay gọi lồng được (SAVEPOINT). Toast có `key` để thay thông báo cũ.
+  - WebSocket `/pos/stream` (`apps/backend/src/realtime`): `notifyTenant()` gọi `pg_notify` trong transaction → chỉ phát khi commit; sự kiện `bank` (tiền vào), `license` (thu đủ hoá đơn gói, thu hồi máy). Desktop `src/main/realtime.ts` tự nối lại; có WebSocket thì bank-feed chỉ hỏi định kỳ 15/60 giây làm dự phòng. Đo e2e: tiền về → đơn xác nhận 0,3 giây; gia hạn → mở khoá 0,3 giây.
+  - Test backend: 75/75.
+  - Tiếp theo: H — đồng bộ cloud.

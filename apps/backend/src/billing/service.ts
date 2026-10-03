@@ -4,6 +4,7 @@
 import { config } from '../config.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
+import { notifyTenant } from '../realtime/notify.js';
 
 export type BillingCycle = 'monthly' | 'semiannual' | 'yearly';
 export const CYCLE_MONTHS: Record<BillingCycle, number> = { monthly: 1, semiannual: 6, yearly: 12 };
@@ -206,6 +207,7 @@ async function applySubscription(db: Db, tenantId: string, planId: string, cycle
     );
   }
   await db.query("UPDATE tenants SET status = 'active' WHERE id = $1 AND status <> 'cancelled'", [tenantId]);
+  await notifyTenant(db, tenantId, 'license'); // máy POS làm mới license ngay → mở khoá không cần chờ
 }
 
 export type PaymentResult = { status: 'paid' | 'partial'; invoiceCode: string; remaining: number } | { status: 'not_open'; invoiceCode: string };

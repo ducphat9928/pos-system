@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron';
 import { BANK_EVENT_CHANNEL, type BankEventNotice, type BankEventResult, type BankFeedStatus, type OrderDetail } from '@shared/ipc';
 import { getDb } from './db/database';
 import { getLicenseState, posRequest } from './license';
+import { isRealtimeReady } from './realtime';
 import { countPendingOrders, getOrder, receiveTransfer } from './repos/orders';
 
 /**
@@ -26,7 +27,11 @@ interface ServerEvent {
   transactedAt: string;
 }
 
-const status: BankFeedStatus = { configured: null, lastOkAt: null, lastError: null };
+/** Có WebSocket thì máy chủ tự đánh thức khi tiền về → chỉ hỏi định kỳ thưa làm dự phòng. */
+const FAST_RT_MS = 15_000;
+const IDLE_RT_MS = 60_000;
+
+const status: Omit<BankFeedStatus, 'realtime'> = { configured: null, lastOkAt: null, lastError: null };
 let timer: NodeJS.Timeout | null = null;
 let running = false;
 
@@ -90,6 +95,7 @@ async function tick(): Promise<void> {
     }
     if (!res.configured) delay = NOT_CONFIGURED_MS;
     else if (res.events.length === 50) delay = 0; // còn nữa
+    else if (isRealtimeReady()) delay = countPendingOrders() > 0 ? FAST_RT_MS : IDLE_RT_MS;
     else delay = countPendingOrders() > 0 ? FAST_MS : IDLE_MS;
   } catch (err) {
     status.lastError = (err as Error).message;
@@ -110,7 +116,7 @@ export function startBankFeed(): void {
 }
 
 export function getBankFeedStatus(): BankFeedStatus {
-  return { ...status };
+  return { ...status, realtime: isRealtimeReady() };
 }
 
 /** Hỏi ngay (vừa hiện QR, vừa kích hoạt…). */

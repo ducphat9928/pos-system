@@ -5,6 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { pool, withTenant, type Db } from '../db/pool.js';
 import type { BankEvent } from './ingest.js';
+import { notifyTenant } from '../realtime/notify.js';
 import { classifyDescription } from './match.js';
 
 export const hashWebhookKey = (key: string) => createHash('sha256').update(key.trim()).digest('hex');
@@ -66,7 +67,9 @@ export async function ingestShopBankEvent(apiKey: string, e: BankEvent, raw: unk
        ON CONFLICT (tenant_id, provider, txn_id) DO NOTHING RETURNING id`,
       [tenantId, e.provider, e.txnId, e.amount, e.description, e.accountNumber, orderCode, e.transactedAt, JSON.stringify(raw)],
     );
-    return ins.rowCount ? { status: 'recorded', tenantId, orderCode } : { status: 'duplicate' };
+    if (!ins.rowCount) return { status: 'duplicate' };
+    await notifyTenant(db, tenantId, 'bank');
+    return { status: 'recorded', tenantId, orderCode };
   });
 }
 

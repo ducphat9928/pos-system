@@ -6,6 +6,7 @@ import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
 import { ACTIVATION_CODE_DAYS, generateActivationCode, hashCode } from '../license/service.js';
+import { notifyTenant } from '../realtime/notify.js';
 import { audit } from './audit.js';
 
 export const activationRouter = Router();
@@ -90,8 +91,12 @@ activationRouter.post(
   requireAdmin('super_admin'),
   route(async (req, res) => {
     await withAdmin(async (db) => {
-      const r = await db.query('UPDATE pos_installations SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL', [req.params['id']]);
+      const r = await db.query<{ tenant_id: string }>(
+        'UPDATE pos_installations SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING tenant_id',
+        [req.params['id']],
+      );
       if (!r.rowCount) throw new HttpError(409, 'Máy không tồn tại hoặc đã thu hồi');
+      await notifyTenant(db, r.rows[0]!.tenant_id, 'license'); // máy bị thu hồi làm mới license → nhận 403 ngay
       await audit(db, req.admin!.sub, 'pos_installation.revoke', 'pos_installation', String(req.params['id']));
     });
     res.json({ ok: true });

@@ -3,6 +3,7 @@ import { app, BrowserWindow, shell } from 'electron';
 import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
 import { startBankFeed } from './bank-feed';
+import { startRealtime } from './realtime';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
@@ -61,6 +62,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     startLicenseAutoRefresh();
     startBankFeed();
+    startRealtime();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
