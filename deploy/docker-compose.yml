@@ -1,0 +1,102 @@
+# Triển khai một VPS: Postgres + backend + web + Caddy (HTTPS tự động) + sao lưu Postgres hằng ngày.
+# Chạy trong thư mục deploy/:  cp .env.example .env  →  điền  →  docker compose up -d --build
+# Hướng dẫn: docs/DEPLOY.md
+name: pos
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_SUPERUSER_PASSWORD:?Điền PG_SUPERUSER_PASSWORD trong deploy/.env}
+      POSTGRES_DB: postgres
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ..
+      target: backend
+    image: pos-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_SUPERUSER: postgres
+      PORT: "4000"
+      TRUST_PROXY: "1"
+      UPDATES_DIR: /updates
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      # Bản cài desktop cho tự cập nhật: pnpm --filter @pos/desktop release:publish deploy/updates
+      - ./updates:/updates:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      target: web
+    image: pos-web
+    restart: unless-stopped
+    # Web không cần bí mật của backend → chỉ truyền đúng các biến nó dùng.
+    environment:
+      BACKEND_URL: http://backend:4000
+      PUBLIC_BACKEND_URL: https://${API_DOMAIN:?Điền API_DOMAIN trong deploy/.env}
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN:?Điền WEB_DOMAIN trong deploy/.env}
+      PUBLIC_CONTACT_PHONE: ${PUBLIC_CONTACT_PHONE:-}
+      PUBLIC_CONTACT_ZALO: ${PUBLIC_CONTACT_ZALO:-}
+      TZ: Asia/Ho_Chi_Minh
+    depends_on:
+      - backend
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Điền ACME_EMAIL trong deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - backend
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${PG_SUPERUSER_PASSWORD}
+      PGDATABASE: ${PG_DATABASE:-pos_system}
+      BACKUP_KEEP: ${BACKUP_KEEP:-30}
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

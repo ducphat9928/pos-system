@@ -30,7 +30,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1, K2. Backend 98/98 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1, K2, K3. Backend 98/98 test.
 
 | Khối | Có gì |
 |---|---|
@@ -54,7 +54,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 |---|---|---|---|
 | 1 | ~~**K1** Bản cài Windows (electron-builder NSIS)~~ ✅ | `feat/desktop-installer` | xong |
 | 2 | ~~**K2** Tự cập nhật app (electron-updater)~~ ✅ | `feat/desktop-auto-update` | xong |
-| 3 | **K3** Triển khai backend + web + sao lưu Postgres | `feat/deploy` | vừa |
+| 3 | ~~**K3** Triển khai backend + web + sao lưu Postgres~~ ✅ | `feat/deploy` | xong |
 | 4 | **K4** Log lỗi & sao lưu SQLite tự động trên desktop | `feat/desktop-ops` | nhỏ |
 | 5 | **L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn) | `feat/web-admin-dashboard` | nhỏ |
 | 6 | **M** Gộp dữ liệu trùng khoá khi đồng bộ | `fix/sync-unique-merge` | vừa |
@@ -84,7 +84,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - UI: banner "Có bản mới x.y.z — Cài khi đóng app / Cài ngay".
 - Backend (tuỳ chọn): Admin xem phiên bản app của từng máy (`pos_installations.app_version`, migration 012, gửi kèm khi gọi `/pos/*`).
 
-### K3 — Triển khai
+### K3 — Triển khai ✅ (xong — xem [DEPLOY.md](DEPLOY.md); còn chờ chủ dự án chọn VPS + tên miền)
 - Chọn hạ tầng (❓ chủ dự án): VPS (Docker Compose: postgres + backend + web + Caddy HTTPS) là rẻ nhất.
 - `Dockerfile` cho backend và web, `docker-compose.yml`, `Caddyfile` (tên miền → web, `/api` hoặc subdomain → backend, WebSocket `/pos/stream` qua proxy).
 - Chạy `db:migrate` khi khởi động container; `db:seed` chỉ lần đầu.
@@ -133,7 +133,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 ## 4. Câu hỏi cần chủ dự án quyết trước khi làm
 
 1. K1: có mua chứng thư code-signing không? Tên hiển thị của app ("POS Linh kiện" hay tên thương hiệu khác)?
-2. K3: chạy trên VPS nào, tên miền gì? Có muốn Docker không?
+2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K1, K2 đã xong, tiếp theo **K3**.
+5. Bước tiếp theo bắt đầu từ đâu — K1–K3 đã xong, tiếp theo **K4**.

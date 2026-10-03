@@ -23,6 +23,7 @@ import { tenantsRouter } from './modules/tenants.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  if (config.TRUST_PROXY > 0) app.set('trust proxy', config.TRUST_PROXY);
   app.use(helmet());
   // /sync/push gửi tới 500 dòng mỗi lần
   app.use(express.json({ limit: '5mb' }));

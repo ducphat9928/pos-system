@@ -1,0 +1,17 @@
+.git
+**/node_modules
+**/dist
+**/out
+**/.next
+**/release
+**/*.tsbuildinfo
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+docs
+deploy
+# Desktop không chạy trên máy chủ — chỉ giữ package.json để pnpm đọc đúng workspace.
+apps/desktop/*
+!apps/desktop/package.json
+apps/backend/updates
