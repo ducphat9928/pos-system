@@ -9,6 +9,7 @@ import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
 import { bankWebhooksRouter } from './modules/bank-webhooks.js';
 import { billingRouter } from './modules/billing.js';
+import { devicePhotosRouter } from './modules/device-photos.js';
 import { devicesRouter } from './modules/devices.js';
 import { expirationRouter } from './modules/expiration.js';
 import { notificationsRouter } from './modules/notifications.js';
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/admin', billingRouter);
   app.use('/admin', expirationRouter);
   app.use('/admin', bankWebhooksRouter);
+  app.use('/admin', devicePhotosRouter);
   app.use('/admin', devicesRouter);
   app.use('/admin', ownerAdminRouter);
   app.use('/admin', notificationsRouter);

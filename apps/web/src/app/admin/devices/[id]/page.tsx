@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { backend, BackendError } from '@/lib/backend';
 import { DEVICE_EVENT, DEVICE_STATUS, DEVICE_TYPE, INVOICE_STATUS, type Device, type DeviceDetail } from '@/lib/types';
+import { PhotoStrip, PhotoUploadButton } from '@/components/DevicePhotos';
 import { DeviceActions } from './DeviceActions';
 
 export const metadata: Metadata = { title: 'Chi tiết thiết bị' };
@@ -46,7 +47,12 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
           </span>
         }
         subtitle={`${d.brand} ${d.model} · ${DEVICE_TYPE[d.type]}`}
-        actions={<DeviceActions device={d} stock={stock.filter((s) => s.id !== d.id)} />}
+        actions={
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <PhotoUploadButton deviceId={d.id} />
+            <DeviceActions device={d} stock={stock.filter((s) => s.id !== d.id)} />
+          </div>
+        }
       />
       <div className="detail-grid">
         <Card title="Thông tin">
@@ -118,6 +124,7 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
                     <span className="muted timeline__time">{dateTime.format(new Date(e.createdAt))}</span>
                   </div>
                   {e.note && <div>{e.note}</div>}
+                  <PhotoStrip deviceId={d.id} photos={e.photos ?? []} />
                   {(extra || e.actorName) && (
                     <div className="muted" style={{ fontSize: 12.5 }}>
                       {[extra, e.actorName].filter(Boolean).join(' · ')}

@@ -54,7 +54,9 @@ Migration mới tự chạy khi backend khởi động lại. Nên có bản sao
 - **Chép ra ngoài VPS** (bắt buộc — mất VPS là mất cả bản sao lưu): dùng cron của VPS, vd với [rclone](https://rclone.org) đã cấu hình remote `gdrive`:
   ```cron
   30 3 * * * rclone copy /root/pos-system/deploy/backups gdrive:pos-backups --max-age 48h
+  45 3 * * * rclone copy /root/pos-system/deploy/uploads gdrive:pos-uploads
   ```
+- Ảnh thiết bị nằm ở `deploy/uploads/` (không nằm trong database) — sao lưu riêng như dòng cron thứ hai ở trên.
 - Khôi phục:
   ```bash
   docker compose stop backend

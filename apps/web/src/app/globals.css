@@ -344,6 +344,22 @@ a.row-link {
   margin: 0 auto;
   padding: 24px;
 }
+/* ---------- Ảnh thiết bị ---------- */
+.photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.photo-strip img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: block;
+}
+
 /* ---------- Tổng quan Admin ---------- */
 .overview-grid {
   display: grid;

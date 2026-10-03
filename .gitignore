@@ -16,7 +16,9 @@ next-env.d.ts
 
 # Bản cài desktop phát hành cho tự cập nhật (apps/backend/updates)
 apps/backend/updates/
+apps/backend/uploads/
 
 # Triển khai: bí mật, bản sao lưu, bản cập nhật desktop trên VPS
 deploy/backups/
 deploy/updates/
+deploy/uploads/

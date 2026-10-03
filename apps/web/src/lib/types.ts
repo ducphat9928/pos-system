@@ -216,6 +216,7 @@ export const DEVICE_EVENT: Record<string, string> = {
   returned: 'Trả nhà phân phối',
   retired: 'Thanh lý',
   note: 'Ghi chú',
+  photo: 'Ảnh',
 };
 
 export interface DeviceModel {
@@ -263,6 +264,8 @@ export interface DeviceEvent {
   type: string;
   note: string | null;
   data: Record<string, unknown>;
+  /** Tên file ảnh (xem qua /api/devices/:id/photos/:file). */
+  photos: string[];
   createdAt: string;
   tenantName: string | null;
   actorName: string | null;
