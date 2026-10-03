@@ -293,7 +293,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [x] **A2** In hoá đơn K80/K58 qua driver Windows — `feat/desktop-print-k80`
 - [x] **A3** Sổ thu/chi cơ bản trên desktop (mục 11.1 yêu cầu vẫn dùng được khi hết hạn) — `feat/desktop-cashbook`
 - [x] **A4** Xuất Excel (7 sheet) + sao lưu DB `.sqlite` (mục 11.1: miễn phí kể cả khi hết hạn) — `feat/desktop-export`
-- [ ] **B** Backend scaffold + multi-tenant (mục 4.0)
+- [x] **B** Backend scaffold + multi-tenant (mục 4.0): auth Admin, CRUD shop & gói, RLS + test tách dữ liệu — `feat/backend-scaffold`
 - [ ] **C** Web Admin: Khách hàng, Gói cước
 - [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
 - [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
@@ -311,7 +311,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [ ] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt")
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):
-  - [ ] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
+  - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
   - [ ] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1
   - [ ] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
   - [ ] Trang giá trên web landing (2 tab ngành, combo phần cứng) — cùng C
