@@ -279,3 +279,15 @@ export interface CloudData {
   lastReceivedAt: string | null;
   archives: { id: string; rowCount: number; rawBytes: number; gzBytes: number; createdAt: string; expiresAt: string; restoredAt: string | null }[];
 }
+
+/** Tài khoản cổng chủ shop (/portal). */
+export interface OwnerAccount {
+  id: string;
+  email: string;
+  name: string;
+  phone: string | null;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
