@@ -3,6 +3,7 @@
  * - POST /pos/activate         mã kích hoạt + device_id → license token
  * - POST /pos/license/refresh  license token cũ → token mới (gói/hạn mới nhất), cập nhật last_seen
  * - GET  /pos/bank-events      tiền vào tài khoản bán hàng của shop (sau con trỏ ?after=) → tự xác nhận đơn + loa
+ * - POST /pos/login            app mobile: email + mật khẩu chủ shop / thu ngân → tự kích hoạt máy, trả license + người dùng
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ import { pool, withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
 import { activeInstallations, buildLicensePayload, ensureTrialSubscription, hashCode } from '../license/service.js';
 import { signLicense, verifyLicense } from '../license/token.js';
+import { verifyPassword } from '../auth/password.js';
 
 export const posRouter = Router();
 
@@ -46,6 +48,59 @@ async function respond(db: Parameters<typeof buildLicensePayload>[0], installati
   return { token, claims };
 }
 
+/**
+ * Tạo máy POS mới (kiểm số máy của gói, cấp số máy 01–99) hoặc dùng lại đúng máy cũ (cùng deviceId).
+ * Dùng cho kích hoạt bằng mã (desktop) và đăng nhập (app mobile). Gọi trong withTenant.
+ */
+export async function activateInstallation(
+  db: Db,
+  tenantId: string,
+  body: { deviceId: string; machineName?: string; appVersion?: string; os?: string },
+  userId: string | null = null,
+): Promise<string> {
+  const t = await db.query<{ status: string }>('SELECT status FROM tenants WHERE id = $1', [tenantId]);
+  if (t.rows[0]?.status === 'cancelled') throw new HttpError(403, 'Cửa hàng đã ngừng sử dụng dịch vụ');
+
+  await ensureTrialSubscription(db, tenantId);
+
+  const existing = await db.query<{ id: string }>('SELECT id FROM pos_installations WHERE tenant_id = $1 AND device_id = $2', [
+    tenantId,
+    body.deviceId,
+  ]);
+  let installationId = existing.rows[0]?.id;
+  if (!installationId) {
+    const lim = await db.query<{ max: number }>(
+      `SELECT (p.limits->>'maxPosDevices')::int AS max FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+       WHERE s.tenant_id = $1 AND s.status <> 'cancelled'`,
+      [tenantId],
+    );
+    const max = lim.rows[0]?.max ?? 1;
+    if ((await activeInstallations(db, tenantId)) >= max) {
+      throw new HttpError(409, `Gói hiện tại cho tối đa ${max} máy POS. Thu hồi máy cũ trên Admin hoặc nâng cấp gói.`);
+    }
+    // Số máy tiếp theo của shop (khoá dòng shop để hai máy kích hoạt cùng lúc không trùng số).
+    await db.query('SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE', [tenantId]);
+    const next = await db.query<{ n: number }>('SELECT COALESCE(MAX(terminal_no), 0) + 1 AS n FROM pos_installations WHERE tenant_id = $1', [tenantId]);
+    if (next.rows[0]!.n > 99) throw new HttpError(409, 'Shop đã dùng hết 99 số máy POS — liên hệ nhà cung cấp');
+    const ins = await db.query<{ id: string }>(
+      `INSERT INTO pos_installations (tenant_id, device_id, machine_name, app_version, os, last_seen_at, terminal_no)
+       VALUES ($1, $2, $3, $4, $5, now(), $6) RETURNING id`,
+      [tenantId, body.deviceId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null, next.rows[0]!.n],
+    );
+    installationId = ins.rows[0]!.id;
+  } else {
+    // Kích hoạt lại đúng máy cũ (cài lại Windows, máy từng bị thu hồi…) — không tính thêm suất.
+    await db.query(
+      `UPDATE pos_installations SET revoked_at = NULL, activated_at = now(), last_seen_at = now(),
+         machine_name = COALESCE($2, machine_name), app_version = COALESCE($3, app_version), os = COALESCE($4, os)
+       WHERE id = $1`,
+      [installationId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null],
+    );
+  }
+  if (userId) await db.query('UPDATE pos_installations SET last_user_id = $2 WHERE id = $1', [installationId, userId]);
+  return installationId;
+}
+
 posRouter.post(
   '/activate',
   route(async (req, res) => {
@@ -75,45 +130,7 @@ posRouter.post(
         throw invalid;
       }
 
-      const t = await db.query<{ status: string }>('SELECT status FROM tenants WHERE id = $1', [tenantId]);
-      if (t.rows[0]?.status === 'cancelled') throw new HttpError(403, 'Cửa hàng đã ngừng sử dụng dịch vụ');
-
-      await ensureTrialSubscription(db, tenantId);
-
-      const existing = await db.query<{ id: string }>('SELECT id FROM pos_installations WHERE tenant_id = $1 AND device_id = $2', [
-        tenantId,
-        body.deviceId,
-      ]);
-      let installationId = existing.rows[0]?.id;
-      if (!installationId) {
-        const lim = await db.query<{ max: number }>(
-          `SELECT (p.limits->>'maxPosDevices')::int AS max FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-           WHERE s.tenant_id = $1 AND s.status <> 'cancelled'`,
-          [tenantId],
-        );
-        const max = lim.rows[0]?.max ?? 1;
-        if ((await activeInstallations(db, tenantId)) >= max) {
-          throw new HttpError(409, `Gói hiện tại cho tối đa ${max} máy POS. Thu hồi máy cũ trên Admin hoặc nâng cấp gói.`);
-        }
-        // Số máy tiếp theo của shop (khoá dòng shop để hai máy kích hoạt cùng lúc không trùng số).
-        await db.query('SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE', [tenantId]);
-        const next = await db.query<{ n: number }>('SELECT COALESCE(MAX(terminal_no), 0) + 1 AS n FROM pos_installations WHERE tenant_id = $1', [tenantId]);
-        if (next.rows[0]!.n > 99) throw new HttpError(409, 'Shop đã dùng hết 99 số máy POS — liên hệ nhà cung cấp');
-        const ins = await db.query<{ id: string }>(
-          `INSERT INTO pos_installations (tenant_id, device_id, machine_name, app_version, os, last_seen_at, terminal_no)
-           VALUES ($1, $2, $3, $4, $5, now(), $6) RETURNING id`,
-          [tenantId, body.deviceId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null, next.rows[0]!.n],
-        );
-        installationId = ins.rows[0]!.id;
-      } else {
-        // Kích hoạt lại đúng máy cũ (cài lại Windows, máy từng bị thu hồi…) — không tính thêm suất.
-        await db.query(
-          `UPDATE pos_installations SET revoked_at = NULL, activated_at = now(), last_seen_at = now(),
-             machine_name = COALESCE($2, machine_name), app_version = COALESCE($3, app_version), os = COALESCE($4, os)
-           WHERE id = $1`,
-          [installationId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null],
-        );
-      }
+      const installationId = await activateInstallation(db, tenantId, body);
 
       await db.query('UPDATE activation_codes SET used_at = now(), used_by_installation = $2 WHERE id = $1', [code.id, installationId]);
       await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('pos.activate', 'pos_installation', $1, $2)", [
@@ -123,6 +140,59 @@ posRouter.post(
       return respond(db, installationId);
     });
     res.json(result);
+  }),
+);
+
+const loginSchema = z.object({ email: z.email('Email không hợp lệ'), password: z.string().min(1).max(200), ...deviceInfo });
+const loginFailures = new Map<string, { count: number; until: number }>();
+
+export interface PosUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'cashier';
+  mustChangePassword: boolean;
+}
+
+/** Kích hoạt máy cho tài khoản shop đã xác thực (mật khẩu hoặc Zalo) → license + người dùng. */
+export async function loginDevice(
+  user: { id: string; tenant_id: string; name: string; email: string; role: 'owner' | 'cashier'; must_change_password: boolean },
+  device: z.infer<typeof refreshSchema>,
+  via: 'password' | 'zalo',
+): Promise<LicenseResponse & { user: PosUser }> {
+  const out = await withTenant(user.tenant_id, async (db) => {
+    const installationId = await activateInstallation(db, user.tenant_id, device, user.id);
+    await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('pos.login', 'pos_installation', $1, $2)", [
+      installationId,
+      JSON.stringify({ userId: user.id, deviceId: device.deviceId, via }),
+    ]);
+    return respond(db, installationId);
+  });
+  await pool.query('UPDATE tenant_users SET last_login_at = now() WHERE id = $1', [user.id]);
+  return { ...out, user: { id: user.id, name: user.name, email: user.email, role: user.role, mustChangePassword: user.must_change_password } };
+}
+
+posRouter.post(
+  '/login',
+  route(async (req, res) => {
+    const body = loginSchema.parse(req.body);
+    const key = body.email.toLowerCase();
+    const f = loginFailures.get(key);
+    if (f && f.count >= 10 && f.until > Date.now()) throw new HttpError(429, 'Sai mật khẩu quá nhiều lần, thử lại sau 15 phút');
+    // tenant_users không bật RLS: tra theo email trước khi biết shop
+    const r = await pool.query<{ id: string; tenant_id: string; name: string; email: string; role: 'owner' | 'cashier'; password_hash: string; is_active: boolean; must_change_password: boolean }>(
+      'SELECT id, tenant_id, name, email, role, password_hash, is_active, must_change_password FROM tenant_users WHERE lower(email) = $1',
+      [key],
+    );
+    const u = r.rows[0];
+    if (!u || !u.is_active || !(await verifyPassword(body.password, u.password_hash))) {
+      const cur = f && f.until > Date.now() ? f.count : 0;
+      loginFailures.set(key, { count: cur + 1, until: Date.now() + 15 * 60_000 });
+      throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
+    }
+    loginFailures.delete(key);
+    const { email: _e, password: _p, ...device } = body;
+    res.json(await loginDevice(u, device, 'password'));
   }),
 );
 

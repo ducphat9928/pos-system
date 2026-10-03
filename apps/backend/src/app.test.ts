@@ -1260,6 +1260,7 @@ describe('Cổng chủ shop /portal', () => {
   /** Đẩy dữ liệu đồng bộ bằng license máy POS của shop (gán trong before). */
   let pushAs: (entity: string, rows: unknown[]) => Promise<Response> = async () => new Response();
   let pushDevice = '';
+  let cashier = { email: '', password: '', id: '' };
 
   const portal = (t: string, method: string, path: string, body?: unknown) =>
     fetch(base + path, {
@@ -1421,6 +1422,42 @@ describe('Cổng chủ shop /portal', () => {
     const r = await login(owner.email, reset);
     assert.equal(r.status, 200);
     assert.equal(r.body.user.mustChangePassword, true);
+  });
+
+  test('chủ shop tạo thu ngân; thu ngân không vào cổng chủ shop', async () => {
+    const r = await portal(owner.token, 'POST', '/portal/staff', { email: `zzt-cashier-${Date.now()}@example.com`, name: 'Thu ngân Lan' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    cashier = { email: r.body.email, password: r.body.password, id: r.body.id };
+    const list = (await portal(owner.token, 'GET', '/portal/staff')).body;
+    assert.equal(list.find((u: any) => u.id === cashier.id).role, 'cashier');
+    assert.equal((await portal('', 'POST', '/portal/auth/login', { email: cashier.email, password: cashier.password })).status, 403);
+    assert.equal((await portal(otherToken, 'POST', `/portal/staff/${cashier.id}/reset-password`)).status, 404, 'shop khác không đụng được');
+  });
+
+  test('app bán hàng: thu ngân đăng nhập → tự kích hoạt máy, nhận license; đăng nhập lại cùng máy không tốn thêm suất', async () => {
+    const phone = randomUUID();
+    const login = (email: string, password: string, deviceId: string) => api('POST', '/pos/login', { email, password, deviceId, machineName: 'Điện thoại Lan', os: 'Android 14' }, false);
+    assert.equal((await login(cashier.email, 'sai-mat-khau', phone)).status, 401);
+    const r = await login(cashier.email.toUpperCase(), cashier.password, phone);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.claims.tenant.id, tenantId);
+    assert.equal(r.body.claims.deviceId, phone);
+    assert.deepEqual([r.body.user.role, r.body.user.mustChangePassword], ['cashier', true]);
+    const r2 = await login(cashier.email, cashier.password, phone);
+    assert.equal(r2.body.claims.terminalNo, r.body.claims.terminalNo, 'cùng máy → cùng số máy');
+    const n = (await portal(owner.token, 'GET', '/portal/overview')).body.posInstallations.length;
+    assert.equal(n, 2, 'máy desktop cũ + 1 điện thoại');
+  });
+
+  test('vượt số máy POS của gói → 409; thu ngân bị khoá → không đăng nhập được', async () => {
+    // Shop đang dùng thử gói Nâng cao (tối đa 3 máy): đã có máy desktop + điện thoại → máy thứ 3 được, máy thứ 4 bị chặn
+    const third = await api('POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: randomUUID() }, false);
+    assert.equal(third.status, 200);
+    const r = await api('POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: randomUUID() }, false);
+    assert.equal(r.status, 409);
+    assert.match(r.body.error, /tối đa 3 máy POS/);
+    assert.equal((await portal(owner.token, 'POST', `/portal/staff/${cashier.id}/active`, { active: false })).status, 200);
+    assert.equal((await api('POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: randomUUID() }, false)).status, 401);
   });
 });
 

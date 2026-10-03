@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, KeyRound, LayoutDashboard, LogOut } from 'lucide-react';
+import { BarChart3, KeyRound, LayoutDashboard, LogOut, Users } from 'lucide-react';
 import { Alert, Button, cx } from '@pos/ui';
 import { portalLogout } from '../actions';
 import { StoreLogo } from '../StoreLogo';
@@ -10,6 +10,7 @@ import { StoreLogo } from '../StoreLogo';
 const NAV = [
   { href: '/portal', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/portal/reports', label: 'Doanh thu', icon: BarChart3 },
+  { href: '/portal/staff', label: 'Nhân viên', icon: Users },
   { href: '/portal/password', label: 'Mật khẩu', icon: KeyRound },
 ];
 
