@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { LicensePhase } from '@shared/license-phase';
 import { Alert, Badge, Button, Card, Stack, useToast, type Tone } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
+import { RenewModal } from './RenewModal';
 import './license.css';
 
 const PHASE: Record<LicensePhase, { label: string; tone: Tone }> = {
@@ -22,6 +23,7 @@ export function LicenseCard() {
   const toast = useToast();
   const { license, refresh } = useLicense();
   const [busy, setBusy] = useState(false);
+  const [renewing, setRenewing] = useState(false);
   if (license?.status !== 'active') return null;
   const { claims, phase, daysLeft } = license;
   const p = PHASE[phase];
@@ -47,9 +49,14 @@ export function LicenseCard() {
       }
       description={`${claims.tenant.name} · ${claims.tenant.code}`}
       actions={
-        <Button size="sm" icon={RefreshCw} loading={busy} onClick={() => void doRefresh()}>
-          Làm mới
-        </Button>
+        <div className="row" style={{ gap: 6 }}>
+          <Button size="sm" icon={RefreshCw} loading={busy} onClick={() => void doRefresh()}>
+            Làm mới
+          </Button>
+          <Button size="sm" variant="primary" icon={CreditCard} onClick={() => setRenewing(true)}>
+            Gia hạn
+          </Button>
+        </div>
       }
     >
       <Stack gap={14}>
@@ -76,6 +83,7 @@ export function LicenseCard() {
           Làm mới lần cuối: {license.lastRefreshAt ? formatDateTime(license.lastRefreshAt) : '—'} · Máy chủ: <span className="mono">{license.serverUrl}</span>
         </div>
       </Stack>
+      {renewing && <RenewModal onClose={() => setRenewing(false)} />}
     </Card>
   );
 }

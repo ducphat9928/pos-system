@@ -117,6 +117,25 @@ export type LicenseState =
       clockRollback: boolean;
     };
 
+/** Hoá đơn cước đang mở của shop (từ máy chủ). */
+export interface PosInvoice {
+  id: ID;
+  code: string;
+  total: VND;
+  paidAmount: VND;
+  dueDate: ISODateString;
+  note: string | null;
+  items: { description: string; amount: VND }[];
+  /** null khi nhà cung cấp chưa cấu hình tài khoản nhận cước. */
+  payment: { bankBin: string; accountNo: string; accountName: string; amount: VND; description: string } | null;
+}
+
+export interface PosBilling {
+  bankConfigured: boolean;
+  invoices: PosInvoice[];
+  plans?: { code: string; name: string; vertical: 'retail' | 'fnb'; priceMonthly: VND; priceSemiannual: VND; priceYearly: VND }[];
+}
+
 export interface CashEntryInput {
   type: CashEntryType;
   amount: VND;
@@ -278,6 +297,10 @@ export interface PosApi {
     activate(code: string, serverUrl?: string): Promise<LicenseState>;
     /** Lấy license mới nhất từ máy chủ (gói/hạn mới). Offline → giữ license cũ, báo lỗi. */
     refresh(): Promise<LicenseState>;
+    /** Hoá đơn cước đang mở + bảng giá (cần mạng). */
+    billing(): Promise<PosBilling>;
+    /** Tạo (hoặc lấy lại) hoá đơn gia hạn; đang dùng thử thì phải chọn gói. */
+    renew(opts?: { planCode?: string; billingCycle?: 'monthly' | 'semiannual' | 'yearly' }): Promise<PosBilling>;
   };
   data: {
     /** Xuất toàn bộ dữ liệu ra một file Excel nhiều sheet (luôn được phép, kể cả khi hết hạn gói). */
@@ -309,7 +332,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
-  license: ['get', 'activate', 'refresh'],
+  license: ['get', 'activate', 'refresh', 'billing', 'renew'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
