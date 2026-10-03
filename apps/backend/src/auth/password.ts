@@ -18,3 +18,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const actual = await scryptAsync(password, Buffer.from(saltB64, 'base64'), expected.length);
   return timingSafeEqual(actual, expected);
 }
+
+/** Mật khẩu tạm 10 ký tự dễ đọc (bỏ 0/O/1/l/I). */
+export function tempPassword(): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(randomBytes(10), (b) => chars[b % chars.length]).join('');
+}

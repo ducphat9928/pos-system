@@ -10,7 +10,8 @@ import { notifyTenant } from '../realtime/notify.js';
 import { audit } from './audit.js';
 
 export const activationRouter = Router();
-activationRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+activationRouter.use(requireAdmin('super_admin'));
 
 /** Cấp mã mới. Mã chỉ hiện MỘT lần trong response — DB chỉ giữ bản băm. */
 activationRouter.post(

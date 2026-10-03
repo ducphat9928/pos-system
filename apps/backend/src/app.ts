@@ -7,6 +7,7 @@ import { pool } from './db/pool.js';
 import { errorHandler, HttpError } from './http/errors.js';
 import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
+import { adminUsersRouter } from './modules/admin-users.js';
 import { bankWebhooksRouter } from './modules/bank-webhooks.js';
 import { billingRouter } from './modules/billing.js';
 import { devicePhotosRouter } from './modules/device-photos.js';
@@ -53,17 +54,19 @@ export function createApp() {
   );
 
   app.use('/admin/auth', adminAuthRouter);
+  // Thiết bị mount trước: các router /admin phía sau chặn mọi đường dẫn với requireAdmin('super_admin'), kỹ thuật viên chỉ dùng được 2 router này.
+  app.use('/admin', devicePhotosRouter);
+  app.use('/admin', devicesRouter);
   app.use('/admin/tenants', tenantsRouter);
   app.use('/admin/plans', plansRouter);
   app.use('/admin', activationRouter);
   app.use('/admin', billingRouter);
   app.use('/admin', expirationRouter);
   app.use('/admin', bankWebhooksRouter);
-  app.use('/admin', devicePhotosRouter);
-  app.use('/admin', devicesRouter);
   app.use('/admin', ownerAdminRouter);
   app.use('/admin', notificationsRouter);
   app.use('/admin', overviewRouter);
+  app.use('/admin', adminUsersRouter);
   app.use('/pos', posRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);

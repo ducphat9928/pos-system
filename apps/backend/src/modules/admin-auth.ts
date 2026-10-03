@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { signAdminToken } from '../auth/jwt.js';
-import { verifyPassword } from '../auth/password.js';
+import { hashPassword, verifyPassword } from '../auth/password.js';
 import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, route } from '../http/errors.js';
@@ -53,5 +53,21 @@ adminAuthRouter.get(
     });
     if (!user) throw new HttpError(401, 'Tài khoản không còn hoạt động');
     res.json(user);
+  }),
+);
+
+adminAuthRouter.post(
+  '/password',
+  requireAdmin(),
+  route(async (req, res) => {
+    const b = z
+      .object({ current: z.string().min(1).max(200), next: z.string().min(10, 'Mật khẩu mới tối thiểu 10 ký tự').max(200) })
+      .parse(req.body);
+    await withAdmin(async (db) => {
+      const r = await db.query<{ password_hash: string }>('SELECT password_hash FROM admin_users WHERE id = $1 AND is_active', [req.admin!.sub]);
+      if (!r.rows[0] || !(await verifyPassword(b.current, r.rows[0].password_hash))) throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
+      await db.query('UPDATE admin_users SET password_hash = $2 WHERE id = $1', [req.admin!.sub, await hashPassword(b.next)]);
+    });
+    res.json({ ok: true });
   }),
 );

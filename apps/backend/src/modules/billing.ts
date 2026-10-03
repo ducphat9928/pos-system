@@ -10,7 +10,8 @@ import { HttpError, notFound, route } from '../http/errors.js';
 import { audit } from './audit.js';
 
 export const billingRouter = Router();
-billingRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+billingRouter.use(requireAdmin('super_admin'));
 
 const INVOICE_COLS = `i.id, i.code, i.tenant_id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode",
   i.status, i.source, i.subtotal, i.discount, i.total, i.paid_amount AS "paidAmount",

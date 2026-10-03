@@ -56,6 +56,10 @@ async function cleanup() {
     await db.query(`DELETE FROM subscriptions WHERE tenant_id IN ${zz}`);
     await db.query("DELETE FROM tenants WHERE code LIKE 'ZZT%'");
     await db.query("DELETE FROM holiday_windows WHERE name LIKE '%thử%'");
+    const zzUsers = "(SELECT id FROM admin_users WHERE email LIKE 'zzt-%')";
+    await db.query(`DELETE FROM audit_logs WHERE actor_id IN ${zzUsers}`);
+    await db.query(`DELETE FROM device_events WHERE actor_id IN ${zzUsers}`);
+    await db.query("DELETE FROM admin_users WHERE email LIKE 'zzt-%'");
   } finally {
     await db.end();
   }
@@ -1587,6 +1591,56 @@ describe('Ảnh lắp đặt / bảo hành thiết bị (G+)', () => {
     if (other) assert.equal((await fetch(`${base}/admin/devices/${other.id}/photos/${file}`, { headers: { authorization: `Bearer ${token}` } })).status, 404);
     assert.equal((await fetch(`${base}/admin/devices/${deviceId}/photos/..%2F..%2F.env`, { headers: { authorization: `Bearer ${token}` } })).status, 404);
     assert.equal((await fetch(`${base}/admin/devices/${deviceId}/photos/${file}`)).status, 401);
+  });
+});
+
+describe('Tài khoản kỹ thuật viên (G+)', () => {
+  const email = `zzt-tech-${Date.now()}@test.local`;
+  let techId = '';
+  let password = '';
+  const as = async (tok: string, method: string, path: string, body?: unknown) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: (await r.json().catch(() => null)) as any };
+  };
+  const login = async (pw: string) => {
+    const r = await api('POST', '/admin/auth/login', { email, password: pw }, false);
+    return r.status === 200 ? (r.body.token as string) : null;
+  };
+
+  test('Admin tạo tài khoản kỹ thuật viên → mật khẩu tạm hiện 1 lần; trùng email → 409', async () => {
+    const r = await api('POST', '/admin/users', { email, name: 'KTV Hùng', role: 'technician' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    ({ id: techId, password } = r.body);
+    assert.equal(password.length, 10);
+    assert.equal((await api('POST', '/admin/users', { email: email.toUpperCase(), name: 'x' })).status, 409);
+    const list = (await api('GET', '/admin/users')).body;
+    assert.equal(list.find((u: any) => u.id === techId).role, 'technician');
+  });
+
+  test('kỹ thuật viên chỉ dùng được API thiết bị', async () => {
+    const tok = (await login(password))!;
+    assert.ok(tok);
+    assert.equal((await as(tok, 'GET', '/admin/devices?limit=5')).status, 200);
+    assert.equal((await as(tok, 'GET', '/admin/devices/alerts')).status, 200);
+    for (const path of ['/admin/tenants', '/admin/overview', '/admin/invoices', '/admin/plans', '/admin/notifications', '/admin/users', '/admin/holidays']) {
+      assert.equal((await as(tok, 'GET', path)).status, 403, path);
+    }
+    assert.equal((await as(tok, 'POST', '/admin/devices/bulk', { modelId: randomUUID(), serials: ['ZZX1'] })).status, 403);
+  });
+
+  test('đổi mật khẩu của mình; Admin cấp lại mật khẩu; khoá tài khoản → không đăng nhập được', async () => {
+    const tok = (await login(password))!;
+    assert.equal((await as(tok, 'POST', '/admin/auth/password', { current: 'sai-mat-khau', next: 'MatKhauMoi123' })).status, 400);
+    assert.equal((await as(tok, 'POST', '/admin/auth/password', { current: password, next: 'MatKhauMoi123' })).status, 200);
+    assert.ok(await login('MatKhauMoi123'));
+
+    const reset = (await api('POST', `/admin/users/${techId}/reset-password`)).body.password;
+    assert.ok(await login(reset));
+
+    assert.equal((await api('POST', `/admin/users/${techId}/active`, { active: false })).status, 200);
+    assert.equal(await login(reset), null);
+    const me = (await api('GET', '/admin/auth/me')).body.id;
+    assert.equal((await api('POST', `/admin/users/${me}/active`, { active: false })).status, 409, 'không tự khoá mình');
   });
 });
 

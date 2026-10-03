@@ -12,7 +12,8 @@ import { requireAdmin } from '../http/auth.js';
 import { route } from '../http/errors.js';
 
 export const overviewRouter = Router();
-overviewRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+overviewRouter.use(requireAdmin('super_admin'));
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const EXPIRING_DAYS = 7;

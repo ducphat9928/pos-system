@@ -48,7 +48,8 @@ const SELECT = `SELECT id, code, name, description, vertical, price_monthly AS "
   price_semiannual AS "priceSemiannual", price_yearly AS "priceYearly", limits, features,
   is_public AS "isPublic", sort_order AS "sortOrder", created_at AS "createdAt", updated_at AS "updatedAt" FROM plans`;
 
-plansRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+plansRouter.use(requireAdmin('super_admin'));
 
 plansRouter.get(
   '/',
