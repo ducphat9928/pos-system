@@ -231,3 +231,57 @@ a.row-link {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px 16px;
 }
+
+/* ---------- Thiết bị ---------- */
+.pick-list {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.pick-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pick-list__row:last-child {
+  border-bottom: 0;
+}
+.timeline {
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+  border-left: 2px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.timeline li {
+  position: relative;
+  font-size: 13.5px;
+}
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: -24px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.timeline__head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.timeline__time {
+  margin-left: auto;
+  font-size: 12.5px;
+}

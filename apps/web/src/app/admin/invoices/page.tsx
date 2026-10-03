@@ -7,7 +7,7 @@ import { INVOICE_SOURCE, INVOICE_STATUS, type Invoice, type InvoiceStatus } from
 import { ClickableRow } from '../tenants/ClickableRow';
 import { StatusFilter } from './StatusFilter';
 
-export const metadata: Metadata = { title: 'Hoá đơn cước' };
+export const metadata: Metadata = { title: 'Hoá đơn' };
 
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
@@ -21,7 +21,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   return (
     <div className="page">
       <PageHeader
-        title="Hoá đơn cước"
+        title="Hoá đơn"
         subtitle={`${open.length} hoá đơn chờ thanh toán · còn phải thu ${formatVnd(outstanding)}đ`}
         actions={<StatusFilter value={status as InvoiceStatus | ''} />}
       />
