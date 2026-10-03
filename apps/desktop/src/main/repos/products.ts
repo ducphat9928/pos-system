@@ -22,10 +22,12 @@ interface ProductRow extends SyncRow {
   specs: string;
   track_batches: number;
   image: string | null;
+  is_service: number;
+  pinned: number;
 }
 
 const SELECT = `SELECT ${SYNC_SELECT}, sku, barcode, name, category_id, brand, unit, cost_price, sale_price,
-  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, image FROM products`;
+  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, image, is_service, pinned FROM products`;
 
 function fromRow(row: ProductRow): Product {
   return {
@@ -46,6 +48,8 @@ function fromRow(row: ProductRow): Product {
     specs: JSON.parse(row.specs) as Record<string, string>,
     trackBatches: row.track_batches === 1,
     image: row.image,
+    isService: row.is_service === 1,
+    pinned: row.pinned === 1,
   };
 }
 
@@ -59,7 +63,9 @@ function normalize(input: ProductInput): ProductInput {
     name: input.name.trim(),
     brand: trim(input.brand),
     unit: input.unit.trim() || 'cái',
-    trackBatches: input.trackingMode === 'quantity' && input.trackBatches === true,
+    isService: input.trackingMode === 'quantity' && input.isService === true,
+    trackBatches: input.trackingMode === 'quantity' && input.isService !== true && input.trackBatches === true,
+    pinned: input.pinned === true,
   };
   if (!out.sku) throw new Error('Mã SKU không được để trống');
   if (!out.name) throw new Error('Tên sản phẩm không được để trống');
@@ -126,6 +132,7 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
   }
   if (input.trackingMode === 'serial') requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
   if (input.trackBatches) requireFeature('batchExpiry', 'Quản lý lô / hạn dùng có ở gói Bán lẻ Nâng cao');
+  if (input.isService && initialQty > 0) throw new Error('Dịch vụ không có tồn kho');
   if (input.trackBatches && initialQty > 0) throw new Error('Sản phẩm quản lý theo lô: nhập kho kèm hạn dùng (nút Nhập kho), không nhập tồn ban đầu');
   return transaction(() => {
     assertCanAddProduct((getDb().prepare('SELECT COUNT(*) AS n FROM products WHERE deleted_at IS NULL').get() as { n: number }).n);
@@ -135,14 +142,15 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
       .prepare(
         `INSERT INTO products (id, created_at, updated_at, deleted_at, version, device_id,
           sku, barcode, name, category_id, brand, unit, cost_price, sale_price, tracking_mode,
-          warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches)
-         VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+          warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, is_service, pinned)
+         VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
         input.sku, input.barcode, input.name, input.categoryId, input.brand, input.unit,
         input.costPrice, input.salePrice, input.trackingMode, input.warrantyMonths,
         input.minStockQty, input.isActive ? 1 : 0, JSON.stringify(input.specs ?? {}), input.trackBatches ? 1 : 0,
+        input.isService ? 1 : 0, input.pinned ? 1 : 0,
       );
     if (initialQty > 0) {
       createStockMovement({
@@ -169,19 +177,21 @@ export function updateProduct(id: ID, raw: ProductInput): Product {
     if (input.trackingMode === 'serial' && current.trackingMode !== 'serial') {
       requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
     }
+    if (input.isService && !current.isService && current.stockQty !== 0) throw new Error('Chỉ chuyển thành dịch vụ khi tồn kho bằng 0');
     if (input.trackBatches && !current.trackBatches) requireFeature('batchExpiry', 'Quản lý lô / hạn dùng có ở gói Bán lẻ Nâng cao');
     assertUnique(input, id);
     getDb()
       .prepare(
         `UPDATE products SET sku = ?, barcode = ?, name = ?, category_id = ?, brand = ?, unit = ?,
           cost_price = ?, sale_price = ?, tracking_mode = ?, warranty_months = ?, min_stock_qty = ?,
-          is_active = ?, specs = ?, track_batches = ?, updated_at = ?, version = version + 1, device_id = ?, dirty = 1
+          is_active = ?, specs = ?, track_batches = ?, is_service = ?, pinned = ?, updated_at = ?, version = version + 1, device_id = ?, dirty = 1
          WHERE id = ?`,
       )
       .run(
         input.sku, input.barcode, input.name, input.categoryId, input.brand, input.unit,
         input.costPrice, input.salePrice, input.trackingMode, input.warrantyMonths, input.minStockQty,
-        input.isActive ? 1 : 0, JSON.stringify(input.specs ?? {}), input.trackBatches ? 1 : 0, nowIso(), getDeviceId(), id,
+        input.isActive ? 1 : 0, JSON.stringify(input.specs ?? {}), input.trackBatches ? 1 : 0, input.isService ? 1 : 0, input.pinned ? 1 : 0,
+        nowIso(), getDeviceId(), id,
       );
     return getProduct(id)!;
   });

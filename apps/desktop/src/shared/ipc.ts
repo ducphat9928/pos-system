@@ -39,6 +39,10 @@ export interface ProductInput {
   specs: Record<string, string>;
   /** Quản lý theo lô / hạn dùng (gói có batchExpiry, chỉ kiểu 'quantity'). */
   trackBatches?: boolean;
+  /** Dịch vụ — không quản lý tồn kho (trackingMode phải là 'quantity'). */
+  isService?: boolean;
+  /** Hiện ở lưới Chọn nhanh khi bán. */
+  pinned?: boolean;
 }
 
 export interface ProductQuery {

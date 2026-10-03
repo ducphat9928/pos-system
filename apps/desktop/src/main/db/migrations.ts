@@ -178,4 +178,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE products ADD COLUMN image TEXT;
   `,
+
+  // 7 — dịch vụ không trừ kho + ghim "Chọn nhanh" (bước S)
+  `
+  ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE products ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

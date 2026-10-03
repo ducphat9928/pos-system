@@ -35,6 +35,10 @@ export interface Product extends SyncMeta {
   trackBatches: boolean;
   /** Ảnh sản phẩm: tên file <sha256>.webp (hiển thị qua posimg://), null = chưa có. */
   image: string | null;
+  /** Dịch vụ (nail, spa, sửa chữa, công lắp đặt…): không quản lý tồn kho, bán không trừ kho. */
+  isService: boolean;
+  /** Hiện ở lưới "Chọn nhanh" màn Bán hàng. */
+  pinned: boolean;
 }
 
 /** Lô hàng của sản phẩm quản lý theo hạn dùng. Số lượng còn lại = tổng stock_movements của lô. */

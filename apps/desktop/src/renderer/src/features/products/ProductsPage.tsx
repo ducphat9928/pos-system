@@ -1,35 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Package, PackagePlus, Plus, ScanBarcode, Tag } from "lucide-react";
-import type { Category, Product } from "@pos/shared-types";
-import { useDebouncedValue } from "@pos/ui";
-import { useHotkeys } from "@pos/ui";
-import { formatVnd } from "@pos/ui";
-import {
-  Alert,
-  Badge,
-  Button,
-  EmptyState,
-  IconButton,
-  Input,
-  Kbd,
-  PageHeader,
-  Row,
-  Select,
-  TableWrap,
-} from "@pos/ui";
-import { ProductFormModal } from "./ProductFormModal";
-import { StockModal } from "./StockModal";
-import { LabelPrintModal } from "../printing/LabelPrintModal";
-import { ExpiringBatchesAlert } from "./ExpiringBatchesAlert";
-import { ProductThumb } from "./ProductThumb";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
+import type { Category, Product } from '@pos/shared-types';
+import { useDebouncedValue } from '@pos/ui';
+import { useHotkeys } from '@pos/ui';
+import { formatVnd } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
+import { ProductFormModal } from './ProductFormModal';
+import { StockModal } from './StockModal';
+import { LabelPrintModal } from '../printing/LabelPrintModal';
+import { ExpiringBatchesAlert } from './ExpiringBatchesAlert';
+import { ProductThumb } from './ProductThumb';
 
-type Editing = { mode: "create" } | { mode: "edit"; product: Product } | null;
+type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
 
 export function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [search, setSearch] = useState("");
-  const [categoryId, setCategoryId] = useState<string>("");
+  const [search, setSearch] = useState('');
+  const [categoryId, setCategoryId] = useState<string>('');
   const [editing, setEditing] = useState<Editing>(null);
   const [stockFor, setStockFor] = useState<Product | null>(null);
   const [labelFor, setLabelFor] = useState<Product | null>(null);
@@ -44,12 +32,7 @@ export function ProductsPage() {
         window.pos.products.list({
           search: debouncedSearch,
           includeInactive: true,
-          categoryId:
-            categoryId === ""
-              ? undefined
-              : categoryId === "__none"
-                ? null
-                : categoryId,
+          categoryId: categoryId === '' ? undefined : categoryId === '__none' ? null : categoryId,
         }),
         window.pos.categories.list(),
       ]);
@@ -72,15 +55,12 @@ export function ProductsPage() {
       searchRef.current?.focus();
       searchRef.current?.select();
     },
-    F3: () => setEditing({ mode: "create" }),
+    F3: () => setEditing({ mode: 'create' }),
   });
 
-  const categoryName = (id: string | null) =>
-    categories.find((c) => c.id === id)?.name;
-  const lowStock = products.filter(
-    (p) => p.isActive && p.stockQty <= p.minStockQty,
-  ).length;
-  const filtered = search !== "" || categoryId !== "";
+  const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
+  const lowStock = products.filter((p) => p.isActive && !p.isService && p.stockQty <= p.minStockQty).length;
+  const filtered = search !== '' || categoryId !== '';
 
   const closeAndFocus = () => {
     setEditing(null);
@@ -97,19 +77,14 @@ export function ProductsPage() {
             {products.length} sản phẩm
             {lowStock > 0 && (
               <>
-                {" · "}
+                {' · '}
                 <span className="text-warning">{lowStock} sắp hết hàng</span>
               </>
             )}
           </>
         }
         actions={
-          <Button
-            variant="primary"
-            icon={Plus}
-            shortcut="F3"
-            onClick={() => setEditing({ mode: "create" })}
-          >
+          <Button variant="primary" icon={Plus} shortcut="F3" onClick={() => setEditing({ mode: 'create' })}>
             Thêm sản phẩm
           </Button>
         }
@@ -128,10 +103,7 @@ export function ProductsPage() {
           />
         </div>
         <div style={{ width: 220 }}>
-          <Select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-          >
+          <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="">Tất cả danh mục</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -144,32 +116,19 @@ export function ProductsPage() {
       </Row>
 
       {error && <Alert className="mb">{error}</Alert>}
-      <ExpiringBatchesAlert
-        reloadKey={products}
-        onOpenProduct={(id) =>
-          void window.pos.products.get(id).then((p) => p && setStockFor(p))
-        }
-      />
+      <ExpiringBatchesAlert reloadKey={products} onOpenProduct={(id) => void window.pos.products.get(id).then((p) => p && setStockFor(p))} />
 
       <TableWrap>
         {products.length === 0 && loaded ? (
           filtered ? (
-            <EmptyState
-              icon={ScanBarcode}
-              title="Không tìm thấy sản phẩm"
-              description="Thử từ khoá khác hoặc bỏ lọc danh mục."
-            />
+            <EmptyState icon={ScanBarcode} title="Không tìm thấy sản phẩm" description="Thử từ khoá khác hoặc bỏ lọc danh mục." />
           ) : (
             <EmptyState
               icon={Package}
               title="Chưa có sản phẩm nào"
               description="Thêm sản phẩm đầu tiên để bắt đầu bán hàng và quản lý kho."
               action={
-                <Button
-                  variant="primary"
-                  icon={Plus}
-                  onClick={() => setEditing({ mode: "create" })}
-                >
+                <Button variant="primary" icon={Plus} onClick={() => setEditing({ mode: 'create' })}>
                   Thêm sản phẩm
                 </Button>
               }
@@ -189,14 +148,12 @@ export function ProductsPage() {
             </thead>
             <tbody>
               {products.map((p) => {
-                const low = p.stockQty <= p.minStockQty;
+                const low = !p.isService && p.stockQty <= p.minStockQty;
                 return (
                   <tr
                     key={p.id}
-                    className={
-                      p.isActive ? "is-clickable" : "is-clickable is-dim"
-                    }
-                    onClick={() => setEditing({ mode: "edit", product: p })}
+                    className={p.isActive ? 'is-clickable' : 'is-clickable is-dim'}
+                    onClick={() => setEditing({ mode: 'edit', product: p })}
                     title="Bấm để sửa"
                   >
                     <td>
@@ -205,12 +162,9 @@ export function ProductsPage() {
                         <div style={{ minWidth: 0 }}>
                           <Row gap={6}>
                             <span style={{ fontWeight: 500 }}>{p.name}</span>
-                            {p.trackingMode === "serial" && (
-                              <Badge tone="primary">Serial</Badge>
-                            )}
-                            {p.trackBatches && (
-                              <Badge tone="primary">Theo lô</Badge>
-                            )}
+                            {p.trackingMode === 'serial' && <Badge tone="primary">Serial</Badge>}
+                            {p.trackBatches && <Badge tone="primary">Theo lô</Badge>}
+                            {p.isService && <Badge tone="primary">Dịch vụ</Badge>}
                             {!p.isActive && <Badge>Ngừng bán</Badge>}
                           </Row>
                           <div className="cell-sub mono">
@@ -220,24 +174,22 @@ export function ProductsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="muted">
-                      {categoryName(p.categoryId) ?? "—"}
-                    </td>
+                    <td className="muted">{categoryName(p.categoryId) ?? '—'}</td>
                     <td className="num" style={{ fontWeight: 600 }}>
                       {formatVnd(p.salePrice)}
                     </td>
                     <td className="num">
-                      {low ? (
-                        <Badge tone={p.stockQty <= 0 ? "danger" : "warning"}>
+                      {p.isService ? (
+                        <span className="muted">—</span>
+                      ) : low ? (
+                        <Badge tone={p.stockQty <= 0 ? 'danger' : 'warning'}>
                           {p.stockQty} {p.unit}
                         </Badge>
                       ) : (
                         `${p.stockQty} ${p.unit}`
                       )}
                     </td>
-                    <td className="num muted">
-                      {p.warrantyMonths ? `${p.warrantyMonths} tháng` : "—"}
-                    </td>
+                    <td className="num muted">{p.warrantyMonths ? `${p.warrantyMonths} tháng` : '—'}</td>
                     <td className="cell-actions">
                       <IconButton
                         size="sm"
@@ -249,16 +201,18 @@ export function ProductsPage() {
                           setLabelFor(p);
                         }}
                       />
-                      <Button
-                        size="sm"
-                        icon={PackagePlus}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setStockFor(p);
-                        }}
-                      >
-                        Nhập kho
-                      </Button>
+                      {!p.isService && (
+                        <Button
+                          size="sm"
+                          icon={PackagePlus}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setStockFor(p);
+                          }}
+                        >
+                          Nhập kho
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -270,7 +224,7 @@ export function ProductsPage() {
 
       {editing && (
         <ProductFormModal
-          product={editing.mode === "edit" ? editing.product : null}
+          product={editing.mode === 'edit' ? editing.product : null}
           categories={categories}
           onCategoryCreated={(c) => setCategories((prev) => [...prev, c])}
           onClose={closeAndFocus}
@@ -281,16 +235,8 @@ export function ProductsPage() {
         />
       )}
 
-      {stockFor && (
-        <StockModal
-          product={stockFor}
-          onChanged={() => void reload()}
-          onClose={closeAndFocus}
-        />
-      )}
-      {labelFor && (
-        <LabelPrintModal product={labelFor} onClose={() => setLabelFor(null)} />
-      )}
+      {stockFor && <StockModal product={stockFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
+      {labelFor && <LabelPrintModal product={labelFor} onClose={() => setLabelFor(null)} />}
     </div>
   );
 }
