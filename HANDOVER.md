@@ -20,6 +20,8 @@ pos-system/
     └── web/                   # [App 3] Next.js (Landing Page PR + Web Admin Dashboard)
 ```
 
+> **Kế hoạch Admin (SaaS nhiều cửa hàng, gói cước, thiết bị, thu tiền):** [docs/ADMIN_PLAN.md](docs/ADMIN_PLAN.md) — bản ý tưởng, còn câu hỏi chờ quyết định ở mục 10.
+
 > **Quy trình Git:** làm việc trên nhánh `feat/…`, `fix/…` rồi merge vào `master`; commit theo Conventional Commits. Chi tiết: [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
 
 ---
