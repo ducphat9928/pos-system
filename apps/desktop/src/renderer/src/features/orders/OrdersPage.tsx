@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReceiptText, Search } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import type { OrderListItem } from '@shared/ipc';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { useHotkeys } from '../../hooks/useHotkeys';
+import { useDebouncedValue } from '@pos/ui';
+import { useHotkeys } from '@pos/ui';
 import { presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
-import { formatVnd } from '../../lib/money';
-import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Row, Segmented, Select, Stat, TableWrap } from '../../ui';
+import { formatVnd } from '@pos/ui';
+import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Row, Segmented, Select, Stat, TableWrap } from '@pos/ui';
 import { OrderDetailModal } from './OrderDetailModal';
 
 interface Props {

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@pos/shared-types": "workspace:*",
+    "@pos/ui": "workspace:*",
     "exceljs": "^4.4.0"
   },
   "devDependencies": {

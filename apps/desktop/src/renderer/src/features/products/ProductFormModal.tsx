@@ -16,7 +16,7 @@ import {
   Select,
   Stack,
   useToast,
-} from '../../ui';
+} from '@pos/ui';
 
 interface Props {
   /** null = tạo mới */

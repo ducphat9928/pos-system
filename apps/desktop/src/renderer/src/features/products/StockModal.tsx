@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, PackagePlus } from 'lucide-react';
 import type { Product, ProductSerial, SerialStatus, StockMovement } from '@pos/shared-types';
 import { formatDateTime, MOVEMENT_LABEL, SERIAL_STATUS_LABEL } from '../../lib/format';
-import { formatVnd } from '../../lib/money';
+import { formatVnd } from '@pos/ui';
 import {
   Alert,
   Badge,
@@ -21,7 +21,7 @@ import {
   Textarea,
   useToast,
   type Tone,
-} from '../../ui';
+} from '@pos/ui';
 
 interface Props {
   product: Product;

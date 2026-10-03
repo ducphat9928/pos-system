@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useState } from 'react';
 import { ScanBarcode } from 'lucide-react';
 import type { Product, ProductSerial } from '@pos/shared-types';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { formatVnd } from '../../lib/money';
-import { Badge, cx, Input, Kbd } from '../../ui';
+import { useDebouncedValue } from '@pos/ui';
+import { formatVnd } from '@pos/ui';
+import { Badge, cx, Input, Kbd } from '@pos/ui';
 
 interface Props {
   /** Serial đang có trong giỏ (không cho quét lại). */

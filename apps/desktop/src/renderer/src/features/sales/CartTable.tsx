@@ -1,6 +1,6 @@
 import { ShoppingCart, Trash2 } from 'lucide-react';
-import { formatVnd } from '../../lib/money';
-import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '../../ui';
+import { formatVnd } from '@pos/ui';
+import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '@pos/ui';
 import { lineTotal, type Cart } from './useCart';
 
 export function CartTable({ cart }: { cart: Cart }) {

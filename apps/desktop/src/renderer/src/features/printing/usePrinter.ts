@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { ID } from '@pos/shared-types';
-import { useToast } from '../../ui';
+import { useToast } from '@pos/ui';
 
 /** In hoá đơn kèm thông báo kết quả; `printing` để hiện trạng thái đang in trên nút. */
 export function usePrinter() {

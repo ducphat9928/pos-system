@@ -1,6 +1,6 @@
 import { Banknote, QrCode, Settings } from 'lucide-react';
-import { formatVnd } from '../../lib/money';
-import { Alert, Button, cx, MoneyInput, Segmented } from '../../ui';
+import { formatVnd } from '@pos/ui';
+import { Alert, Button, cx, MoneyInput, Segmented } from '@pos/ui';
 
 export type PayMethod = 'cash' | 'vietqr';
 

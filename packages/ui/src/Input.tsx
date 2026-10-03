@@ -1,6 +1,6 @@
 import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
-import { formatVnd, parseVnd } from '../lib/money';
+import { formatVnd, parseVnd } from './money';
 import { cx } from './cx';
 
 type InputSize = 'sm' | 'md' | 'lg';

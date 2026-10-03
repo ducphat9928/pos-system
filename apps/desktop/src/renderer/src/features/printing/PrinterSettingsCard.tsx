@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Printer, RefreshCw } from 'lucide-react';
 import type { OrderDetail, PrinterInfo, PrinterSettings, ShopSettings } from '@shared/ipc';
 import { receiptHtml } from '@shared/receipt';
-import { Button, Card, Checkbox, Field, FormGrid, IconButton, Row, Segmented, Select, Stack, useToast } from '../../ui';
+import { Button, Card, Checkbox, Field, FormGrid, IconButton, Row, Segmented, Select, Stack, useToast } from '@pos/ui';
 import { ReceiptPreview } from './ReceiptPreview';
 import './printing.css';
 

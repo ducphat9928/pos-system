@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DatabaseBackup, FileSpreadsheet, FolderOpen } from 'lucide-react';
 import type { ExportResult } from '@shared/ipc';
-import { Alert, Button, Card, Row, Stack, useToast } from '../../ui';
+import { Alert, Button, Card, Row, Stack, useToast } from '@pos/ui';
 
 /** Xuất Excel / sao lưu DB — luôn dùng được, kể cả khi hết hạn gói (dữ liệu thuộc về shop). */
 export function DataExportCard() {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { buildVietQr, type VietQrInput } from '@shared/vietqr';
-import { cx } from '../../ui';
+import { cx } from '@pos/ui';
 import './vietqr.css';
 
 interface Props extends VietQrInput {

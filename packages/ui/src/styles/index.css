@@ -1,0 +1,4 @@
+/* Import một lần ở gốc app: desktop main.tsx, web app/layout.tsx */
+@import './tokens.css';
+@import './base.css';
+@import './components.css';

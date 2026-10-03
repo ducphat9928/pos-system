@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PackageX, ScanBarcode } from 'lucide-react';
 import type { Product, ProductSerial } from '@pos/shared-types';
 import { formatDateTime } from '../../lib/format';
-import { Alert, EmptyState, Input, Modal, Stack, TableWrap } from '../../ui';
+import { Alert, EmptyState, Input, Modal, Stack, TableWrap } from '@pos/ui';
 
 interface Props {
   product: Product;
