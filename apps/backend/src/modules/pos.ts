@@ -2,10 +2,12 @@
  * API cho app POS desktop (không dùng JWT Admin):
  * - POST /pos/activate         mã kích hoạt + device_id → license token
  * - POST /pos/license/refresh  license token cũ → token mới (gói/hạn mới nhất), cập nhật last_seen
+ * - GET  /pos/bank-events      tiền vào tài khoản bán hàng của shop (sau con trỏ ?after=) → tự xác nhận đơn + loa
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { LicenseClaims, LicenseResponse } from '@pos/shared-types';
+import { getShopWebhook, listPosBankEvents } from '../bank/shop.js';
 import { billingBank, createSubscriptionInvoice, openSubscriptionInvoice, paymentInfo } from '../billing/service.js';
 import { pool, withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
@@ -222,5 +224,20 @@ posRouter.post(
       return respond(db, claims.sub);
     });
     res.json(result);
+  }),
+);
+
+posRouter.get(
+  '/bank-events',
+  route(async (req, res) => {
+    const claims = await posAuth(req);
+    const q = z
+      .object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(50) })
+      .parse(req.query);
+    const out = await withTenant(claims.tenant.id, async (db) => ({
+      configured: (await getShopWebhook(db, claims.tenant.id)).configured,
+      events: await listPosBankEvents(db, claims.tenant.id, q.after, q.limit),
+    }));
+    res.json(out);
   }),
 );

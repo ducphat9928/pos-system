@@ -4,11 +4,15 @@
  *   Body: { id, gateway, transactionDate "YYYY-MM-DD HH:mm:ss" (giờ VN), accountNumber, content,
  *           transferType "in"|"out", transferAmount, referenceCode, ... }
  * Trả 200 { success: true } cho mọi giao dịch hợp lệ (kể cả trùng) để SePay không gửi lại.
+ *
+ * - POST /webhooks/sepay       tài khoản nhận cước của chủ dự án (key trong .env)
+ * - POST /webhooks/sepay/shop  tài khoản bán hàng của từng shop (key riêng do Admin cấp) → máy POS
  */
 import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { ingestBankEvent } from '../bank/ingest.js';
+import { ingestBankEvent, type BankEvent } from '../bank/ingest.js';
+import { ingestShopBankEvent } from '../bank/shop.js';
 import { config } from '../config.js';
 import { HttpError, route } from '../http/errors.js';
 
@@ -38,28 +42,46 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+function apiKeyOf(header: string | undefined): string | null {
+  const auth = header ?? '';
+  return auth.toLowerCase().startsWith('apikey ') ? auth.slice(7).trim() : null;
+}
+
+function sepayEvent(body: unknown): BankEvent {
+  const b = sepaySchema.parse(body);
+  return {
+    provider: 'sepay',
+    txnId: String(b.id),
+    direction: b.transferType,
+    amount: b.transferAmount,
+    description: b.content ?? b.description ?? '',
+    accountNumber: b.accountNumber ?? null,
+    transactedAt: parseVnTime(b.transactionDate),
+  };
+}
+
 webhooksRouter.post(
   '/sepay',
   route(async (req, res) => {
     if (!config.SEPAY_API_KEY) throw new HttpError(503, 'Webhook SePay chưa được cấu hình');
-    const auth = req.headers.authorization ?? '';
-    const key = auth.replace(/^Apikey\s+/i, '');
-    if (!auth.toLowerCase().startsWith('apikey ') || !safeEqual(key, config.SEPAY_API_KEY)) throw new HttpError(401, 'Sai API key');
+    const key = apiKeyOf(req.headers.authorization);
+    if (!key || !safeEqual(key, config.SEPAY_API_KEY)) throw new HttpError(401, 'Sai API key');
 
-    const b = sepaySchema.parse(req.body);
-    const result = await ingestBankEvent(
-      {
-        provider: 'sepay',
-        txnId: String(b.id),
-        direction: b.transferType,
-        amount: b.transferAmount,
-        description: b.content ?? b.description ?? '',
-        accountNumber: b.accountNumber ?? null,
-        transactedAt: parseVnTime(b.transactionDate),
-      },
-      req.body,
-    );
-    if (result.status !== 'duplicate') console.log(`[webhook:sepay] ${b.id} ${b.transferAmount}đ → ${result.status}`);
+    const e = sepayEvent(req.body);
+    const result = await ingestBankEvent(e, req.body);
+    if (result.status !== 'duplicate') console.log(`[webhook:sepay] ${e.txnId} ${e.amount}đ → ${result.status}`);
+    res.json({ success: true, result: result.status });
+  }),
+);
+
+webhooksRouter.post(
+  '/sepay/shop',
+  route(async (req, res) => {
+    const key = apiKeyOf(req.headers.authorization);
+    if (!key) throw new HttpError(401, 'Thiếu API key');
+    const e = sepayEvent(req.body);
+    const result = await ingestShopBankEvent(key, e, req.body);
+    if (result.status === 'bad_key') throw new HttpError(401, 'Sai API key');
     res.json({ success: true, result: result.status });
   }),
 );
