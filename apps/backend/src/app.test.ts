@@ -705,7 +705,7 @@ describe('Webhook ngân hàng của shop → máy POS (bước F)', () => {
   test('chưa cấu hình → máy POS biết là chưa có webhook', async () => {
     const r = await events(shops[0]!);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body, { configured: false, events: [] });
+    assert.deepEqual(r.body, { configured: false, allowed: true, events: [] });
     assert.equal((await api('GET', `/admin/tenants/${shops[0]!.id}/bank-webhook`)).body.configured, false);
   });
 
@@ -1453,5 +1453,36 @@ describe('Tin nhắn Zalo ZNS tới chủ shop', () => {
           saved.expires_at,
         ]);
     }
+  });
+});
+
+describe('API công khai', () => {
+  test('bảng giá: không cần đăng nhập, chỉ cột công khai, bán lẻ trước', async () => {
+    const r = await api('GET', '/public/plans', undefined, false);
+    assert.equal(r.status, 200);
+    assert.ok(r.body.length >= 4);
+    assert.equal(r.body[0].vertical, 'retail');
+    assert.deepEqual(Object.keys(r.body[0]).sort(), ['code', 'description', 'features', 'limits', 'name', 'priceMonthly', 'priceSemiannual', 'priceYearly', 'vertical']);
+    assert.equal(r.body.find((p: any) => p.code === 'retail_basic').priceYearly, 990000);
+  });
+});
+
+describe('Tính năng theo gói: webhook ngân hàng', () => {
+  test('gói Bình dân (không có bankWebhook) → máy POS không nhận tiền vào để tự xác nhận', async () => {
+    const id = (await api('POST', '/admin/tenants', { code: 'ZZTBASIC', name: 'Shop Gói Rẻ' })).body.id;
+    const act = (await api('POST', `/admin/tenants/${id}/activation-codes`)).body.code;
+    const device = randomUUID();
+    const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+    const plans = (await api('GET', '/admin/plans')).body;
+    const inv = (await api('POST', `/admin/tenants/${id}/subscription`, { planId: plans.find((p: any) => p.code === 'retail_basic').id, billingCycle: 'monthly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    const key = (await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey;
+    await fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${key}` },
+      body: JSON.stringify({ id: `basic-${Date.now()}`, transactionDate: '2026-10-03 18:00:00', content: 'HD261003010001', transferType: 'in', transferAmount: 50000 }),
+    });
+    const r = await fetch(`${base}/pos/bank-events?after=0`, { headers: { authorization: `Bearer ${license}`, 'x-device-id': device } }).then((x) => x.json() as any);
+    assert.deepEqual(r, { configured: false, allowed: false, events: [] });
   });
 });

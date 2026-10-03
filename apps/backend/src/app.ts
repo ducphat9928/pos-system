@@ -10,6 +10,7 @@ import { devicesRouter } from './modules/devices.js';
 import { expirationRouter } from './modules/expiration.js';
 import { notificationsRouter } from './modules/notifications.js';
 import { posRouter } from './modules/pos.js';
+import { publicRouter } from './modules/public.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
@@ -45,6 +46,7 @@ export function createApp() {
   app.use('/pos', posRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);
+  app.use('/public', publicRouter);
   app.use('/webhooks', webhooksRouter);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));

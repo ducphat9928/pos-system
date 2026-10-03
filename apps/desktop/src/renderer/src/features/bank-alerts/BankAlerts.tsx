@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { readVnd } from '@pos/shared-types';
 import type { BankEventNotice } from '@shared/ipc';
 import { formatVnd, useToast } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
 import { announce } from '../../lib/speech';
 
 /** Câu loa đọc cho từng loại giao dịch. */
@@ -19,6 +20,10 @@ export function BankAlerts({ onOrdersChanged }: { onOrdersChanged: () => void })
   const toast = useToast();
   const changedRef = useRef(onOrdersChanged);
   changedRef.current = onOrdersChanged;
+  // Loa đọc tiền theo gói (features.tts); thông báo trên màn hình thì gói nào cũng có.
+  const tts = useFeature('tts');
+  const ttsRef = useRef(tts);
+  ttsRef.current = tts;
 
   useEffect(
     () =>
@@ -40,7 +45,7 @@ export function BankAlerts({ onOrdersChanged }: { onOrdersChanged: () => void })
           });
         }
         else toast.show({ tone: 'info', title: `Tiền vào ${amount}`, description: e.description || undefined, duration: 8000 });
-        void announce(speechFor(e));
+        if (ttsRef.current) void announce(speechFor(e));
       }),
     [toast],
   );

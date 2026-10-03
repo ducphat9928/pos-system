@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Landmark, Volume2 } from 'lucide-react';
 import type { BankFeedStatus } from '@shared/ipc';
 import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Select, Stack } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
 import { announce, getSpeakerPrefs, isVietnamese, loadVoices, setSpeakerPrefs, type SpeakerPrefs } from '../../lib/speech';
 
@@ -13,6 +14,8 @@ export function SpeakerSettingsCard() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [feed, setFeed] = useState<BankFeedStatus | null>(null);
   const [tested, setTested] = useState<'voice' | 'chime' | 'off' | null>(null);
+  const tts = useFeature('tts');
+  const bankWebhook = useFeature('bankWebhook');
 
   useEffect(() => {
     void loadVoices().then(setVoices);
@@ -39,12 +42,19 @@ export function SpeakerSettingsCard() {
       }
       description="Tiền khách chuyển vào tài khoản bán hàng → đọc “Đã nhận … đồng” và tự xác nhận đơn"
       actions={
-        <Button size="sm" icon={Volume2} onClick={() => void announce(SAMPLE, { ...prefs, enabled: true }).then(setTested)}>
+        <Button size="sm" icon={Volume2} disabled={!tts} onClick={() => void announce(SAMPLE, { ...prefs, enabled: true }).then(setTested)}>
           Đọc thử
         </Button>
       }
     >
       <Stack gap={14}>
+        {(!tts || !bankWebhook) && (
+          <Alert tone="info">
+            Gói hiện tại chưa có {!bankWebhook ? 'tự xác nhận đơn khi tiền về' : ''}
+            {!bankWebhook && !tts ? ' và ' : ''}
+            {!tts ? 'loa đọc tiền' : ''} — có ở gói Bán lẻ Nâng cao. Đơn chuyển khoản vẫn xác nhận bằng nút “Đã nhận tiền”.
+          </Alert>
+        )}
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Landmark size={16} />
           <span>Webhook ngân hàng:</span>
@@ -62,10 +72,10 @@ export function SpeakerSettingsCard() {
         )}
         {feed?.lastError && feed.configured !== null && <Alert tone="warning">Mất kết nối máy chủ: {feed.lastError}. Đơn sẽ tự xác nhận khi có mạng lại.</Alert>}
 
-        <Checkbox checked={prefs.enabled} onChange={(enabled) => update({ enabled })} label="Bật loa đọc tiền trên máy này" />
+        <Checkbox checked={prefs.enabled && tts} disabled={!tts} onChange={(enabled) => update({ enabled })} label="Bật loa đọc tiền trên máy này" />
         <FormGrid>
           <Field label="Giọng đọc">
-            <Select value={prefs.voiceURI} onChange={(e) => update({ voiceURI: e.target.value })} disabled={!prefs.enabled}>
+            <Select value={prefs.voiceURI} onChange={(e) => update({ voiceURI: e.target.value })} disabled={!prefs.enabled || !tts}>
               <option value="">Tự chọn giọng tiếng Việt</option>
               {viVoices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
@@ -75,14 +85,14 @@ export function SpeakerSettingsCard() {
             </Select>
           </Field>
           <Field label="Âm lượng">
-            <Select value={String(prefs.volume)} onChange={(e) => update({ volume: Number(e.target.value) })} disabled={!prefs.enabled}>
+            <Select value={String(prefs.volume)} onChange={(e) => update({ volume: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>
               <option value="1">To</option>
               <option value="0.7">Vừa</option>
               <option value="0.4">Nhỏ</option>
             </Select>
           </Field>
           <Field label="Tốc độ đọc">
-            <Select value={String(prefs.rate)} onChange={(e) => update({ rate: Number(e.target.value) })} disabled={!prefs.enabled}>
+            <Select value={String(prefs.rate)} onChange={(e) => update({ rate: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>
               <option value="0.8">Chậm</option>
               <option value="1">Bình thường</option>
               <option value="1.2">Nhanh</option>
