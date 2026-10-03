@@ -336,8 +336,11 @@ export interface SyncStatus {
   blocked: string | null;
   /** Số bản ghi chưa đẩy lên. */
   pending: number;
-  /** Bản ghi kéo về bị bỏ qua vì trùng (vd cùng SKU tạo ở hai máy) — trong phiên chạy này. */
+  /** Bản ghi kéo về bị bỏ qua vì trùng khoá không gộp được (vd mã đơn) — trong phiên chạy này. */
   conflicts: number;
+  /** Tổng số bản ghi đã gộp (cùng SKU / mã vạch / serial / SĐT / tên danh mục tạo ở hai máy). */
+  merged: number;
+  recentMerges: { entity: string; label: string | null; mergedAt: ISODateString }[];
 }
 
 // ---------- Vận hành: sao lưu tự động + log lỗi (bước K4) ----------

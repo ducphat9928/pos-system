@@ -325,7 +325,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Trang giá trên web landing (`/`, 2 tab ngành) đọc từ `GET /public/plans`
   - [x] Áp `features.bankWebhook` / `features.tts` (trước đây gói Bình dân cũng được tự xác nhận + loa)
   - [x] Dashboard "Tổng quan" Admin (MRR, tiền đã thu, hoá đơn chờ thu, shop sắp hết hạn, cảnh báo — mục 6) — `feat/web-admin-dashboard`
-  - [ ] Còn lại: gộp dữ liệu trùng khoá khi kéo về (vd cùng SKU tạo ở hai máy — hiện bỏ qua và báo số lượng); SMS khi không có Zalo
+  - [x] Gộp dữ liệu trùng khoá khi kéo về (SKU / mã vạch / serial / SĐT / tên danh mục tạo ở hai máy → giữ bản tạo trước, tồn kho cộng dồn) — `fix/sync-unique-merge`
+  - [ ] Còn lại: SMS khi không có Zalo
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md) — còn video hướng dẫn:
   - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
   - [x] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1 (đã có: serialTracking; các cờ khác gắn khi làm tính năng tương ứng)

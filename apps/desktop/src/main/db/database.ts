@@ -7,12 +7,18 @@ let db: DatabaseSync | null = null;
 let deviceId: ID | null = null;
 
 export function openDatabase(path: string): DatabaseSync {
+  closeDatabase();
   db = new DatabaseSync(path);
   // WAL: an toàn hơn khi mất điện giữa chừng, đọc không chặn ghi.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   migrate(db);
   deviceId = loadOrCreateDeviceId(db);
   return db;
+}
+
+export function closeDatabase(): void {
+  db?.close();
+  db = null;
 }
 
 export function getDb(): DatabaseSync {
