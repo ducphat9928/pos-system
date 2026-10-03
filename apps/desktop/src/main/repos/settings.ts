@@ -1,6 +1,6 @@
 import type { ShopSettings } from '@shared/ipc';
-import { findBank } from '@shared/banks';
-import { sanitizeDescription, validateVietQr } from '@shared/vietqr';
+import { findBank } from '@pos/shared-types';
+import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
 import { getDb } from '../db/database';
 
 const KEY = 'shop_settings';

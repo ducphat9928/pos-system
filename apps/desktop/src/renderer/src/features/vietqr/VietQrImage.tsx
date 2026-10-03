@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { buildVietQr, type VietQrInput } from '@shared/vietqr';
+import { buildVietQr, type VietQrInput } from '@pos/shared-types';
 import { cx } from '@pos/ui';
 import './vietqr.css';
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import type { OrderDetail, ShopSettings } from '@shared/ipc';
-import { findBank } from '@shared/banks';
+import { findBank } from '@pos/shared-types';
 import { formatVnd } from '@pos/ui';
 import { Button, Modal } from '@pos/ui';
 import { VietQrImage } from './VietQrImage';

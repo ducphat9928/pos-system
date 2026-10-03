@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Landmark, QrCode, Save, Store } from 'lucide-react';
-import { BANKS, findBank } from '@shared/banks';
+import { BANKS, findBank } from '@pos/shared-types';
 import type { ShopSettings } from '@shared/ipc';
-import { sanitizeDescription, validateVietQr } from '@shared/vietqr';
+import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
 import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '@pos/ui';
