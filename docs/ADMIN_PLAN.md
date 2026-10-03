@@ -86,11 +86,13 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 
 ### 4.2 Gói cước
 
-**`plans`** — bảng giá (Starter / Pro / Enterprise)
+**`plans`** — bảng giá. Gói cụ thể theo [BOOTSTRAPPED_POS_PLAN.md](BOOTSTRAPPED_POS_PLAN.md): `retail_basic` 99k, `retail_pro` 149k, `fnb_basic` 129k, `fnb_pro` 189k (giá/tháng)
 
 | Cột | Ghi chú |
 |---|---|
 | `code`, `name`, `description` | |
+| `vertical` | `retail` / `fnb` — tab ngành trên trang giá |
+| `price_semiannual` | Giá đóng 6 tháng |
 | `price_monthly`, `price_yearly` | Năm thường rẻ hơn ~2 tháng |
 | `limits` (jsonb) | `{ "maxPosDevices": 1, "maxStaff": 3, "maxProducts": 2000 }` |
 | `features` (jsonb) | `{ "cloudSync": false, "webReports": false, "bankWebhook": false, "tts": false, "multiWarehouse": false }` |
@@ -101,7 +103,7 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 | Cột | Ghi chú |
 |---|---|
 | `tenant_id`, `plan_id` | |
-| `billing_cycle` | `monthly` / `yearly` |
+| `billing_cycle` | `monthly` / `semiannual` / `yearly` |
 | `price` | **Chụp lại giá lúc ký** — đổi bảng giá không ảnh hưởng khách cũ |
 | `status` | `trial` / `active` / `past_due` / `suspended` / `cancelled` |
 | `current_period_start`, `current_period_end` | Kỳ đã trả tiền |
@@ -306,6 +308,14 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [ ] **F** Webhook xác nhận đơn POS + loa TTS
 - [ ] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt")
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
+- [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):
+  - [ ] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
+  - [ ] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1
+  - [ ] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
+  - [ ] Trang giá trên web landing (2 tab ngành, combo phần cứng) — cùng C
+  - [ ] Video / tài liệu hướng dẫn cài đặt 3 phút — khi đóng gói bản cài
+- [ ] **I** Ngành F&B / Spa: sơ đồ bàn, order tại bàn, phiếu bếp, KDS, định lượng, hoa hồng thợ — sau khi bản Bán lẻ có khách trả tiền ổn định
+- [ ] **J** Lô / hạn dùng, Zalo OA
 
 ---
 

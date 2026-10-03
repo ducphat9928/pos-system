@@ -22,6 +22,8 @@ pos-system/
 
 > **Kế hoạch Admin (SaaS nhiều cửa hàng, gói cước, thiết bị, thu tiền):** [docs/ADMIN_PLAN.md](docs/ADMIN_PLAN.md) — bản ý tưởng, còn câu hỏi chờ quyết định ở mục 10.
 
+> **Mô hình giá (4 gói, 2 ngành, combo phần cứng):** [docs/BOOTSTRAPPED_POS_PLAN.md](docs/BOOTSTRAPPED_POS_PLAN.md) — điểm cần đối chiếu ở mục 6.
+
 > **Quy trình Git:** làm việc trên nhánh `feat/…`, `fix/…` rồi merge vào `master`; commit theo Conventional Commits. Chi tiết: [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
 
 ---
