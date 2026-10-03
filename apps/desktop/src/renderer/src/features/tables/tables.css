@@ -70,6 +70,23 @@
   border-color: var(--warning-border);
   background: var(--warning-soft);
 }
+.table-card__qr {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  animation: table-qr-pulse 1.4s ease-in-out infinite;
+}
+@keyframes table-qr-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
 .table-card__name {
   font-size: 16px;
   font-weight: 700;

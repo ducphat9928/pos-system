@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Check, Pencil, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Printer, QrCode, Trash2, Wand2, X } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
 import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Stack, TableWrap, useToast } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
+import { TableQrModal } from '../qr/TableQrModal';
 
 interface Props {
   tables: TableView[];
@@ -17,6 +19,21 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   const [quick, setQuick] = useState({ prefix: 'Bàn', from: 1, to: 10, area: '' });
   const [edit, setEdit] = useState<{ id: string; name: string; area: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const qrOrder = useFeature('qrOrder');
+  const [qrFor, setQrFor] = useState<TableView | null>(null);
+  const [printingAll, setPrintingAll] = useState(false);
+
+  const printAll = async () => {
+    setPrintingAll(true);
+    try {
+      const n = await window.pos.qr.printTables(tables.map((t) => t.id));
+      toast.success(`Đã in ${n} mã QR`);
+    } catch (e) {
+      toast.error('Không in được mã QR', (e as Error).message);
+    } finally {
+      setPrintingAll(false);
+    }
+  };
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
@@ -99,6 +116,17 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
           </div>
         </div>
 
+        {qrOrder && tables.length > 0 && (
+          <Row gap={8}>
+            <Button icon={Printer} loading={printingAll} onClick={() => void printAll()}>
+              In mã QR tất cả bàn ({tables.length})
+            </Button>
+            <span className="muted" style={{ fontSize: 13 }}>
+              In ra máy in hoá đơn, cắt theo đường gạch rồi dán lên bàn — khách quét để tự gọi món.
+            </span>
+          </Row>
+        )}
+
         {tables.length > 0 && (
           <TableWrap maxHeight={320}>
             <table className="ui-table">
@@ -107,7 +135,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                   <th>Tên bàn</th>
                   <th>Khu vực</th>
                   <th style={{ width: 120 }}>Trạng thái</th>
-                  <th style={{ width: 96 }} />
+                  <th style={{ width: qrOrder ? 132 : 96 }} />
                 </tr>
               </thead>
               <tbody>
@@ -143,6 +171,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                       <td className="muted">{t.order ? 'Đang có khách' : 'Trống'}</td>
                       <td>
                         <Row gap={4}>
+                          {qrOrder && <IconButton size="sm" variant="ghost" icon={QrCode} label="Mã QR gọi món" onClick={() => setQrFor(t)} />}
                           <IconButton size="sm" variant="ghost" icon={Pencil} label="Sửa" onClick={() => setEdit({ id: t.id, name: t.name, area: t.area ?? '' })} />
                           <IconButton
                             size="sm"
@@ -162,6 +191,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
           </TableWrap>
         )}
       </Stack>
+      {qrFor && <TableQrModal tableId={qrFor.id} tableName={qrFor.name} onClose={() => setQrFor(null)} />}
     </Modal>
   );
 }

@@ -20,6 +20,16 @@ let retryMs = MIN_RETRY_MS;
 let timer: NodeJS.Timeout | null = null;
 let currentKey = '';
 
+/** Module khác đăng ký nhận sự kiện (vd 'qr' — khách vừa gọi món) mà realtime không phải import chúng. */
+const listeners = new Map<string, Set<() => void>>();
+export function onPosEvent(type: string, cb: () => void): () => void {
+  let set = listeners.get(type);
+  if (!set) listeners.set(type, (set = new Set()));
+  set.add(cb);
+  return () => void set.delete(cb);
+}
+const emit = (type: string) => listeners.get(type)?.forEach((cb) => cb());
+
 export function isRealtimeReady(): boolean {
   return ready;
 }
@@ -57,8 +67,10 @@ function connect(): void {
       ready = true;
       retryMs = MIN_RETRY_MS;
       void pokeBankFeed(); // bù phần lỡ trong lúc mất kết nối
+      emit('ready');
     } else if (msg.type === 'bank') void pokeBankFeed();
     else if (msg.type === 'sync') pokeSync(); // máy khác của shop vừa đẩy dữ liệu
+    else if (msg.type === 'qr') emit('qr'); // khách vừa gọi món qua QR tại bàn
     else if (msg.type === 'license') {
       void refreshLicense()
         .catch(() => undefined) // bị thu hồi → refreshLicense đã ghi trạng thái

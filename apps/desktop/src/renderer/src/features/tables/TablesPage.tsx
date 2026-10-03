@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Armchair, Clock, Settings2 } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
 import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
+import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
 import { TableOrderView } from './TableOrderView';
 import { minutesSince } from './time';
@@ -22,6 +24,8 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [, setTick] = useState(0);
+  const qr = useQrRequests(useFeature('qrOrder'));
+  const qrByTable = useMemo(() => new Set(qr.requests.map((r) => r.tableId)), [qr.requests]);
 
   const load = useCallback(() => void window.pos.tables.list().then(setTables), []);
 
@@ -107,6 +111,7 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
                 onClick={() => setOpenId(t.id)}
               >
                 <span className="table-card__name">{t.name}</span>
+                {qrByTable.has(t.id) && <span className="table-card__qr">Gọi món QR</span>}
                 {t.order ? (
                   <>
                     <span className="table-card__total">{formatVnd(t.order.total)} ₫</span>
