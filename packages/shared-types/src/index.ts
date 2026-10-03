@@ -6,3 +6,5 @@ export * from './people.js';
 export * from './sales.js';
 export * from './service.js';
 export * from './sync.js';
+export * from './banks.js';
+export * from './vietqr.js';
