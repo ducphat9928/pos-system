@@ -1,4 +1,7 @@
 import type {
+  CashEntry,
+  CashEntryType,
+  CashMethod,
   Category,
   Customer,
   ID,
@@ -93,6 +96,34 @@ export interface CheckoutInput {
   discount: VND;
   note?: string | null;
   payment: CheckoutPayment;
+}
+
+export interface CashEntryInput {
+  type: CashEntryType;
+  amount: VND;
+  category: string;
+  method: CashMethod;
+  note?: string | null;
+  /** Bỏ trống = bây giờ. */
+  occurredAt?: ISODateString | null;
+}
+
+export interface CashbookQuery {
+  from?: ISODateString;
+  to?: ISODateString;
+  type?: CashEntryType;
+}
+
+/** Tổng hợp thu chi trong kỳ: tiền bán hàng (từ payments) + phiếu nhập tay. */
+export interface CashbookSummary {
+  salesCash: VND;
+  salesTransfer: VND;
+  otherIncome: VND;
+  expense: VND;
+  /** Tổng thu − tổng chi. */
+  net: VND;
+  /** Riêng tiền mặt: dùng đối chiếu két cuối ngày. */
+  cashNet: VND;
 }
 
 export interface PrinterSettings {
@@ -208,6 +239,13 @@ export interface PosApi {
     get(): Promise<ShopSettings>;
     update(input: ShopSettings): Promise<ShopSettings>;
   };
+  cashbook: {
+    list(query?: CashbookQuery): Promise<CashEntry[]>;
+    create(input: CashEntryInput): Promise<CashEntry>;
+    /** Xoá mềm phiếu nhập nhầm. */
+    remove(id: ID): Promise<void>;
+    summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
+  };
   printer: {
     list(): Promise<PrinterInfo[]>;
     getSettings(): Promise<PrinterSettings>;
@@ -229,6 +267,7 @@ export const IPC_CHANNELS = {
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
+  cashbook: ['list', 'create', 'remove', 'summary'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };

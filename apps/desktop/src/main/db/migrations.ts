@@ -129,4 +129,18 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX payments_order_idx ON payments(order_id);
   `,
+
+  // 3 — sổ thu chi (phiếu nhập tay; tiền bán hàng lấy từ payments)
+  `
+  CREATE TABLE cash_entries (${SYNC_COLUMNS},
+    type        TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+    amount      INTEGER NOT NULL CHECK (amount > 0),
+    category    TEXT NOT NULL,
+    method      TEXT NOT NULL CHECK (method IN ('cash', 'bank')),
+    note        TEXT,
+    occurred_at TEXT NOT NULL,
+    staff_id    TEXT NOT NULL REFERENCES staff(id)
+  );
+  CREATE INDEX cash_entries_occurred_idx ON cash_entries(occurred_at);
+  `,
 ];

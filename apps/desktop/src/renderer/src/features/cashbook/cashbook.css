@@ -1,0 +1,68 @@
+.cash-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr);
+  gap: 12px;
+}
+.cash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.cash-card span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.cash-card b {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.cash-card--total {
+  background: var(--sidebar);
+  border-color: var(--sidebar);
+  color: #fff;
+}
+.cash-card--total span,
+.cash-card--total small {
+  color: #94a3b8;
+}
+.cash-card--total b {
+  font-size: 22px;
+}
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cash-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -8px;
+}
+.chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip:hover {
+  background: var(--surface-hover);
+}
+.chip--on,
+.chip--on:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
