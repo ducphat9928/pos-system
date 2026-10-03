@@ -22,7 +22,7 @@
   flex-direction: column;
   gap: 6px;
   margin-left: auto;
-  width: 360px;
+  width: 440px;
   max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
@@ -31,7 +31,13 @@
   justify-content: space-between;
   gap: 12px;
 }
+.order-totals > div > span {
+  white-space: nowrap;
+}
 .order-totals > div > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--muted);
 }
 .order-totals__grand {
