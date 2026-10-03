@@ -1,0 +1,404 @@
+/**
+ * Admin: kho thiết bị phần cứng & bảo hành (ADMIN_PLAN mục 4.3, 5.5, 11.3 — chỉ bán đứt).
+ * - GET/POST /admin/device-models, PATCH /admin/device-models/:id
+ * - GET /admin/devices?status&tenantId&modelId&search, GET /admin/devices/alerts, GET /admin/devices/:id
+ * - POST /admin/devices/bulk                nhập kho nhiều serial
+ * - POST /admin/devices/sell                bán máy cho shop (+ hoá đơn device_sale)
+ * - POST /admin/devices/:id/warranty-in     nhận máy bảo hành (có thể cho mượn máy khác)
+ * - POST /admin/devices/:id/warranty-out    trả máy (thu hồi máy mượn, phí sửa → hoá đơn service)
+ * - POST /admin/devices/:id/dispose         máy trong kho: trả nhà phân phối / thanh lý
+ * - POST /admin/devices/:id/notes
+ */
+import { Router } from 'express';
+import { z } from 'zod';
+import { createInvoice } from '../billing/service.js';
+import { withAdmin, type Db } from '../db/pool.js';
+import { requireAdmin } from '../http/auth.js';
+import { HttpError, notFound, route } from '../http/errors.js';
+import { audit } from './audit.js';
+
+export const devicesRouter = Router();
+devicesRouter.use(requireAdmin());
+
+const DEVICE_TYPES = ['printer_k80', 'printer_label', 'scanner', 'cash_drawer', 'pos_pc', 'display', 'iot', 'other'] as const;
+const STATUSES = ['in_stock', 'installed', 'repairing', 'returned', 'retired'] as const;
+/** Cảnh báo: máy sửa quá số ngày này, bảo hành hết trong số ngày này. */
+const REPAIR_ALERT_DAYS = 7;
+const WARRANTY_ALERT_DAYS = 30;
+
+const money = z.number().int().min(0).max(1_000_000_000);
+const note = z
+  .string()
+  .trim()
+  .max(1000)
+  .transform((s) => s || null)
+  .nullish();
+const uuid = (raw: unknown) => z.uuid('Mã không hợp lệ').parse(raw);
+
+const modelInput = z.object({
+  type: z.enum(DEVICE_TYPES),
+  brand: z.string().trim().min(1, 'Nhập hãng').max(60),
+  model: z.string().trim().min(1, 'Nhập tên mẫu').max(120),
+  costPrice: money.default(0),
+  salePrice: money.default(0),
+  warrantyMonths: z.number().int().min(0).max(120).default(12),
+  isActive: z.boolean().default(true),
+});
+
+const MODEL_SELECT = `SELECT id, type, brand, model, cost_price AS "costPrice", sale_price AS "salePrice", warranty_months AS "warrantyMonths",
+  is_active AS "isActive",
+  (SELECT COUNT(*)::int FROM devices d WHERE d.model_id = m.id AND d.status = 'in_stock') AS "inStock"
+  FROM device_models m`;
+
+devicesRouter.get(
+  '/device-models',
+  route(async (_req, res) => {
+    res.json(await withAdmin(async (db) => (await db.query(`${MODEL_SELECT} ORDER BY is_active DESC, type, brand, model`)).rows));
+  }),
+);
+
+devicesRouter.post(
+  '/device-models',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const b = modelInput.parse(req.body);
+    const row = await withAdmin(async (db) => {
+      const r = await db.query<{ id: string }>(
+        `INSERT INTO device_models (type, brand, model, cost_price, sale_price, warranty_months, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [b.type, b.brand, b.model, b.costPrice, b.salePrice, b.warrantyMonths, b.isActive],
+      );
+      await audit(db, req.admin!.sub, 'device_model.create', 'device_model', r.rows[0]!.id, b);
+      return (await db.query(`${MODEL_SELECT} WHERE id = $1`, [r.rows[0]!.id])).rows[0];
+    });
+    res.status(201).json(row);
+  }),
+);
+
+devicesRouter.patch(
+  '/device-models/:id',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const b = modelInput.partial().parse(req.body);
+    const cols: Record<string, unknown> = {
+      type: b.type,
+      brand: b.brand,
+      model: b.model,
+      cost_price: b.costPrice,
+      sale_price: b.salePrice,
+      warranty_months: b.warrantyMonths,
+      is_active: b.isActive,
+    };
+    const set = Object.entries(cols).filter(([, v]) => v !== undefined);
+    const row = await withAdmin(async (db) => {
+      if (set.length) {
+        const r = await db.query(`UPDATE device_models SET ${set.map(([k], i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [
+          id,
+          ...set.map(([, v]) => v),
+        ]);
+        if (!r.rowCount) throw notFound('Không tìm thấy mẫu máy');
+      }
+      await audit(db, req.admin!.sub, 'device_model.update', 'device_model', id, b);
+      const out = (await db.query(`${MODEL_SELECT} WHERE id = $1`, [id])).rows[0];
+      if (!out) throw notFound('Không tìm thấy mẫu máy');
+      return out;
+    });
+    res.json(row);
+  }),
+);
+
+// ---------- Máy ----------
+
+const DEVICE_SELECT = `
+  SELECT d.id, d.serial, d.status, d.ownership, d.tenant_id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode",
+         d.model_id AS "modelId", m.type, m.brand, m.model, d.cost_price AS "costPrice", d.sold_price AS "soldPrice",
+         d.invoice_id AS "invoiceId", i.code AS "invoiceCode", i.status AS "invoiceStatus",
+         d.sold_at AS "soldAt", d.warranty_until AS "warrantyUntil", d.repair_since AS "repairSince",
+         d.loan_for_id AS "loanForId", lf.serial AS "loanForSerial",
+         (SELECT l.id FROM devices l WHERE l.loan_for_id = d.id AND l.ownership = 'loan' LIMIT 1) AS "loanDeviceId",
+         (SELECT l.serial FROM devices l WHERE l.loan_for_id = d.id AND l.ownership = 'loan' LIMIT 1) AS "loanDeviceSerial",
+         d.note, d.created_at AS "createdAt", d.updated_at AS "updatedAt"
+  FROM devices d
+  JOIN device_models m ON m.id = d.model_id
+  LEFT JOIN tenants t ON t.id = d.tenant_id
+  LEFT JOIN invoices i ON i.id = d.invoice_id
+  LEFT JOIN devices lf ON lf.id = d.loan_for_id`;
+
+const listQuery = z.object({
+  status: z.enum(STATUSES).optional(),
+  tenantId: z.uuid().optional(),
+  modelId: z.uuid().optional(),
+  search: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export async function listDevices(db: Db, q: z.infer<typeof listQuery>) {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace('?', `$${params.length}`));
+  };
+  if (q.status) add('d.status = ?', q.status);
+  if (q.tenantId) add('d.tenant_id = ?', q.tenantId);
+  if (q.modelId) add('d.model_id = ?', q.modelId);
+  if (q.search) add(`(d.serial ILIKE ? OR m.model ILIKE $${params.length + 1} OR m.brand ILIKE $${params.length + 1})`, `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  params.push(q.limit);
+  return (await db.query(`${DEVICE_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY d.updated_at DESC LIMIT $${params.length}`, params)).rows;
+}
+
+devicesRouter.get(
+  '/devices',
+  route(async (req, res) => {
+    const q = listQuery.parse(req.query);
+    res.json(await withAdmin((db) => listDevices(db, q)));
+  }),
+);
+
+devicesRouter.get(
+  '/devices/alerts',
+  route(async (_req, res) => {
+    res.json(
+      await withAdmin(async (db) => ({
+        longRepairs: (
+          await db.query(`${DEVICE_SELECT} WHERE d.status = 'repairing' AND d.repair_since < now() - make_interval(days => $1) ORDER BY d.repair_since`, [
+            REPAIR_ALERT_DAYS,
+          ])
+        ).rows,
+        warrantyEnding: (
+          await db.query(
+            `${DEVICE_SELECT} WHERE d.ownership = 'sold' AND d.warranty_until BETWEEN now() AND now() + make_interval(days => $1) ORDER BY d.warranty_until`,
+            [WARRANTY_ALERT_DAYS],
+          )
+        ).rows,
+      })),
+    );
+  }),
+);
+
+async function getDevice(db: Db, id: string, lock = false) {
+  if (lock) await db.query('SELECT 1 FROM devices WHERE id = $1 FOR UPDATE', [id]);
+  const d = (await db.query(`${DEVICE_SELECT} WHERE d.id = $1`, [id])).rows[0];
+  if (!d) throw notFound('Không tìm thấy thiết bị');
+  return d as Record<string, any>;
+}
+
+devicesRouter.get(
+  '/devices/:id',
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const out = await withAdmin(async (db) => ({
+      ...(await getDevice(db, id)),
+      events: (
+        await db.query(
+          `SELECT e.id, e.type, e.note, e.data, e.created_at AS "createdAt", t.name AS "tenantName", a.name AS "actorName"
+           FROM device_events e LEFT JOIN tenants t ON t.id = e.tenant_id LEFT JOIN admin_users a ON a.id = e.actor_id
+           WHERE e.device_id = $1 ORDER BY e.created_at DESC, e.id`,
+          [id],
+        )
+      ).rows,
+    }));
+    res.json(out);
+  }),
+);
+
+async function event(db: Db, deviceId: string, tenantId: string | null, type: string, actorId: string, note: string | null = null, data: object = {}) {
+  await db.query('INSERT INTO device_events (device_id, tenant_id, type, note, data, actor_id) VALUES ($1, $2, $3, $4, $5, $6)', [
+    deviceId,
+    tenantId,
+    type,
+    note,
+    JSON.stringify(data),
+    actorId,
+  ]);
+}
+
+const bulkInput = z.object({
+  modelId: z.uuid(),
+  serials: z.array(z.string().trim().min(3, 'Serial quá ngắn').max(64)).min(1).max(500),
+  costPrice: money.optional(),
+  note,
+});
+
+devicesRouter.post(
+  '/devices/bulk',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const b = bulkInput.parse(req.body);
+    const serials = [...new Set(b.serials.map((s) => s.toUpperCase()))];
+    const out = await withAdmin(async (db) => {
+      const model = (await db.query<{ cost_price: number }>('SELECT cost_price FROM device_models WHERE id = $1', [b.modelId])).rows[0];
+      if (!model) throw notFound('Không tìm thấy mẫu máy');
+      const dup = await db.query<{ serial: string }>('SELECT serial FROM devices WHERE serial = ANY($1)', [serials]);
+      if (dup.rowCount) throw new HttpError(409, `Serial đã có trong kho: ${dup.rows.map((r) => r.serial).join(', ')}`);
+      const ids: string[] = [];
+      for (const serial of serials) {
+        const r = await db.query<{ id: string }>('INSERT INTO devices (model_id, serial, cost_price, note) VALUES ($1, $2, $3, $4) RETURNING id', [
+          b.modelId,
+          serial,
+          b.costPrice ?? model.cost_price,
+          b.note ?? null,
+        ]);
+        ids.push(r.rows[0]!.id);
+        await event(db, r.rows[0]!.id, null, 'stocked', req.admin!.sub, b.note ?? null);
+      }
+      await audit(db, req.admin!.sub, 'device.bulk_stock', 'device_model', b.modelId, { count: ids.length });
+      return { created: ids.length, ids };
+    });
+    res.status(201).json(out);
+  }),
+);
+
+const sellInput = z.object({
+  tenantId: z.uuid(),
+  items: z.array(z.object({ deviceId: z.uuid(), price: money.optional() })).min(1).max(50),
+  /** false = tặng kèm / đã thu ngoài hệ thống → không tạo hoá đơn. */
+  createInvoice: z.boolean().default(true),
+  note,
+});
+
+devicesRouter.post(
+  '/devices/sell',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const b = sellInput.parse(req.body);
+    const out = await withAdmin(async (db) => {
+      const t = await db.query<{ status: string }>('SELECT status FROM tenants WHERE id = $1', [b.tenantId]);
+      if (!t.rows[0]) throw notFound('Không tìm thấy cửa hàng');
+      const rows: { id: string; serial: string; price: number; warranty: number; label: string }[] = [];
+      for (const it of b.items) {
+        const r = await db.query<{ id: string; serial: string; status: string; sale_price: number; warranty_months: number; brand: string; model: string }>(
+          `SELECT d.id, d.serial, d.status, m.sale_price, m.warranty_months, m.brand, m.model
+           FROM devices d JOIN device_models m ON m.id = d.model_id WHERE d.id = $1 FOR UPDATE OF d`,
+          [it.deviceId],
+        );
+        const d = r.rows[0];
+        if (!d) throw notFound('Không tìm thấy thiết bị');
+        if (d.status !== 'in_stock') throw new HttpError(409, `Máy ${d.serial} không còn trong kho`);
+        rows.push({ id: d.id, serial: d.serial, price: it.price ?? d.sale_price, warranty: d.warranty_months, label: `${d.brand} ${d.model}` });
+      }
+      const invoice = b.createInvoice
+        ? await createInvoice(db, {
+            tenantId: b.tenantId,
+            lines: rows.map((r) => ({ type: 'device_sale', description: `${r.label} · SN ${r.serial} · BH ${r.warranty} tháng`, qty: 1, unitPrice: r.price })),
+            note: b.note ?? null,
+            createdBy: req.admin!.sub,
+            dueDays: 7,
+          })
+        : null;
+      for (const r of rows) {
+        await db.query(
+          `UPDATE devices SET status = 'installed', ownership = 'sold', tenant_id = $2, sold_price = $3, invoice_id = $4, sold_at = now(),
+             warranty_until = now() + make_interval(months => $5) WHERE id = $1`,
+          [r.id, b.tenantId, r.price, invoice?.id ?? null, r.warranty],
+        );
+        await event(db, r.id, b.tenantId, 'sold', req.admin!.sub, b.note ?? null, { price: r.price, invoiceCode: invoice?.code ?? null });
+      }
+      await audit(db, req.admin!.sub, 'device.sell', 'tenant', b.tenantId, { devices: rows.map((r) => r.serial), invoice: invoice?.code });
+      return { invoice, devices: rows.map((r) => r.id) };
+    });
+    res.status(201).json(out);
+  }),
+);
+
+const warrantyInInput = z.object({ note, loanDeviceId: z.uuid().nullish() });
+
+devicesRouter.post(
+  '/devices/:id/warranty-in',
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const b = warrantyInInput.parse(req.body ?? {});
+    const out = await withAdmin(async (db) => {
+      const d = await getDevice(db, id, true);
+      if (d['status'] !== 'installed' || d['ownership'] !== 'sold') throw new HttpError(409, 'Chỉ nhận bảo hành máy đã bán đang dùng tại shop');
+      const inWarranty = d['warrantyUntil'] && new Date(d['warrantyUntil']).getTime() > Date.now();
+      await db.query("UPDATE devices SET status = 'repairing', repair_since = now() WHERE id = $1", [id]);
+      await event(db, id, d['tenantId'], 'warranty_in', req.admin!.sub, b.note ?? null, { inWarranty });
+      if (b.loanDeviceId) {
+        const l = await getDevice(db, b.loanDeviceId, true);
+        if (l['status'] !== 'in_stock') throw new HttpError(409, `Máy cho mượn ${l['serial']} không còn trong kho`);
+        await db.query("UPDATE devices SET status = 'installed', ownership = 'loan', tenant_id = $2, loan_for_id = $3 WHERE id = $1", [
+          l['id'],
+          d['tenantId'],
+          id,
+        ]);
+        await event(db, l['id'], d['tenantId'], 'loaned', req.admin!.sub, `Cho mượn thay máy ${d['serial']}`, { forDeviceId: id });
+      }
+      await audit(db, req.admin!.sub, 'device.warranty_in', 'device', id, b);
+      return getDevice(db, id);
+    });
+    res.json(out);
+  }),
+);
+
+const warrantyOutInput = z.object({
+  note,
+  /** Lỗi do người dùng / hết bảo hành → thu phí sửa (tạo hoá đơn service). */
+  repairFee: money.default(0),
+});
+
+devicesRouter.post(
+  '/devices/:id/warranty-out',
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const b = warrantyOutInput.parse(req.body ?? {});
+    const out = await withAdmin(async (db) => {
+      const d = await getDevice(db, id, true);
+      if (d['status'] !== 'repairing') throw new HttpError(409, 'Máy không ở trạng thái đang bảo hành');
+      await db.query("UPDATE devices SET status = 'installed', repair_since = NULL WHERE id = $1", [id]);
+      let invoice: { id: string; code: string; total: number } | null = null;
+      if (b.repairFee > 0) {
+        invoice = await createInvoice(db, {
+          tenantId: d['tenantId'],
+          lines: [{ type: 'service', description: `Phí sửa chữa ${d['brand']} ${d['model']} · SN ${d['serial']}`, qty: 1, unitPrice: b.repairFee }],
+          note: b.note ?? null,
+          createdBy: req.admin!.sub,
+        });
+      }
+      await event(db, id, d['tenantId'], 'warranty_out', req.admin!.sub, b.note ?? null, { repairFee: b.repairFee, invoiceCode: invoice?.code ?? null });
+      // Thu hồi máy cho mượn về kho
+      const loans = await db.query<{ id: string }>("SELECT id FROM devices WHERE loan_for_id = $1 AND ownership = 'loan' FOR UPDATE", [id]);
+      for (const l of loans.rows) {
+        await db.query("UPDATE devices SET status = 'in_stock', ownership = 'stock', tenant_id = NULL, loan_for_id = NULL WHERE id = $1", [l.id]);
+        await event(db, l.id, d['tenantId'], 'loan_returned', req.admin!.sub, `Thu hồi khi trả máy ${d['serial']}`);
+      }
+      await audit(db, req.admin!.sub, 'device.warranty_out', 'device', id, { ...b, invoice: invoice?.code });
+      return { ...(await getDevice(db, id)), invoice };
+    });
+    res.json(out);
+  }),
+);
+
+const disposeInput = z.object({ to: z.enum(['returned', 'retired']), note });
+
+devicesRouter.post(
+  '/devices/:id/dispose',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const b = disposeInput.parse(req.body);
+    const out = await withAdmin(async (db) => {
+      const d = await getDevice(db, id, true);
+      if (d['status'] !== 'in_stock') throw new HttpError(409, 'Chỉ trả nhà phân phối / thanh lý máy đang trong kho');
+      await db.query('UPDATE devices SET status = $2 WHERE id = $1', [id, b.to]);
+      await event(db, id, null, b.to, req.admin!.sub, b.note ?? null);
+      await audit(db, req.admin!.sub, `device.${b.to}`, 'device', id, b);
+      return getDevice(db, id);
+    });
+    res.json(out);
+  }),
+);
+
+devicesRouter.post(
+  '/devices/:id/notes',
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const b = z.object({ note: z.string().trim().min(1, 'Nhập ghi chú').max(1000) }).parse(req.body);
+    await withAdmin(async (db) => {
+      const d = await getDevice(db, id);
+      await event(db, id, d['tenantId'], 'note', req.admin!.sub, b.note);
+    });
+    res.status(201).json({ ok: true });
+  }),
+);
