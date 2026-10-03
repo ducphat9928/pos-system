@@ -1009,3 +1009,126 @@ describe('Realtime WebSocket /pos/stream', () => {
     c.ws.close();
   });
 });
+
+describe('Đồng bộ cloud /sync (bước H)', () => {
+  let tenantId = '';
+  let otherTenantId = '';
+  const dev: { license: string; device: string }[] = [];
+  let other: { license: string; device: string };
+
+  const activateOn = async (tid: string) => {
+    const act = (await api('POST', `/admin/tenants/${tid}/activation-codes`)).body.code;
+    const device = randomUUID();
+    const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+    return { license, device };
+  };
+  const call = (d: { license: string; device: string }, method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.license}`, 'x-device-id': d.device },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const row = (d: { device: string }, id: string, extra: Record<string, unknown> = {}, at = new Date().toISOString(), version = 1) => ({
+    id,
+    created_at: at,
+    updated_at: at,
+    deleted_at: null,
+    version,
+    device_id: d.device,
+    dirty: 1,
+    ...extra,
+  });
+  const setStatus = async (status: string) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query('UPDATE tenants SET status = $2 WHERE id = $1', [tenantId, status]);
+    } finally {
+      await db.end();
+    }
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTSYNC', name: 'Shop Đồng Bộ' })).body.id;
+    otherTenantId = (await api('POST', '/admin/tenants', { code: 'ZZTSYNC2', name: 'Shop Khác' })).body.id;
+    dev.push(await activateOn(tenantId), await activateOn(tenantId));
+    other = await activateOn(otherTenantId);
+  });
+
+  test('máy A đẩy sản phẩm + đơn → máy B kéo về được, máy A không nhận lại bản của chính mình', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const r1 = await call(a, 'POST', '/sync/push', { entity: 'products', rows: [row(a, 'p1', { sku: 'RAM16', name: 'RAM 16GB', stock_qty: 5 })] });
+    assert.equal(r1.status, 200, JSON.stringify(r1.body));
+    assert.deepEqual(r1.body, { received: 1, accepted: 1 });
+    await call(a, 'POST', '/sync/push', { entity: 'orders', rows: [row(a, 'o1', { code: 'HD261003010001', total: 350000, status: 'paid' })] });
+
+    const pb = await call(b, 'GET', '/sync/pull?after=0');
+    assert.equal(pb.status, 200, JSON.stringify(pb.body));
+    assert.deepEqual(
+      pb.body.rows.map((r: any) => [r.entity, r.data.id]),
+      [
+        ['products', 'p1'],
+        ['orders', 'o1'],
+      ],
+    );
+    assert.equal(pb.body.rows[0].data.dirty, undefined, 'cột dirty chỉ có ở máy');
+    assert.equal(pb.body.hasMore, false);
+    const pa = await call(a, 'GET', '/sync/pull?after=0');
+    assert.deepEqual(pa.body.rows, []);
+    assert.ok(pa.body.cursor >= pb.body.cursor, 'con trỏ máy A vẫn tiến qua bản của chính nó');
+    // Kéo lại từ con trỏ → không có gì mới
+    assert.deepEqual((await call(b, 'GET', `/sync/pull?after=${pb.body.cursor}`)).body.rows, []);
+  });
+
+  test('bản cũ hơn (máy offline lâu mới đẩy) không ghi đè bản mới hơn', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const later = new Date(Date.now() + 60_000).toISOString();
+    await call(b, 'POST', '/sync/push', { entity: 'products', rows: [row(b, 'p1', { sku: 'RAM16', name: 'RAM 16GB DDR5' }, later, 2)] });
+    const stale = await call(a, 'POST', '/sync/push', { entity: 'products', rows: [row(a, 'p1', { sku: 'RAM16', name: 'RAM cũ' }, new Date().toISOString(), 2)] });
+    assert.deepEqual(stale.body, { received: 1, accepted: 0 });
+    const pa = await call(a, 'GET', '/sync/pull?after=0');
+    assert.equal(pa.body.rows.find((r: any) => r.data.id === 'p1').data.name, 'RAM 16GB DDR5');
+  });
+
+  test('phân trang: limit nhỏ → hasMore, con trỏ theo seq', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const rows = Array.from({ length: 5 }, (_, i) => row(a, `c${i}`, { name: `Khách ${i}` }));
+    await call(a, 'POST', '/sync/push', { entity: 'customers', rows });
+    let after = 0;
+    const seen: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const p = (await call(b, 'GET', `/sync/pull?after=${after}&limit=2`)).body;
+      seen.push(...p.rows.filter((r: any) => r.entity === 'customers').map((r: any) => r.data.id));
+      after = p.cursor;
+      if (!p.hasMore) break;
+    }
+    assert.deepEqual(seen.sort(), ['c0', 'c1', 'c2', 'c3', 'c4']);
+  });
+
+  test('dữ liệu không hợp lệ → 400; bảng lạ → 400; trùng id trong một lần đẩy → 400', async () => {
+    const [a] = dev as [typeof other];
+    assert.equal((await call(a, 'POST', '/sync/push', { entity: 'admin_users', rows: [row(a, 'x')] })).status, 400);
+    assert.equal((await call(a, 'POST', '/sync/push', { entity: 'products', rows: [{ id: 'x' }] })).status, 400);
+    assert.equal((await call(a, 'POST', '/sync/push', { entity: 'products', rows: [row(a, 'd'), row(a, 'd')] })).status, 400);
+  });
+
+  test('shop khác không thấy dữ liệu (RLS) và máy lạ không đẩy được', async () => {
+    assert.deepEqual((await call(other, 'GET', '/sync/pull?after=0')).body.rows, []);
+    const n = await withTenant(otherTenantId, async (db) => (await db.query('SELECT count(*)::int AS n FROM sync_records')).rows[0].n);
+    assert.equal(n, 0);
+    assert.equal((await call({ license: dev[0]!.license, device: randomUUID() }, 'GET', '/sync/pull')).status, 401);
+  });
+
+  test('khoá cứng → đẩy 402 (vẫn kéo được); lưu trữ → kéo cũng 402; mở lại → đẩy được', async () => {
+    const [a] = dev as [typeof other];
+    await setStatus('suspended');
+    const p = await call(a, 'POST', '/sync/push', { entity: 'orders', rows: [row(a, 'o2', { code: 'HD261003010002' })] });
+    assert.equal(p.status, 402);
+    assert.match(p.body.error, /đồng bộ bù/);
+    assert.equal((await call(a, 'GET', '/sync/pull')).status, 200);
+    await setStatus('archived');
+    assert.equal((await call(a, 'GET', '/sync/pull')).status, 402);
+    await setStatus('trial');
+    assert.equal((await call(a, 'POST', '/sync/push', { entity: 'orders', rows: [row(a, 'o2', { code: 'HD261003010002' })] })).status, 200);
+  });
+});

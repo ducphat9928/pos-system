@@ -1,0 +1,133 @@
+/**
+ * Đồng bộ dữ liệu máy POS ↔ cloud (bước H). Xác thực bằng license như /pos/*.
+ * - POST /sync/push  { entity, rows[] }  → ghi đè theo (updated_at, version): bản mới hơn thắng
+ * - GET  /sync/pull?after=<seq>&limit=   → bản ghi do MÁY KHÁC ghi, sau con trỏ
+ *
+ * Chặn (ADMIN_PLAN 5.2): shop từ `suspended` trở đi → push trả 402 (desktop giữ dirty, gia hạn xong đẩy bù);
+ * `archived` / `cancelled` → cả pull cũng 402 (dữ liệu cloud đã chuyển sang lưu trữ lạnh).
+ * Gói tắt `cloudSync` → 403.
+ */
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import type { LicenseClaims } from '@pos/shared-types';
+import { withTenant, type Db } from '../db/pool.js';
+import { HttpError, route } from '../http/errors.js';
+import { authPos } from './pos.js';
+
+export const syncRouter = Router();
+
+export const SYNC_ENTITIES = [
+  'categories',
+  'products',
+  'product_serials',
+  'stock_movements',
+  'staff',
+  'customers',
+  'orders',
+  'order_items',
+  'payments',
+  'cash_entries',
+] as const;
+
+const MAX_ROWS = 500;
+/**
+ * Bản ghi mới ghi trong vài giây gần nhất chưa trả về khi kéo: seq cấp lúc INSERT nhưng transaction
+ * có thể commit muộn hơn transaction có seq lớn hơn → máy đã qua con trỏ sẽ lỡ mất. Giao dịch push
+ * chỉ là một câu INSERT nên 3 giây là dư.
+ */
+const PULL_SETTLE_SECONDS = Number(process.env['SYNC_SETTLE_SECONDS'] ?? 3);
+
+const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Thời gian không hợp lệ');
+const rowSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    created_at: iso,
+    updated_at: iso,
+    deleted_at: iso.nullable(),
+    version: z.number().int().min(1),
+    device_id: z.string().min(1).max(64),
+  })
+  .passthrough();
+
+const pushSchema = z.object({
+  entity: z.enum(SYNC_ENTITIES),
+  rows: z.array(rowSchema).min(1).max(MAX_ROWS),
+});
+
+async function syncAuth(req: Request): Promise<LicenseClaims> {
+  const header = req.headers.authorization ?? '';
+  return authPos(header.startsWith('Bearer ') ? header.slice(7) : '', req.headers['x-device-id']);
+}
+
+/** Trạng thái shop & gói lấy từ DB (không tin license — có thể cũ). */
+async function assertSyncAllowed(db: Db, tenantId: string, kind: 'push' | 'pull'): Promise<void> {
+  const r = await db.query<{ status: string; cloud_sync: boolean | null }>(
+    `SELECT t.status, (p.features->>'cloudSync')::boolean AS cloud_sync
+     FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id AND s.status <> 'cancelled' LEFT JOIN plans p ON p.id = s.plan_id
+     WHERE t.id = $1`,
+    [tenantId],
+  );
+  const t = r.rows[0];
+  if (!t) throw new HttpError(404, 'Không tìm thấy cửa hàng');
+  if (['archived', 'cancelled'].includes(t.status)) throw new HttpError(402, 'Dữ liệu cloud của cửa hàng đang lưu trữ — gia hạn để khôi phục');
+  if (kind === 'push' && t.status === 'suspended') throw new HttpError(402, 'Gói cước đã hết hạn — dừng đồng bộ, gia hạn để đồng bộ bù');
+  if (t.cloud_sync !== true) throw new HttpError(403, 'Gói hiện tại không có đồng bộ cloud');
+}
+
+syncRouter.post(
+  '/push',
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const b = pushSchema.parse(req.body);
+    const ids = new Set(b.rows.map((r) => r.id));
+    if (ids.size !== b.rows.length) throw new HttpError(400, 'Trùng id trong cùng một lần đẩy');
+    const accepted = await withTenant(claims.tenant.id, async (db) => {
+      await assertSyncAllowed(db, claims.tenant.id, 'push');
+      const r = await db.query(
+        `INSERT INTO sync_records (tenant_id, entity, id, data, updated_at, version, deleted_at, device_id)
+         SELECT $1, $2, r->>'id', r - 'dirty', (r->>'updated_at')::timestamptz, (r->>'version')::int,
+                NULLIF(r->>'deleted_at', '')::timestamptz, r->>'device_id'
+         FROM jsonb_array_elements($3::jsonb) r
+         ON CONFLICT (tenant_id, entity, id) DO UPDATE SET
+           data = excluded.data, updated_at = excluded.updated_at, version = excluded.version,
+           deleted_at = excluded.deleted_at, device_id = excluded.device_id, seq = nextval('sync_seq'), received_at = now()
+         WHERE (excluded.updated_at, excluded.version) > (sync_records.updated_at, sync_records.version)`,
+        [claims.tenant.id, b.entity, JSON.stringify(b.rows)],
+      );
+      return r.rowCount ?? 0;
+    });
+    // Bản cũ hơn bản trên cloud bị bỏ qua (máy khác đã sửa sau) — vẫn coi như đã đẩy xong.
+    res.json({ received: b.rows.length, accepted });
+  }),
+);
+
+const pullQuery = z.object({
+  after: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(MAX_ROWS).default(MAX_ROWS),
+});
+
+syncRouter.get(
+  '/pull',
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const q = pullQuery.parse(req.query);
+    const out = await withTenant(claims.tenant.id, async (db) => {
+      await assertSyncAllowed(db, claims.tenant.id, 'pull');
+      const r = await db.query<{ entity: string; data: Record<string, unknown>; seq: number }>(
+        `SELECT entity, data, seq FROM sync_records
+         WHERE tenant_id = $1 AND seq > $2 AND device_id <> $3 AND received_at < now() - make_interval(secs => $5)
+         ORDER BY seq LIMIT $4`,
+        [claims.tenant.id, q.after, claims.deviceId, q.limit, PULL_SETTLE_SECONDS],
+      );
+      // Con trỏ tiến tới seq lớn nhất đã "lắng" (kể cả bản của chính máy này) để lần sau không quét lại.
+      const top = await db.query<{ seq: number | null }>(
+        `SELECT max(seq) AS seq FROM sync_records WHERE tenant_id = $1 AND seq > $2 AND received_at < now() - make_interval(secs => $3)`,
+        [claims.tenant.id, q.after, PULL_SETTLE_SECONDS],
+      );
+      const hasMore = r.rows.length === q.limit;
+      const cursor = hasMore ? r.rows.at(-1)!.seq : (top.rows[0]?.seq ?? q.after);
+      return { rows: r.rows.map((x) => ({ entity: x.entity, data: x.data })), cursor, hasMore };
+    });
+    res.json(out);
+  }),
+);

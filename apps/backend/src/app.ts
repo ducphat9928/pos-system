@@ -11,13 +11,15 @@ import { expirationRouter } from './modules/expiration.js';
 import { posRouter } from './modules/pos.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
+import { syncRouter } from './modules/sync.js';
 import { tenantsRouter } from './modules/tenants.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(express.json({ limit: '1mb' }));
+  // /sync/push gửi tới 500 dòng mỗi lần
+  app.use(express.json({ limit: '5mb' }));
 
   app.get('/health', async (_req, res) => {
     try {
@@ -37,6 +39,7 @@ export function createApp() {
   app.use('/admin', bankWebhooksRouter);
   app.use('/admin', devicesRouter);
   app.use('/pos', posRouter);
+  app.use('/sync', syncRouter);
   app.use('/webhooks', webhooksRouter);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));
