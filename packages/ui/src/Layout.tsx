@@ -65,11 +65,12 @@ export function Card({ title, description, actions, flush, className, children }
   );
 }
 
-export function Stat({ label, value }: { label: ReactNode; value: ReactNode }) {
+export function Stat({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
   return (
     <div className="ui-stat">
       <span className="ui-stat__label">{label}</span>
       <span className="ui-stat__value">{value}</span>
+      {hint && <span className="ui-stat__hint">{hint}</span>}
     </div>
   );
 }

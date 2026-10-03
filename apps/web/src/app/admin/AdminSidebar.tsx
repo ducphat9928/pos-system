@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarOff, Cpu, FileText, LogOut, MessageSquare, Package, Printer, Scale, Store, type LucideIcon } from 'lucide-react';
+import { CalendarOff, Cpu, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Printer, Scale, Store, type LucideIcon } from 'lucide-react';
 import { Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
 import { logout } from '../actions';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: '/admin/overview', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/admin/tenants', label: 'Cửa hàng', icon: Store },
   { href: '/admin/devices', label: 'Thiết bị', icon: Printer },
   { href: '/admin/invoices', label: 'Hoá đơn', icon: FileText },

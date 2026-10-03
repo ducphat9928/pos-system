@@ -344,6 +344,48 @@ a.row-link {
   margin: 0 auto;
   padding: 24px;
 }
+/* ---------- Tổng quan Admin ---------- */
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.overview-grid .ui-stat {
+  padding: 14px 16px;
+  gap: 4px;
+}
+.overview-grid .ui-stat__value {
+  font-size: 22px;
+}
+.overview-alerts {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.overview-alerts a {
+  color: inherit;
+  font-weight: 500;
+}
+.overview-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.overview-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+.overview-status:hover {
+  border-color: var(--primary);
+}
+
 .portal-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

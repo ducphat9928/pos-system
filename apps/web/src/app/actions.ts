@@ -26,7 +26,7 @@ export async function login(_prev: ActionResult | null, form: FormData): Promise
     if (err instanceof BackendError && err.status === 400) return { ok: false, error: 'Nhập email và mật khẩu hợp lệ' };
     return toActionError(err);
   }
-  redirect('/admin/tenants');
+  redirect('/admin/overview');
 }
 
 export async function logout(): Promise<void> {
