@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
 import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
+import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
 function createWindow(): void {
@@ -57,6 +58,7 @@ if (!app.requestSingleInstanceLock()) {
     ensureDefaultStaff();
     registerIpc(dbPath);
     createWindow();
+    startLicenseAutoRefresh();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

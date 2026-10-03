@@ -7,6 +7,7 @@ import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
+import { LicenseCard } from '../license/LicenseCard';
 import { DataExportCard } from './DataExportCard';
 import { VietQrImage } from '../vietqr/VietQrImage';
 import './settings.css';
@@ -65,6 +66,7 @@ export function SettingsPage() {
 
       <div className="settings-grid">
         <Stack gap={20}>
+          <LicenseCard />
           <Card
             title={
               <span className="row">

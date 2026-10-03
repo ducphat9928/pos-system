@@ -17,6 +17,7 @@ import {
   Stack,
   useToast,
 } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
 
 interface Props {
   /** null = tạo mới */
@@ -50,6 +51,7 @@ function toInput(p: Product): ProductInput {
 
 export function ProductFormModal({ product, categories, onCategoryCreated, onClose, onSaved }: Props) {
   const toast = useToast();
+  const serialAllowed = useFeature('serialTracking');
   const [form, setForm] = useState<ProductInput>(product ? toInput(product) : EMPTY);
   const [specs, setSpecs] = useState<[string, string][]>(Object.entries(product?.specs ?? {}));
   const [initialQty, setInitialQty] = useState(0);
@@ -204,10 +206,21 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           <Field label="Bảo hành (tháng)">
             <NumberInput value={form.warrantyMonths} onChange={(v) => set('warrantyMonths', v)} />
           </Field>
-          <Field label="Quản lý kho" hint={form.trackingMode === 'serial' ? 'Mỗi sản phẩm có serial riêng' : 'Chỉ đếm số lượng'}>
+          <Field
+            label="Quản lý kho"
+            hint={
+              !serialAllowed && form.trackingMode !== 'serial'
+                ? 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao'
+                : form.trackingMode === 'serial'
+                  ? 'Mỗi sản phẩm có serial riêng'
+                  : 'Chỉ đếm số lượng'
+            }
+          >
             <Select value={form.trackingMode} onChange={(e) => set('trackingMode', e.target.value as ProductInput['trackingMode'])}>
               <option value="quantity">Theo số lượng</option>
-              <option value="serial">Theo serial / IMEI</option>
+              <option value="serial" disabled={!serialAllowed && product?.trackingMode !== 'serial'}>
+                Theo serial / IMEI{serialAllowed ? '' : ' (gói Nâng cao)'}
+              </option>
             </Select>
           </Field>
           <Field label="Đơn vị tính">
