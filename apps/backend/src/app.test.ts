@@ -1479,6 +1479,40 @@ describe('API công khai', () => {
   });
 });
 
+describe('Tổng quan Admin', () => {
+  test('MRR quy đổi theo tháng, tiền đã thu tháng này, shop sắp hết hạn', async () => {
+    const before = (await api('GET', '/admin/overview')).body;
+    const plans = (await api('GET', '/admin/plans')).body;
+    const basic = plans.find((p: any) => p.code === 'retail_basic');
+
+    // Gói năm 990.000đ → MRR +82.500đ; gói tháng chưa trả tiền → không tính MRR
+    const paid = (await api('POST', '/admin/tenants', { code: 'ZZTMRR1', name: 'Shop MRR năm' })).body.id;
+    const inv = (await api('POST', `/admin/tenants/${paid}/subscription`, { planId: basic.id, billingCycle: 'yearly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    const unpaid = (await api('POST', '/admin/tenants', { code: 'ZZTMRR2', name: 'Shop chưa trả' })).body.id;
+    await api('POST', `/admin/tenants/${unpaid}/subscription`, { planId: basic.id, billingCycle: 'monthly' });
+
+    const r = await api('GET', '/admin/overview');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.mrr - before.mrr, Math.round(basic.priceYearly / 12));
+    assert.equal(r.body.payingTenants - before.payingTenants, 1);
+    assert.equal(r.body.revenue.thisMonth - before.revenue.thisMonth, inv.total);
+    assert.equal(r.body.openInvoices.count - before.openInvoices.count, 1);
+    assert.equal(r.body.openInvoices.amount - before.openInvoices.amount, basic.priceMonthly);
+
+    // Đẩy hạn gói về 3 ngày nữa → vào danh sách sắp hết hạn
+    await withAdmin((db) => db.query("UPDATE subscriptions SET current_period_end = now() + interval '3 days' WHERE tenant_id = $1 AND status = 'active'", [paid]));
+    const soon = (await api('GET', '/admin/overview')).body.expiring.find((e: any) => e.tenantId === paid);
+    assert.ok(soon, 'shop sắp hết hạn phải có trong danh sách');
+    assert.equal(soon.code, 'ZZTMRR1');
+    assert.equal(soon.hasOpenInvoice, false);
+  });
+
+  test('chưa đăng nhập → 401', async () => {
+    assert.equal((await api('GET', '/admin/overview', undefined, false)).status, 401);
+  });
+});
+
 describe('Tính năng theo gói: webhook ngân hàng', () => {
   test('gói Bình dân (không có bankWebhook) → máy POS không nhận tiền vào để tự xác nhận', async () => {
     const id = (await api('POST', '/admin/tenants', { code: 'ZZTBASIC', name: 'Shop Gói Rẻ' })).body.id;

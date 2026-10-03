@@ -291,3 +291,28 @@ export interface OwnerAccount {
   lastLoginAt: string | null;
   createdAt: string;
 }
+
+/** GET /admin/overview */
+export interface Overview {
+  mrr: number;
+  /** Phần MRR của shop đang ân hạn / khoá mềm. */
+  mrrAtRisk: number;
+  payingTenants: number;
+  tenantsByStatus: Partial<Record<TenantStatus, number>>;
+  revenue: { thisMonth: number; lastMonth: number; newTenants: number };
+  openInvoices: { count: number; amount: number; overdue: number };
+  expiring: {
+    tenantId: string;
+    code: string;
+    name: string;
+    phone: string | null;
+    tenantStatus: TenantStatus;
+    planName: string;
+    subscriptionStatus: 'trial' | 'active';
+    billingCycle: keyof typeof CYCLE_LABEL;
+    price: number;
+    periodEnd: string;
+    hasOpenInvoice: boolean;
+  }[];
+  alerts: { failedMessages: number; repairOverdue: number; warrantySoon: number };
+}

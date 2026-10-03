@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 98/98 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 100/100 pass (cần Postgres + apps/backend/.env)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -30,7 +30,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4. Backend 98/98 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L. Backend 100/100 test.
 
 | Khối | Có gì |
 |---|---|
@@ -56,7 +56,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 2 | ~~**K2** Tự cập nhật app (electron-updater)~~ ✅ | `feat/desktop-auto-update` | xong |
 | 3 | ~~**K3** Triển khai backend + web + sao lưu Postgres~~ ✅ | `feat/deploy` | xong |
 | 4 | ~~**K4** Log lỗi & sao lưu SQLite tự động trên desktop~~ ✅ | `feat/desktop-ops` | xong |
-| 5 | **L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn) | `feat/web-admin-dashboard` | nhỏ |
+| 5 | ~~**L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn)~~ ✅ | `feat/web-admin-dashboard` | xong |
 | 6 | **M** Gộp dữ liệu trùng khoá khi đồng bộ | `fix/sync-unique-merge` | vừa |
 | 7 | **N** SMS dự phòng khi không gửi được Zalo | `feat/notify-sms` | nhỏ (chờ chọn nhà mạng) |
 | 8 | **G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động | `feat/devices-photos`, `feat/web-tech-mobile` | vừa |
@@ -95,7 +95,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Tự sao lưu `pos.sqlite` hằng ngày (giữ 7 bản) bằng `VACUUM INTO`, kèm nút "Mở thư mục sao lưu".
 - Ghi log lỗi main process ra file xoay vòng (`%APPDATA%/<app>/logs`), nút "Xuất log gửi hỗ trợ" trong Cài đặt.
 
-### L — Dashboard Tổng quan Admin
+### L — Dashboard Tổng quan Admin ✅ (xong — `/admin/overview`)
 - Hiện `apps/web/src/app/admin/page.tsx` đang redirect về `/admin/tenants` → thay bằng trang thật.
 - Backend `GET /admin/overview`: MRR (quy đổi tháng từ chu kỳ gói của các subscription đang active), số shop theo trạng thái hết hạn, doanh thu đã thu tháng này / tháng trước, hoá đơn chờ thu, shop hết hạn trong 7 ngày tới, tin ZNS lỗi, thiết bị quá hạn sửa.
 - Web: các thẻ số liệu + bảng "Sắp hết hạn" (link sang trang shop).
@@ -136,4 +136,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K đã xong, tiếp theo **L**.
+5. Bước tiếp theo bắt đầu từ đâu — K, L đã xong, tiếp theo **M**.
