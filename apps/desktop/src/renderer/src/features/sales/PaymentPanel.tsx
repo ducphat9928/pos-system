@@ -1,12 +1,19 @@
-import { Banknote } from 'lucide-react';
+import { Banknote, QrCode, Settings } from 'lucide-react';
 import { formatVnd } from '../../lib/money';
-import { Button, cx, MoneyInput } from '../../ui';
+import { Alert, Button, cx, MoneyInput, Segmented } from '../../ui';
+
+export type PayMethod = 'cash' | 'vietqr';
 
 interface Props {
   itemCount: number;
   subtotal: number;
   orderDiscount: number;
   onOrderDiscountChange: (v: number) => void;
+  method: PayMethod;
+  onMethodChange: (m: PayMethod) => void;
+  /** Đã cài tài khoản ngân hàng chưa (bắt buộc cho VietQR). */
+  bankReady: boolean;
+  onOpenSettings: () => void;
   received: number;
   onReceivedChange: (v: number) => void;
   paying: boolean;
@@ -26,6 +33,10 @@ export function PaymentPanel({
   subtotal,
   orderDiscount,
   onOrderDiscountChange,
+  method,
+  onMethodChange,
+  bankReady,
+  onOpenSettings,
   received,
   onReceivedChange,
   paying,
@@ -57,28 +68,73 @@ export function PaymentPanel({
         <strong>{formatVnd(total)} ₫</strong>
       </div>
 
-      <div className="pay-rows">
-        <div className="pay-row">
-          <span className="muted">Khách đưa</span>
-          <div style={{ width: 150 }}>
-            <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(total)} />
+      <Segmented
+        value={method}
+        onChange={onMethodChange}
+        items={[
+          {
+            id: 'cash',
+            label: (
+              <>
+                <Banknote size={17} /> Tiền mặt
+              </>
+            ),
+          },
+          {
+            id: 'vietqr',
+            label: (
+              <>
+                <QrCode size={17} /> Chuyển khoản
+              </>
+            ),
+          },
+        ]}
+      />
+
+      {method === 'cash' ? (
+        <div className="pay-rows">
+          <div className="pay-row">
+            <span className="muted">Khách đưa</span>
+            <div style={{ width: 150 }}>
+              <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(total)} />
+            </div>
+          </div>
+          <div className="cash-chips">
+            {cashSuggestions(total).map((v) => (
+              <button key={v} type="button" className={cx('cash-chip', received === v && 'cash-chip--on')} onClick={() => onReceivedChange(v)}>
+                {formatVnd(v)}
+              </button>
+            ))}
+          </div>
+          <div className="pay-row pay-row--change">
+            <span>Tiền thừa trả khách</span>
+            <span className={change < 0 ? 'text-danger' : ''}>{formatVnd(change)} ₫</span>
           </div>
         </div>
-        <div className="cash-chips">
-          {cashSuggestions(total).map((v) => (
-            <button key={v} type="button" className={cx('cash-chip', received === v && 'cash-chip--on')} onClick={() => onReceivedChange(v)}>
-              {formatVnd(v)}
-            </button>
-          ))}
-        </div>
-        <div className="pay-row pay-row--change">
-          <span>Tiền thừa trả khách</span>
-          <span className={change < 0 ? 'text-danger' : ''}>{formatVnd(change)} ₫</span>
-        </div>
-      </div>
+      ) : bankReady ? (
+        <p className="muted" style={{ fontSize: 13 }}>
+          Mã VietQR có sẵn số tiền và nội dung là mã đơn. Khách quét bằng bất kỳ app ngân hàng nào.
+        </p>
+      ) : (
+        <Alert tone="warning">
+          Chưa cài tài khoản nhận chuyển khoản.{' '}
+          <Button size="sm" variant="ghost" icon={Settings} onClick={onOpenSettings}>
+            Mở Cài đặt
+          </Button>
+        </Alert>
+      )}
 
-      <Button variant="primary" size="lg" block icon={Banknote} shortcut="F9" loading={paying} disabled={disabled || change < 0} onClick={onPay}>
-        Thanh toán tiền mặt
+      <Button
+        variant="primary"
+        size="lg"
+        block
+        icon={method === 'cash' ? Banknote : QrCode}
+        shortcut="F9"
+        loading={paying}
+        disabled={disabled || (method === 'cash' ? change < 0 : !bankReady || total <= 0)}
+        onClick={onPay}
+      >
+        {method === 'cash' ? 'Thanh toán tiền mặt' : 'Tạo mã QR'}
       </Button>
     </div>
   );

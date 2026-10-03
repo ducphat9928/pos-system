@@ -78,13 +78,32 @@ export interface CheckoutItemInput {
   discount: VND;
 }
 
+export type CheckoutPayment =
+  /** Tiền mặt: đơn được thanh toán ngay. */
+  | { method: 'cash'; received: VND }
+  /** Chuyển khoản VietQR: đơn ở trạng thái chờ, giữ hàng; xác nhận bằng orders.confirmPayment. */
+  | { method: 'vietqr' };
+
 export interface CheckoutInput {
   items: CheckoutItemInput[];
   customerId: ID | null;
   /** Giảm giá trên tổng đơn, áp dụng sau giảm giá từng dòng. */
   discount: VND;
   note?: string | null;
-  payment: { method: 'cash'; received: VND };
+  payment: CheckoutPayment;
+}
+
+export interface ShopSettings {
+  shopName: string;
+  phone: string;
+  address: string;
+  /** Mã BIN ngân hàng nhận chuyển khoản (xem shared/banks.ts). */
+  bankBin: string;
+  bankAccountNo: string;
+  /** Tên chủ tài khoản, IN HOA không dấu — hiển thị cho khách đối chiếu. */
+  bankAccountName: string;
+  /** Lời chào cuối hoá đơn. */
+  receiptFooter: string;
 }
 
 export interface OrderDetail {
@@ -145,6 +164,14 @@ export interface PosApi {
     list(query?: OrderQuery): Promise<Order[]>;
     /** Số đơn đã thanh toán và doanh thu trong khoảng thời gian. */
     summary(from: ISODateString, to: ISODateString): Promise<SalesSummary>;
+    /** Xác nhận đã nhận tiền cho đơn chờ chuyển khoản. */
+    confirmPayment(orderId: ID, bankTxnId?: string | null): Promise<OrderDetail>;
+    /** Huỷ đơn chờ thanh toán: trả hàng về kho, serial về trạng thái trong kho. */
+    cancel(orderId: ID, reason?: string | null): Promise<OrderDetail>;
+  };
+  settings: {
+    get(): Promise<ShopSettings>;
+    update(input: ShopSettings): Promise<ShopSettings>;
   };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
@@ -157,7 +184,8 @@ export const IPC_CHANNELS = {
   categories: ['list', 'create'],
   stock: ['receive', 'listSerials', 'findSerial', 'history'],
   customers: ['search', 'create'],
-  orders: ['checkout', 'get', 'list', 'summary'],
+  orders: ['checkout', 'get', 'list', 'summary', 'confirmPayment', 'cancel'],
+  settings: ['get', 'update'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 

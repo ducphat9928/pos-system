@@ -72,4 +72,11 @@ pos-system/
   - Bán hàng (`orders.checkout`): kiểm tra lại giá/tồn/serial ở main process, trừ kho + đánh dấu serial `sold` trong một transaction. Mã đơn `HD` + yyMMdd + STT 4 số (TODO: thêm mã máy khi có nhiều máy POS).
   - Màn Bán hàng: quét mã vạch/serial (F2), chọn khách theo SĐT hoặc tạo mới (F4), giảm giá dòng/đơn, gợi ý tiền khách đưa, thanh toán tiền mặt (F9). Trang luôn mounted nên chuyển sang xem kho không mất giỏ.
   - Cấu hình cửa hàng (tên, địa chỉ, tài khoản ngân hàng) sẽ lưu trong bảng `settings` + màn Cài đặt, không dùng `.env` cho desktop. `.env` dành cho backend.
-  - Tiếp theo: bước 4 — màn Cài đặt (thông tin cửa hàng + ngân hàng) và VietQR.
+- 2026-10-03: Làm mới giao diện + Giai đoạn 2 bước 4 (VietQR) xong.
+  - Renderer chia: `ui/` (bộ component dùng chung + design tokens trong `ui/styles/tokens.css`), `hooks/`, `layout/`, `features/<màn hình>/`. Thêm màn mới: tạo `features/<tên>/`, dùng component từ `ui/`.
+  - `useHotkeys` + chồng modal: Esc chỉ đóng modal trên cùng; phím tắt trang tắt khi có modal. Phím tắt riêng của modal truyền qua prop `hotkeys`.
+  - Cài đặt cửa hàng: JSON trong `settings` (key `shop_settings`), màn Cài đặt (Alt+3) có xem trước QR.
+  - VietQR sinh offline (`src/shared/vietqr.ts`, đã kiểm tra CRC16 + cấu trúc EMVCo). Danh sách BIN ngân hàng: `src/shared/banks.ts`.
+  - Luồng chuyển khoản: checkout `vietqr` → đơn `pending_payment` (đã trừ kho để giữ hàng) → `orders.confirmPayment` (bấm "Đã nhận tiền", sau này webhook gọi) hoặc `orders.cancel` (hoàn kho, serial về `in_stock`).
+  - Còn thiếu: danh sách đơn đang chờ chuyển khoản để mở lại khi lỡ tắt app.
+  - Tiếp theo: bước 5 — in bill K80 (ESC/POS), danh sách đơn hàng/đơn chờ.

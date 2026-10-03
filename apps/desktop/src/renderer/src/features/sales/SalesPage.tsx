@@ -1,23 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
-import type { CheckoutResult, SalesSummary } from '@shared/ipc';
+import type { CheckoutResult, OrderDetail, SalesSummary } from '@shared/ipc';
 import { useHotkeys } from '../../hooks/useHotkeys';
+import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { todayRange } from '../../lib/dates';
 import { formatVnd } from '../../lib/money';
 import { Button, PageHeader, Row, Stat, useToast } from '../../ui';
 import { CartTable } from './CartTable';
 import { CheckoutSuccessModal } from './CheckoutSuccessModal';
 import { CustomerPicker } from './CustomerPicker';
-import { PaymentPanel } from './PaymentPanel';
+import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
+import { PaymentPanel, type PayMethod } from './PaymentPanel';
 import { ProductSearch } from './ProductSearch';
 import { SerialPickerModal } from './SerialPickerModal';
 import { useCart } from './useCart';
 import './sales.css';
 
-export function SalesPage({ active }: { active: boolean }) {
+interface Props {
+  active: boolean;
+  onOpenSettings: () => void;
+}
+
+export function SalesPage({ active, onOpenSettings }: Props) {
   const toast = useToast();
   const cart = useCart();
+  const { settings } = useShopSettings();
+  const [method, setMethod] = useState<PayMethod>('cash');
+  const [pendingQr, setPendingQr] = useState<OrderDetail | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [orderDiscount, setOrderDiscount] = useState(0);
   const [received, setReceived] = useState(0);
@@ -56,22 +66,28 @@ export function SalesPage({ active }: { active: boolean }) {
     setCustomer(null);
     setOrderDiscount(0);
     setReceived(0);
+    setMethod('cash');
     setDone(null);
+    setPendingQr(null);
     focusSearch();
   };
 
   const pay = async () => {
     if (cart.lines.length === 0 || paying) return;
+    if (method === 'vietqr' && !hasBankAccount(settings)) return toast.error('Chưa cài tài khoản nhận chuyển khoản');
     setPaying(true);
     try {
       const res = await window.pos.orders.checkout({
         items: cart.toCheckoutItems(),
         customerId: customer?.id ?? null,
         discount,
-        payment: { method: 'cash', received: received || total },
+        payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
       });
-      setDone(res);
-      void loadSummary();
+      if (method === 'vietqr') setPendingQr(res);
+      else {
+        setDone(res);
+        void loadSummary();
+      }
     } catch (e) {
       toast.error('Không thanh toán được', (e as Error).message);
     } finally {
@@ -128,6 +144,10 @@ export function SalesPage({ active }: { active: boolean }) {
             subtotal={cart.subtotal}
             orderDiscount={orderDiscount}
             onOrderDiscountChange={setOrderDiscount}
+            method={method}
+            onMethodChange={setMethod}
+            bankReady={hasBankAccount(settings)}
+            onOpenSettings={onOpenSettings}
             received={received}
             onReceivedChange={setReceived}
             paying={paying}
@@ -150,6 +170,25 @@ export function SalesPage({ active }: { active: boolean }) {
             setPickSerialFor(null);
             focusSearch();
           }}
+        />
+      )}
+
+      {pendingQr && hasBankAccount(settings) && (
+        <VietQrPaymentModal
+          detail={pendingQr}
+          settings={settings}
+          onPaid={(detail) => {
+            setPendingQr(null);
+            setDone({ ...detail, change: 0 });
+            void loadSummary();
+          }}
+          onCancelled={() => {
+            // Giữ giỏ hàng để thu ngân có thể đổi sang tiền mặt.
+            setPendingQr(null);
+            toast.show({ tone: 'info', title: `Đã huỷ đơn ${pendingQr.order.code}`, description: 'Giỏ hàng vẫn còn, có thể thanh toán cách khác.' });
+            focusSearch();
+          }}
+          onError={(m) => toast.error('Lỗi', m)}
         />
       )}
 
