@@ -372,6 +372,21 @@ export function confirmPayment(orderId: ID, bankTxnId: string | null = null): Or
   });
 }
 
+/**
+ * Một khoản chuyển khoản vào đơn đang chờ (webhook ngân hàng): cộng dồn vào paid_amount;
+ * đủ tiền (kể cả qua nhiều lần chuyển) → xác nhận đơn. Thừa tiền vẫn xác nhận, thu ngân trả lại phần thừa.
+ */
+export function receiveTransfer(orderId: ID, amount: number, bankTxnId: string): { detail: OrderDetail; complete: boolean } {
+  return transaction(() => {
+    const { order } = getPendingOrder(orderId);
+    const paid = order.paidAmount + amount;
+    if (paid >= order.total) return { detail: confirmPayment(order.id, bankTxnId), complete: true };
+    const now = nowIso();
+    getDb().prepare(`UPDATE orders SET paid_amount = ?, ${BUMP} WHERE id = ?`).run(paid, now, getDeviceId(), order.id);
+    return { detail: getOrder(order.id)!, complete: false };
+  });
+}
+
 /** Huỷ đơn chờ thanh toán: hoàn kho từng dòng và trả serial về kho. */
 export function cancelOrder(orderId: ID, reason: string | null = null): OrderDetail {
   return transaction(() => {
