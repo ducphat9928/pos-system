@@ -38,6 +38,8 @@ export interface LicenseClaims {
   tenant: { id: ID; code: string; name: string; status: TenantStatus };
   /** device_id của máy desktop (bảng settings) — token chỉ dùng được trên đúng máy này. */
   deviceId: ID;
+  /** Số máy POS trong shop (1–99), ghép vào mã đơn. License cũ (trước migration 007) không có. */
+  terminalNo?: number;
   plan: { code: string; name: string; billingCycle: 'monthly' | 'semiannual' | 'yearly'; isTrial: boolean } | null;
   /** Hết kỳ đã trả tiền / hết dùng thử. null = chưa có gói. */
   periodEnd: ISODateString | null;

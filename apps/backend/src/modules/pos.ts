@@ -85,10 +85,14 @@ posRouter.post(
         if ((await activeInstallations(db, tenantId)) >= max) {
           throw new HttpError(409, `Gói hiện tại cho tối đa ${max} máy POS. Thu hồi máy cũ trên Admin hoặc nâng cấp gói.`);
         }
+        // Số máy tiếp theo của shop (khoá dòng shop để hai máy kích hoạt cùng lúc không trùng số).
+        await db.query('SELECT 1 FROM tenants WHERE id = $1 FOR UPDATE', [tenantId]);
+        const next = await db.query<{ n: number }>('SELECT COALESCE(MAX(terminal_no), 0) + 1 AS n FROM pos_installations WHERE tenant_id = $1', [tenantId]);
+        if (next.rows[0]!.n > 99) throw new HttpError(409, 'Shop đã dùng hết 99 số máy POS — liên hệ nhà cung cấp');
         const ins = await db.query<{ id: string }>(
-          `INSERT INTO pos_installations (tenant_id, device_id, machine_name, app_version, os, last_seen_at)
-           VALUES ($1, $2, $3, $4, $5, now()) RETURNING id`,
-          [tenantId, body.deviceId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null],
+          `INSERT INTO pos_installations (tenant_id, device_id, machine_name, app_version, os, last_seen_at, terminal_no)
+           VALUES ($1, $2, $3, $4, $5, now(), $6) RETURNING id`,
+          [tenantId, body.deviceId, body.machineName ?? null, body.appVersion ?? null, body.os ?? null, next.rows[0]!.n],
         );
         installationId = ins.rows[0]!.id;
       } else {

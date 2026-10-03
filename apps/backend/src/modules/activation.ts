@@ -73,7 +73,7 @@ activationRouter.get(
       async (db) =>
         (
           await db.query(
-            `SELECT id, device_id AS "deviceId", machine_name AS "machineName", app_version AS "appVersion", os,
+            `SELECT id, device_id AS "deviceId", terminal_no AS "terminalNo", machine_name AS "machineName", app_version AS "appVersion", os,
                     activated_at AS "activatedAt", last_seen_at AS "lastSeenAt", revoked_at AS "revokedAt"
              FROM pos_installations WHERE tenant_id = $1 ORDER BY revoked_at NULLS FIRST, activated_at DESC`,
             [req.params['id']],

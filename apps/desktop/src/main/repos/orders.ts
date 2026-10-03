@@ -2,7 +2,7 @@ import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, Payment
 import type { SQLInputValue } from 'node:sqlite';
 import type { CheckoutInput, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
-import { assertCanCheckout } from '../license';
+import { assertCanCheckout, getLicenseState } from '../license';
 import { getCustomer, normalizePhone } from './customers';
 import { getProduct } from './products';
 import { getSettings } from './settings';
@@ -21,10 +21,10 @@ function localDateKey(d = new Date()): string {
 }
 
 /**
- * Mã đơn dạng HD + yyMMdd + số thứ tự 4 chữ số trong ngày, vd HD2610030001.
- * Mã ngắn để khách gõ vào nội dung chuyển khoản VietQR.
- * TODO(sync): khi có nhiều máy POS, thêm mã máy vào giữa để không trùng.
- * Gọi bên trong transaction().
+ * Mã đơn dạng HD + yyMMdd + số máy POS 2 chữ số + số thứ tự 4 chữ số trong ngày, vd HD261003010001.
+ * Số máy do máy chủ cấp lúc kích hoạt (license.terminalNo) → nhiều máy cùng shop không trùng mã.
+ * License cũ chưa có số máy → mã cũ HD + yyMMdd + STT (vd HD2610030001).
+ * Mã ngắn để khách gõ vào nội dung chuyển khoản VietQR. Gọi bên trong transaction().
  */
 function nextOrderCode(): string {
   const day = localDateKey();
@@ -35,7 +35,9 @@ function nextOrderCode(): string {
      ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`,
   ).run(key);
   const { value } = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string };
-  return `HD${day}${value.padStart(4, '0')}`;
+  const lic = getLicenseState();
+  const terminal = lic.status === 'active' && lic.claims.terminalNo ? String(lic.claims.terminalNo).padStart(2, '0') : '';
+  return `HD${day}${terminal}${value.padStart(4, '0')}`;
 }
 
 // ---------- Đọc ----------
