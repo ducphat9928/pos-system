@@ -180,6 +180,43 @@ export async function matchBankTransaction(txnId: string, target: { invoiceId: s
   return { ok: true, message: 'invoiceId' in target ? 'Đã gán giao dịch vào hoá đơn' : 'Đã bỏ qua giao dịch' };
 }
 
+// ---------- Kỳ nghỉ & mở khoá khẩn cấp ----------
+
+export async function createHoliday(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  try {
+    await backend('/admin/holidays', {
+      method: 'POST',
+      body: { name: String(form.get('name') ?? '').trim(), startsOn: String(form.get('startsOn') ?? ''), endsOn: String(form.get('endsOn') ?? '') },
+    });
+  } catch (err) {
+    return toActionError(err, formValues(form));
+  }
+  revalidatePath('/admin/holidays');
+  revalidatePath('/admin/tenants');
+  return { ok: true, message: 'Đã thêm kỳ nghỉ — trạng thái các shop đã được tính lại' };
+}
+
+export async function deleteHoliday(id: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/holidays/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath('/admin/holidays');
+  revalidatePath('/admin/tenants');
+  return { ok: true, message: 'Đã xoá kỳ nghỉ' };
+}
+
+export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true; token: string; expiresAt: string } | { ok: false; error: string }> {
+  try {
+    const r = await backend<{ token: string; expiresAt: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/emergency-unlock`, { method: 'POST' });
+    return { ok: true, ...r };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {
