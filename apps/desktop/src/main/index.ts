@@ -36,6 +36,9 @@ function createWindow(): void {
   }
 }
 
+// Ô ngày giờ, định dạng số của Chromium theo tiếng Việt (dd/mm/yyyy, 24h).
+app.commandLine.appendSwitch('lang', 'vi');
+
 // Chỉ cho chạy một cửa sổ app: mở lần hai thì focus cửa sổ cũ (tránh hai tiến trình cùng ghi SQLite).
 if (!app.requestSingleInstanceLock()) {
   app.quit();

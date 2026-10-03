@@ -1,3 +1,4 @@
+import type { CashEntry } from './cashbook.js';
 import type { Category, Product, ProductSerial, StockMovement } from './catalog.js';
 import type { ID, ISODateString, VND } from './common.js';
 import type { Customer, Staff } from './people.js';
@@ -17,6 +18,7 @@ export interface SyncEntityMap {
   payments: Payment;
   warranty_tickets: WarrantyTicket;
   service_tickets: ServiceTicket;
+  cash_entries: CashEntry;
 }
 
 export type SyncTable = keyof SyncEntityMap;

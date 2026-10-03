@@ -1,4 +1,5 @@
 export * from './common.js';
+export * from './cashbook.js';
 export * from './catalog.js';
 export * from './people.js';
 export * from './sales.js';

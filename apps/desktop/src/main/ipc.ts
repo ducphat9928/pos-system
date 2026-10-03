@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron';
 import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
 import { getDeviceId } from './db/database';
+import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
 import { createCustomer, searchCustomers } from './repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from './repos/orders';
@@ -54,6 +55,12 @@ export function registerIpc(dbPath: string): void {
     settings: {
       get: getSettings,
       update: updateSettings,
+    },
+    cashbook: {
+      list: listCashEntries,
+      create: createCashEntry,
+      remove: removeCashEntry,
+      summary: cashbookSummary,
     },
     printer: {
       list: listPrinters,
