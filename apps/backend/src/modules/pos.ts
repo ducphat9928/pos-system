@@ -25,15 +25,18 @@ const deviceInfo = {
 const activateSchema = z.object({ code: z.string().trim().min(5).max(40), ...deviceInfo });
 const refreshSchema = z.object(deviceInfo);
 
-// Chống dò mã: tối đa 20 lần thử / 15 phút / địa chỉ IP (bộ nhớ trong — đủ cho 1 server).
-const attempts = new Map<string, { count: number; until: number }>();
+// Chống dò mã: tối đa 20 lần nhập SAI / 15 phút / địa chỉ IP (bộ nhớ trong — đủ cho 1 server).
+// Chỉ đếm lần sai: kỹ thuật viên cài nhiều máy cho nhiều shop cùng một mạng không bị chặn nhầm.
+const failures = new Map<string, { count: number; until: number }>();
 function checkRate(ip: string) {
+  const a = failures.get(ip);
+  if (a && a.until > Date.now() && a.count >= 20) throw new HttpError(429, 'Nhập sai mã quá nhiều lần, vui lòng đợi 15 phút');
+}
+function recordFailure(ip: string) {
   const now = Date.now();
-  const a = attempts.get(ip);
-  if (a && a.until > now) {
-    if (a.count >= 20) throw new HttpError(429, 'Thử mã quá nhiều lần, vui lòng đợi 15 phút');
-    a.count++;
-  } else attempts.set(ip, { count: 1, until: now + 15 * 60_000 });
+  const a = failures.get(ip);
+  if (a && a.until > now) a.count++;
+  else failures.set(ip, { count: 1, until: now + 15 * 60_000 });
 }
 
 async function respond(db: Parameters<typeof buildLicensePayload>[0], installationId: string): Promise<LicenseResponse> {
@@ -46,14 +49,18 @@ async function respond(db: Parameters<typeof buildLicensePayload>[0], installati
 posRouter.post(
   '/activate',
   route(async (req, res) => {
-    checkRate(req.ip ?? 'unknown');
+    const ip = req.ip ?? 'unknown';
+    checkRate(ip);
     const body = activateSchema.parse(req.body);
     const invalid = new HttpError(400, 'Mã kích hoạt không đúng hoặc đã hết hạn');
 
     // Bước 1: tìm shop của mã (bảng activation_codes không bật RLS).
     const found = await pool.query<{ tenant_id: string }>('SELECT tenant_id FROM activation_codes WHERE code_hash = $1', [hashCode(body.code)]);
     const tenantId = found.rows[0]?.tenant_id;
-    if (!tenantId) throw invalid;
+    if (!tenantId) {
+      recordFailure(ip);
+      throw invalid;
+    }
 
     // Bước 2: mọi thay đổi trong ngữ cảnh shop đó (RLS áp cho pos_installations).
     const result = await withTenant(tenantId, async (db) => {
@@ -63,7 +70,10 @@ posRouter.post(
         [hashCode(body.code)],
       );
       const code = c.rows[0];
-      if (!code || code.used_at || code.revoked_at || code.expires_at.getTime() < Date.now()) throw invalid;
+      if (!code || code.used_at || code.revoked_at || code.expires_at.getTime() < Date.now()) {
+        recordFailure(ip);
+        throw invalid;
+      }
 
       const t = await db.query<{ status: string }>('SELECT status FROM tenants WHERE id = $1', [tenantId]);
       if (t.rows[0]?.status === 'cancelled') throw new HttpError(403, 'Cửa hàng đã ngừng sử dụng dịch vụ');

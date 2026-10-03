@@ -1,11 +1,13 @@
 import { withAdmin } from '../db/pool.js';
+import { runArchiveJob } from './archive.js';
 import { updateTenantStatuses } from './expiration.js';
 import { createDueRenewals } from './service.js';
 
 const EVERY_MS = 60 * 60_000;
 
 /**
- * Mỗi giờ: tính lại trạng thái hết hạn của shop, tạo hoá đơn gia hạn cho shop sắp hết hạn (7 ngày).
+ * Mỗi giờ: tính lại trạng thái hết hạn của shop, tạo hoá đơn gia hạn cho shop sắp hết hạn (7 ngày),
+ * lưu trữ lạnh dữ liệu cloud của shop `archived`.
  * Lỗi chỉ ghi log, lần sau chạy lại.
  */
 export function startBillingJobs(): void {
@@ -15,6 +17,8 @@ export function startBillingJobs(): void {
       if (changed) console.log(`[billing] cập nhật trạng thái ${changed} shop`);
       const created = await withAdmin((db) => createDueRenewals(db));
       if (created.length) console.log(`[billing] tạo ${created.length} hoá đơn gia hạn`);
+      const arc = await withAdmin((db) => runArchiveJob(db));
+      if (arc.archived || arc.purged) console.log(`[billing] lưu trữ ${arc.archived} shop, xoá ${arc.purged} bản lưu quá hạn`);
     } catch (err) {
       console.error('[billing] job lỗi:', (err as Error).message);
     }

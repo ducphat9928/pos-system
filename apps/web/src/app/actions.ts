@@ -305,6 +305,16 @@ export async function addDeviceNote(id: string, note: string) {
   return devCall(`/admin/devices/${encodeURIComponent(id)}/notes`, 'POST', { note }, [`/admin/devices/${id}`]);
 }
 
+// ---------- Dữ liệu cloud ----------
+
+export async function archiveCloudData(tenantId: string) {
+  return devCall(`/admin/tenants/${encodeURIComponent(tenantId)}/cloud-archive`, 'POST', {}, [`/admin/tenants/${tenantId}`]);
+}
+
+export async function restoreCloudData(tenantId: string) {
+  return devCall(`/admin/tenants/${encodeURIComponent(tenantId)}/cloud-restore`, 'POST', {}, [`/admin/tenants/${tenantId}`]);
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {

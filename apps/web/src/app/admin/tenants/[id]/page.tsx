@@ -10,6 +10,7 @@ import {
   INVOICE_STATUS,
   TENANT_STATUS,
   type ActivationCodeInfo,
+  type CloudData,
   type Device,
   type DeviceModel,
   type Invoice,
@@ -20,6 +21,7 @@ import {
   type Tenant,
 } from '@/lib/types';
 import { BankWebhookCard } from './BankWebhookCard';
+import { CloudDataCard } from './CloudDataCard';
 import { EditTenantForm } from './EditTenantForm';
 import { EmergencyUnlockButton } from './EmergencyUnlockButton';
 import { PosDevicesCard } from './PosDevicesCard';
@@ -46,7 +48,7 @@ export default async function TenantDetailPage({
     if (err instanceof BackendError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [installations, codes, plans, invoices, bankWebhook, bankEvents, devices, stock, models] = await Promise.all([
+  const [installations, codes, plans, invoices, bankWebhook, bankEvents, devices, stock, models, cloud] = await Promise.all([
     backend<PosInstallation[]>(`/admin/tenants/${tenant.id}/installations`),
     backend<ActivationCodeInfo[]>(`/admin/tenants/${tenant.id}/activation-codes`),
     backend<Plan[]>('/admin/plans'),
@@ -56,6 +58,7 @@ export default async function TenantDetailPage({
     backend<Device[]>(`/admin/devices?tenantId=${tenant.id}`),
     backend<Device[]>('/admin/devices?status=in_stock&limit=500'),
     backend<DeviceModel[]>('/admin/device-models'),
+    backend<CloudData>(`/admin/tenants/${tenant.id}/cloud-data`),
   ]);
   const plan = plans.find((p) => p.code === tenant.planCode);
   const status = TENANT_STATUS[tenant.status];
@@ -131,6 +134,7 @@ export default async function TenantDetailPage({
           <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />
           <TenantDevicesCard tenantId={tenant.id} devices={devices} stock={stock} models={models} />
           <BankWebhookCard tenantId={tenant.id} webhook={bankWebhook} events={bankEvents} />
+          <CloudDataCard tenantId={tenant.id} data={cloud} />
           <Card title="Hệ thống">
             <dl className="kv">
               <dt>Tạo lúc</dt>
