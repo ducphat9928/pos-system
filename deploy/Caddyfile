@@ -1,0 +1,16 @@
+# Caddy tự xin chứng chỉ HTTPS (Let's Encrypt) cho hai tên miền — cần bản ghi DNS A trỏ về VPS trước khi chạy.
+{
+	email {$ACME_EMAIL}
+}
+
+# Web: trang chủ bảng giá, Web Admin /admin, cổng chủ shop /portal
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+# Backend: máy POS (/pos, /pos/stream WebSocket, /sync, /updates), webhook SePay (/webhooks)
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy backend:4000
+}

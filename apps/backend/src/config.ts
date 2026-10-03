@@ -7,6 +7,8 @@ if (existsSync(envPath)) process.loadEnvFile(envPath);
 
 const schema = z.object({
   PORT: z.coerce.number().int().default(4000),
+  // Số proxy đứng trước backend (Caddy = 1) để req.ip là IP thật của máy POS (giới hạn chống dò mã kích hoạt). 0 = chạy trực tiếp.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   PG_HOST: z.string().default('127.0.0.1'),
   PG_PORT: z.coerce.number().int().default(5432),
   PG_DATABASE: z.string().regex(/^[a-z_][a-z0-9_]*$/, 'Tên database chỉ gồm chữ thường, số, _').default('pos_system'),
