@@ -642,3 +642,133 @@ describe('Row-Level Security — tách dữ liệu theo cửa hàng', () => {
     assert.equal(n, 2);
   });
 });
+
+describe('Webhook ngân hàng của shop → máy POS (bước F)', () => {
+  const shops: { id: string; key: string; license: string; device: string }[] = [];
+  let txn = 700000000 + Math.floor(Math.random() * 1000000);
+
+  const shopHook = (key: string | null, content: string, amount: number, extra: Record<string, unknown> = {}) =>
+    fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(key ? { authorization: `Apikey ${key}` } : {}) },
+      body: JSON.stringify({
+        id: ++txn,
+        gateway: 'MBBank',
+        transactionDate: '2026-10-03 15:30:00',
+        accountNumber: '0123456789',
+        content,
+        transferType: 'in',
+        transferAmount: amount,
+        ...extra,
+      }),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const events = (shop: (typeof shops)[number], after = 0, device = shop.device) =>
+    fetch(`${base}/pos/bank-events?after=${after}`, { headers: { authorization: `Bearer ${shop.license}`, 'x-device-id': device } }).then(
+      async (r) => ({ status: r.status, body: (await r.json()) as any }),
+    );
+
+  before(async () => {
+    for (const code of ['ZZTSHA', 'ZZTSHB']) {
+      const id = (await api('POST', '/admin/tenants', { code, name: `Shop ${code}` })).body.id;
+      const act = (await api('POST', `/admin/tenants/${id}/activation-codes`)).body.code;
+      const device = randomUUID();
+      const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+      shops.push({ id, key: '', license, device });
+    }
+  });
+
+  test('chưa cấu hình → máy POS biết là chưa có webhook', async () => {
+    const r = await events(shops[0]!);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { configured: false, events: [] });
+    assert.equal((await api('GET', `/admin/tenants/${shops[0]!.id}/bank-webhook`)).body.configured, false);
+  });
+
+  test('Admin cấp key: chỉ trả về một lần, DB giữ 4 ký tự cuối', async () => {
+    for (const s of shops) {
+      const r = await api('POST', `/admin/tenants/${s.id}/bank-webhook`);
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.match(r.body.apiKey, /^shk_[\w-]{32}$/);
+      assert.equal(r.body.path, '/webhooks/sepay/shop');
+      s.key = r.body.apiKey;
+    }
+    const info = (await api('GET', `/admin/tenants/${shops[0]!.id}/bank-webhook`)).body;
+    assert.equal(info.configured, true);
+    assert.equal(info.keyHint, shops[0]!.key.slice(-4));
+    assert.equal(info.apiKey, undefined);
+  });
+
+  test('sai / thiếu key → 401; key của shop không dùng được cho webhook cước', async () => {
+    assert.equal((await shopHook(null, 'x', 1000)).status, 401);
+    assert.equal((await shopHook('shk_sai', 'x', 1000)).status, 401);
+    const r = await fetch(base + '/webhooks/sepay', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${shops[0]!.key}` },
+      body: '{}',
+    });
+    assert.equal(r.status, 401);
+  });
+
+  test('tiền vào có mã đơn HD → máy POS của đúng shop nhận, shop khác không thấy', async () => {
+    const a = shops[0]!;
+    const b = shops[1]!;
+    const r = await shopHook(a.key, 'NGUYEN VAN AN ck hd2610030007 mua hang', 350000);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.result, 'recorded');
+    await shopHook(a.key, 'chuyen tien', 50000); // không kèm mã đơn → vẫn báo loa
+    await shopHook(a.key, 'rut tien', 20000, { transferType: 'out' }); // tiền ra → bỏ qua
+
+    const ea = (await events(a)).body;
+    assert.equal(ea.configured, true);
+    assert.deepEqual(
+      ea.events.map((e: any) => [e.amount, e.orderCode]),
+      [
+        [350000, 'HD2610030007'],
+        [50000, null],
+      ],
+    );
+    assert.deepEqual((await events(b)).body.events, []);
+
+    // Con trỏ: chỉ lấy phần mới
+    const last = ea.events.at(-1).id;
+    assert.deepEqual((await events(a, last)).body.events, []);
+    await shopHook(a.key, 'HD2610030008', 120000);
+    assert.deepEqual((await events(a, last)).body.events.map((e: any) => e.orderCode), ['HD2610030008']);
+  });
+
+  test('SePay gửi lại cùng giao dịch → không ghi hai lần', async () => {
+    const a = shops[0]!;
+    const body = { id: 'dup-1', transactionDate: '2026-10-03 15:31:00', content: 'HD2610030009', transferType: 'in', transferAmount: 99000 };
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(base + '/webhooks/sepay/shop', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Apikey ${a.key}` },
+        body: JSON.stringify(body),
+      }).then((r) => r.json() as Promise<any>);
+      assert.equal(r.result, i === 0 ? 'recorded' : 'duplicate');
+    }
+    const n = (await events(a)).body.events.filter((e: any) => e.orderCode === 'HD2610030009').length;
+    assert.equal(n, 1);
+  });
+
+  test('RLS: ngữ cảnh shop B không đọc được giao dịch của shop A', async () => {
+    const n = await withTenant(shops[1]!.id, async (db) => (await db.query('SELECT count(*)::int AS n FROM pos_bank_events')).rows[0].n);
+    assert.equal(n, 0);
+  });
+
+  test('license máy khác / thiếu x-device-id → 401', async () => {
+    assert.equal((await events(shops[0]!, 0, randomUUID())).status, 401);
+  });
+
+  test('cấp lại key → key cũ hết tác dụng; tắt webhook → máy POS biết', async () => {
+    const a = shops[0]!;
+    const old = a.key;
+    a.key = (await api('POST', `/admin/tenants/${a.id}/bank-webhook`)).body.apiKey;
+    assert.equal((await shopHook(old, 'HD2610030010', 1000)).status, 401);
+    assert.equal((await shopHook(a.key, 'HD2610030010', 1000)).status, 200);
+    assert.equal((await api('GET', `/admin/tenants/${a.id}/bank-events`)).body[0].orderCode, 'HD2610030010');
+    assert.equal((await api('DELETE', `/admin/tenants/${a.id}/bank-webhook`)).status, 200);
+    assert.equal((await shopHook(a.key, 'HD2610030011', 1000)).status, 401);
+    assert.equal((await events(a)).body.configured, false);
+  });
+});
