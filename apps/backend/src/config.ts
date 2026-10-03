@@ -37,6 +37,8 @@ const schema = z.object({
   UPDATES_DIR: z.string().default('updates'),
   // Ảnh lắp đặt / bảo hành thiết bị (UPLOADS_DIR/devices/<id>/). Đường dẫn tương đối tính từ apps/backend. Cần sao lưu cùng Postgres.
   UPLOADS_DIR: z.string().default('uploads'),
+  // Địa chỉ web công khai (trang gọi món QR tại bàn: <PUBLIC_WEB_URL>/order/<mã>). Bỏ trống = chưa in được mã QR bàn.
+  PUBLIC_WEB_URL: z.string().regex(/^(https?:\/\/[^\s/]+(:\d+)?)?$/, 'PUBLIC_WEB_URL dạng https://ten-mien.vn (không có / ở cuối)').default(''),
   // SMS dự phòng qua eSMS.vn khi Zalo ZNS lỗi / chưa cấu hình. Bỏ trống = không gửi SMS.
   ESMS_API_KEY: z.string().default(''),
   ESMS_SECRET_KEY: z.string().default(''),

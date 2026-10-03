@@ -17,6 +17,7 @@ import { notificationsRouter } from './modules/notifications.js';
 import { overviewRouter } from './modules/overview.js';
 import { posRouter } from './modules/pos.js';
 import { publicRouter } from './modules/public.js';
+import { posQrRouter, publicOrderRouter } from './modules/qr-order.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
@@ -80,8 +81,10 @@ export function createApp() {
   // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
   app.use(['/pos', '/sync'], posCors);
   app.use('/pos', posRouter);
+  app.use('/pos', posQrRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);
+  app.use('/public/order', publicOrderRouter);
   app.use('/public', publicRouter);
   app.use('/webhooks', webhooksRouter);
 

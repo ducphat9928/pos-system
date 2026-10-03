@@ -40,7 +40,7 @@ function cleanNote(note: string | null | undefined): string | null {
   return n;
 }
 
-function getTable(id: ID): DiningTable | null {
+export function getTable(id: ID): DiningTable | null {
   const r = getDb().prepare(`SELECT ${SYNC_SELECT}, name, area, sort_order FROM dining_tables WHERE id = ? AND deleted_at IS NULL`).get(id) as
     | TableRow
     | undefined;

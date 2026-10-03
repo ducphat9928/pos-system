@@ -7,6 +7,7 @@ import { ProductsPage } from './features/products/ProductsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { SalesPage } from './features/sales/SalesPage';
 import { TablesPage } from './features/tables/TablesPage';
+import { QrDock } from './features/qr/QrDock';
 import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { UpdateBanner } from './features/updates/UpdateBanner';
@@ -27,6 +28,7 @@ export function App() {
   const [pendingCount, setPendingCount] = useState(0);
   const { settings } = useShopSettings();
   const tableMap = useFeature('tableMap');
+  const qrOrder = useFeature('qrOrder');
 
   const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
 
@@ -89,6 +91,7 @@ export function App() {
       {page === 'reports' && <ReportsPage />}
       {page === 'settings' && <SettingsPage />}
       <BankAlerts onOrdersChanged={refreshPending} />
+      {tableMap && qrOrder && <QrDock onOrdersChanged={refreshPending} />}
     </AppShell>
   );
 }
