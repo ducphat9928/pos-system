@@ -88,6 +88,7 @@ describe('Cửa hàng (tenants)', () => {
   test('trùng mã → 409', async () => {
     const r = await api('POST', '/admin/tenants', { code: 'ZZTA1', name: 'Trùng' });
     assert.equal(r.status, 409);
+    assert.equal(r.body.error, 'Mã shop đã được dùng cho cửa hàng khác');
   });
 
   test('mã có dấu / ký tự lạ → 400', async () => {

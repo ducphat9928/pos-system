@@ -1,0 +1,49 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Cpu, LogOut, Package, Store, type LucideIcon } from 'lucide-react';
+import { Button, cx } from '@pos/ui';
+import type { AdminUser } from '@/lib/types';
+import { logout } from '../actions';
+
+const NAV: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: '/admin/tenants', label: 'Cửa hàng', icon: Store },
+  { href: '/admin/plans', label: 'Gói cước', icon: Package },
+];
+
+const ROLE_LABEL = { super_admin: 'Quản trị', technician: 'Kỹ thuật viên' } as const;
+
+export function AdminSidebar({ user }: { user: AdminUser }) {
+  const pathname = usePathname();
+  return (
+    <nav className="sidebar">
+      <div className="sidebar__brand">
+        <div className="sidebar__logo">
+          <Cpu size={20} />
+        </div>
+        <div>
+          <div className="sidebar__title">POS Admin</div>
+          <div className="sidebar__sub">Quản lý hệ thống</div>
+        </div>
+      </div>
+      {NAV.map(({ href, label, icon: Icon }) => (
+        <Link key={href} href={href} className={cx('sidebar__item', pathname.startsWith(href) && 'sidebar__item--active')}>
+          <Icon size={19} />
+          {label}
+        </Link>
+      ))}
+      <div className="sidebar__foot">
+        <b>{user.name}</b>
+        <span>
+          {user.email} · {ROLE_LABEL[user.role]}
+        </span>
+        <form action={logout}>
+          <Button type="submit" variant="ghost" size="sm" icon={LogOut} className="sidebar__logout">
+            Đăng xuất
+          </Button>
+        </form>
+      </div>
+    </nav>
+  );
+}

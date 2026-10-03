@@ -67,6 +67,9 @@ export function Modal({
     onSubmit?.();
   };
 
+  // Render phía server (Next.js) không có document → bỏ qua; modal chỉ mở sau tương tác người dùng.
+  if (typeof document === 'undefined') return null;
+
   return createPortal(
     <div className="ui-modal-backdrop" onMouseDown={dismissable && closable ? onClose : undefined}>
       {onSubmit ? (

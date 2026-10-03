@@ -12,3 +12,4 @@ release/
 *.db
 .DS_Store
 *.tsbuildinfo
+next-env.d.ts

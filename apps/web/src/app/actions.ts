@@ -1,0 +1,97 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { backend, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
+import type { Plan, Tenant } from '@/lib/types';
+
+// ---------- Đăng nhập ----------
+
+export async function login(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  try {
+    const { token } = await backend<{ token: string }>('/admin/auth/login', {
+      method: 'POST',
+      auth: false,
+      body: { email: String(form.get('email') ?? ''), password: String(form.get('password') ?? '') },
+    });
+    (await cookies()).set(TOKEN_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 12 * 60 * 60, // khớp hạn JWT của backend
+    });
+  } catch (err) {
+    if (err instanceof BackendError && err.status === 400) return { ok: false, error: 'Nhập email và mật khẩu hợp lệ' };
+    return toActionError(err);
+  }
+  redirect('/admin/tenants');
+}
+
+export async function logout(): Promise<void> {
+  (await cookies()).delete(TOKEN_COOKIE);
+  redirect('/login');
+}
+
+// ---------- Cửa hàng ----------
+
+/** Chuyển FormData của form shop → body API (chuỗi rỗng = bỏ trống). */
+function tenantBody(form: FormData) {
+  const text = (k: string) => {
+    const v = form.get(k);
+    return typeof v === 'string' ? v.trim() : undefined;
+  };
+  return {
+    code: text('code'),
+    name: text('name'),
+    ownerName: text('ownerName') || null,
+    phone: text('phone') || null,
+    email: text('email') || null,
+    address: text('address') || null,
+    province: text('province') || null,
+    note: text('note') || null,
+    tags: (text('tags') ?? '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+  };
+}
+
+export async function createTenant(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  let id: string;
+  try {
+    id = (await backend<Tenant>('/admin/tenants', { method: 'POST', body: tenantBody(form) })).id;
+  } catch (err) {
+    return toActionError(err, formValues(form));
+  }
+  revalidatePath('/admin/tenants');
+  redirect(`/admin/tenants/${id}?created=1`);
+}
+
+export async function updateTenant(id: string, _prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  try {
+    const status = form.get('status');
+    await backend<Tenant>(`/admin/tenants/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { ...tenantBody(form), ...(typeof status === 'string' && status ? { status } : {}) },
+    });
+  } catch (err) {
+    return toActionError(err, formValues(form));
+  }
+  revalidatePath('/admin/tenants');
+  revalidatePath(`/admin/tenants/${id}`);
+  return { ok: true, message: 'Đã lưu thông tin cửa hàng' };
+}
+
+// ---------- Gói cước ----------
+
+export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {
+  try {
+    await backend<Plan>(`/admin/plans/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath('/admin/plans');
+  return { ok: true, message: 'Đã lưu gói cước' };
+}
