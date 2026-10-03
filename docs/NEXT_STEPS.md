@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 97/97 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 98/98 pass (cần Postgres + apps/backend/.env)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -30,7 +30,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1. Backend 97/97 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1, K2. Backend 98/98 test.
 
 | Khối | Có gì |
 |---|---|
@@ -53,7 +53,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | # | Bước | Nhánh gợi ý | Ước lượng |
 |---|---|---|---|
 | 1 | ~~**K1** Bản cài Windows (electron-builder NSIS)~~ ✅ | `feat/desktop-installer` | xong |
-| 2 | **K2** Tự cập nhật app (electron-updater) | `feat/desktop-auto-update` | vừa |
+| 2 | ~~**K2** Tự cập nhật app (electron-updater)~~ ✅ | `feat/desktop-auto-update` | xong |
 | 3 | **K3** Triển khai backend + web + sao lưu Postgres | `feat/deploy` | vừa |
 | 4 | **K4** Log lỗi & sao lưu SQLite tự động trên desktop | `feat/desktop-ops` | nhỏ |
 | 5 | **L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn) | `feat/web-admin-dashboard` | nhỏ |
@@ -78,7 +78,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - ❓ Ký số code-signing (chống SmartScreen): cần chứng thư — chủ dự án quyết; tạm thời bỏ qua, ghi hướng dẫn "More info → Run anyway".
 - Kiểm: cài trên máy sạch / Windows Sandbox → kích hoạt → bán 1 đơn → in bill.
 
-### K2 — Tự cập nhật (electron-updater)
+### K2 — Tự cập nhật (electron-updater) ✅ (xong — xem [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md) mục 3)
 - Nguồn cập nhật: **generic provider** trỏ về backend hoặc thư mục tĩnh (`/updates/latest.yml` + file `.exe`), không dùng GitHub vì repo không có remote.
 - Kiểm cập nhật lúc mở app + mỗi 6 giờ; tải nền; **chỉ cài khi không có đơn đang bán** (dùng chung cờ `beginSale` của license — không khoá / khởi động lại giữa đơn).
 - UI: banner "Có bản mới x.y.z — Cài khi đóng app / Cài ngay".
@@ -136,4 +136,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? Có muốn Docker không?
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K1 đã xong, mặc định đề xuất **K2**.
+5. Bước tiếp theo bắt đầu từ đâu — K1, K2 đã xong, tiếp theo **K3**.

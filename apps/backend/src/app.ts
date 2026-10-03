@@ -1,5 +1,8 @@
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
+import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { errorHandler, HttpError } from './http/errors.js';
 import { activationRouter } from './modules/activation.js';
@@ -32,6 +35,19 @@ export function createApp() {
       res.status(503).json({ ok: false, db: 'down' });
     }
   });
+
+  // Bản cập nhật app desktop (electron-updater, nguồn generic). latest.yml không cache để máy POS thấy bản mới ngay.
+  const updatesDir = isAbsolute(config.UPDATES_DIR)
+    ? config.UPDATES_DIR
+    : resolve(fileURLToPath(new URL('..', import.meta.url)), config.UPDATES_DIR);
+  app.use(
+    '/updates',
+    express.static(updatesDir, {
+      index: false,
+      dotfiles: 'ignore',
+      setHeaders: (res, path) => res.setHeader('cache-control', path.endsWith('.yml') ? 'no-cache' : 'public, max-age=86400'),
+    }),
+  );
 
   app.use('/admin/auth', adminAuthRouter);
   app.use('/admin/tenants', tenantsRouter);

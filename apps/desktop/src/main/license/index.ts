@@ -169,6 +169,16 @@ export function assertCanCheckout(): void {
   saleAllowedUntil = 0; // suất bán dùng một lần — đơn sau phải kiểm lại
 }
 
+/** Giỏ hàng trống (xoá giỏ / thanh toán xong) → trả suất bán. */
+export function endSale(): void {
+  saleAllowedUntil = 0;
+}
+
+/** Đang có đơn dở trên quầy (đã thêm món, chưa thanh toán / xoá giỏ) — không được khởi động lại app để cài bản mới. */
+export function saleInProgress(): boolean {
+  return Date.now() < saleAllowedUntil;
+}
+
 /** In hoá đơn: chặn khi đang khoá; vẫn cho in đơn vừa bán xong (≤ 1 giờ) để hoàn tất đơn đang dở. */
 export function assertCanPrint(orderCreatedAt: string): void {
   const s = getLicenseState();

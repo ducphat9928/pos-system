@@ -77,6 +77,11 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     focusSearch();
   }, [active, loadSummary]);
 
+  // Giỏ trống (xoá giỏ / bỏ hết món / thanh toán xong) → hết "đơn đang bán", cho phép cài bản cập nhật.
+  useEffect(() => {
+    if (cart.lines.length === 0) void window.pos.license.endSale();
+  }, [cart.lines.length]);
+
   const onAdd = async (product: Product, serial?: ProductSerial) => {
     // Món đầu tiên của đơn → xin "suất bán". Đã vào đơn thì không bao giờ bị khoá giữa chừng.
     if (cart.lines.length === 0) {

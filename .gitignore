@@ -13,3 +13,6 @@ release/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Bản cài desktop phát hành cho tự cập nhật (apps/backend/updates)
+apps/backend/updates/

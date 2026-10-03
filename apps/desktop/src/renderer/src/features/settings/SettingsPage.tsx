@@ -11,6 +11,7 @@ import { LicenseCard } from '../license/LicenseCard';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { DataExportCard } from './DataExportCard';
 import { SyncCard } from './SyncCard';
+import { UpdateCard } from '../updates/UpdateCard';
 import './settings.css';
 
 const SAMPLE_AMOUNT = 10_000;
@@ -159,6 +160,7 @@ export function SettingsPage() {
         <SpeakerSettingsCard />
         <SyncCard />
         <DataExportCard />
+        <UpdateCard />
       </Stack>
     </div>
   );
