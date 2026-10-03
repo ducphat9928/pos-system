@@ -16,6 +16,7 @@ import {
   type Tenant,
 } from '@/lib/types';
 import { EditTenantForm } from './EditTenantForm';
+import { EmergencyUnlockButton } from './EmergencyUnlockButton';
 import { PosDevicesCard } from './PosDevicesCard';
 import { SubscribeButton } from './SubscribeButton';
 
@@ -60,6 +61,12 @@ export default async function TenantDetailPage({
           </span>
         }
         subtitle={<span className="mono">{tenant.code}</span>}
+        actions={
+          tenant.status !== 'cancelled' &&
+          tenant.status !== 'lead' && (
+            <EmergencyUnlockButton tenantId={tenant.id} locked={['soft_locked', 'suspended', 'archived'].includes(tenant.status)} />
+          )
+        }
       />
 
       <div className="detail-grid">
