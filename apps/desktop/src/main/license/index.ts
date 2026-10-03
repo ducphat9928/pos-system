@@ -1,7 +1,7 @@
 import { hostname, platform, release } from 'node:os';
 import { app } from 'electron';
 import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
-import type { LicenseState } from '@shared/ipc';
+import type { LicenseState, PosBilling } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@shared/license-phase';
 import { getDb, getDeviceId, nowIso } from '../db/database';
 import { verifyLicenseToken } from './verify';
@@ -142,6 +142,35 @@ export async function refreshLicense(): Promise<LicenseState> {
   else if (status === 403) setSetting(K.revoked, '1'); // Admin đã thu hồi máy
   else throw new Error(String(data['error'] ?? `Làm mới license thất bại (${status})`));
   return getLicenseState();
+}
+
+/** Gọi API /pos/billing* bằng license của máy này. */
+async function billingRequest(method: 'GET' | 'POST', path: string, body?: unknown): Promise<PosBilling> {
+  const token = getSetting(K.token);
+  if (!token) throw new Error('Máy chưa kích hoạt');
+  let res: Response;
+  try {
+    res = await fetch(`${serverUrl()}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-device-id': getDeviceId() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error('Không kết nối được máy chủ — cần Internet để gia hạn.');
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 403) setSetting(K.revoked, '1');
+  if (!res.ok) throw new Error(String(data['error'] ?? `Lỗi máy chủ (${res.status})`));
+  return data as unknown as PosBilling;
+}
+
+export function getBilling(): Promise<PosBilling> {
+  return billingRequest('GET', '/pos/billing');
+}
+
+export function renew(opts: { planCode?: string; billingCycle?: 'monthly' | 'semiannual' | 'yearly' } = {}): Promise<PosBilling> {
+  return billingRequest('POST', '/pos/billing/renew', opts);
 }
 
 const AUTO_REFRESH_MS = 6 * 60 * 60_000;

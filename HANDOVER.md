@@ -117,3 +117,11 @@ pos-system/
   - **Desktop đang dùng thật cần kích hoạt** khi mở bản mới: tạo cửa hàng của bạn trên Web Admin → cấp mã → nhập vào app.
   - Node 20 in cảnh báo "Ed25519 Web Crypto is experimental" ở backend — vô hại, hết khi lên Node 22+.
   - Tiếp theo: D2 — khoá theo giai đoạn hết hạn (banner, khoá mềm, khoá cứng, mã mở khoá khẩn cấp, holiday_windows) hoặc E — hoá đơn cước + VietQR + webhook.
+- 2026-10-03: Bước E xong — thu tiền cước tự động.
+  - VietQR + danh sách ngân hàng chuyển vào `@pos/shared-types`; `VietQrImage` vào `@pos/ui` (desktop & web dùng chung).
+  - Backend: migration 003 (`invoices`, `invoice_items`, `billing_payments`, `bank_transactions`). Mã hoá đơn `INV` + yyMM + 5 số = nội dung chuyển khoản. Nghiệp vụ ở `src/billing/service.ts`: gói chỉ có hiệu lực khi thu đủ; gia hạn đúng hạn nối tiếp từ hạn cũ, quá hạn > 8 ngày / hết dùng thử / đổi gói thì tính từ lúc trả; đổi gói giữa kỳ trừ tiền cũ chưa dùng. Job mỗi giờ tạo hoá đơn gia hạn trước hạn 7 ngày.
+  - Webhook SePay `POST /webhooks/sepay` (header `Authorization: Apikey <SEPAY_API_KEY>`): chống trùng theo mã giao dịch, tìm `INV…` trong nội dung → gạch nợ; `HD…` → đánh dấu đơn POS (bước F); không khớp → màn Đối soát.
+  - **Cần cấu hình trước khi thu tiền thật** trong `apps/backend/.env`: `BILLING_BANK_BIN`, `BILLING_ACCOUNT_NO`, `BILLING_ACCOUNT_NAME` (tài khoản nhận cước) và `SEPAY_API_KEY`; trên my.sepay.vn đặt webhook trỏ về `https://<tên miền>/webhooks/sepay` (cần backend có tên miền public — làm khi lên VPS).
+  - Web Admin: Hoá đơn cước, Đối soát, nút Đăng ký/Gia hạn gói ở trang cửa hàng. Desktop: nút Gia hạn trong thẻ Bản quyền → QR → tự báo thành công khi tiền về (kiểm tra mỗi 5 giây).
+  - Test backend: 46/46. Biến môi trường test tách ở `apps/backend/src/testing/env.ts`.
+  - Tiếp theo: D2 — khoá theo giai đoạn hết hạn.

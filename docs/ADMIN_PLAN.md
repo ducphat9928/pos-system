@@ -306,14 +306,15 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [ ] Mã mở khoá khẩn cấp 72 giờ: Admin cấp, desktop kiểm chữ ký offline, ghi `audit_logs`
   - [ ] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
   - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
-- [ ] **E** Hoá đơn cước + VietQR + webhook — kèm kịch bản mở khoá tự động (mục 11.5)
+- [x] **E** Hoá đơn cước + VietQR + webhook SePay + đối soát + gia hạn trên desktop (mục 11.5) — `feat/backend-billing`, `feat/backend-bank-webhook`, `feat/web-billing`, `feat/desktop-renewal`
+  - [ ] Còn lại: đẩy realtime (WebSocket) xuống desktop thay cho kiểm tra 5 giây; Zalo ZNS/SMS cảm ơn
 - [ ] **F** Webhook xác nhận đơn POS + loa TTS
 - [ ] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt")
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):
   - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
   - [x] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1 (đã có: serialTracking; các cờ khác gắn khi làm tính năng tương ứng)
-  - [ ] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
+  - [x] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
   - [ ] Trang giá trên web landing (2 tab ngành, combo phần cứng) — cùng C
   - [ ] Video / tài liệu hướng dẫn cài đặt 3 phút — khi đóng gói bản cài
 - [ ] **I** Ngành F&B / Spa: sơ đồ bàn, order tại bàn, phiếu bếp, KDS, định lượng, hoa hồng thợ — sau khi bản Bán lẻ có khách trả tiền ổn định
@@ -339,7 +340,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 3. **Giá & giới hạn từng gói** Starter / Pro / Enterprise (số máy POS, nhân viên, tính năng nào).
 4. ~~Số ngày trial, ân hạn, offline tối đa~~ → ✅ trial 14 ngày; ân hạn/khoá theo mục 5.2; offline không giới hạn (desktop tự tính mốc theo token).
 5. ~~Bán đứt hay cho thuê thiết bị?~~ → ✅ **Đã chốt (giữ nguyên sau mục 11):** chỉ bán đứt; cân nhắc cho thuê khi có 20–30 shop ổn định.
-6. Nhà cung cấp webhook ngân hàng: **SePay**, **Casso**, hay API ngân hàng trực tiếp?
+6. ~~Nhà cung cấp webhook ngân hàng~~ → ✅ dùng **SePay** trước (`POST /webhooks/sepay`); lớp chuyển đổi `BankEvent` tách riêng để thêm Casso sau.
 7. Hosting backend: VPS (ở đâu), tên miền?
 8. Có cần **xuất hoá đơn GTGT điện tử** cho khách không?
 

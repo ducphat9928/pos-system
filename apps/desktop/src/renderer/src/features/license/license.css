@@ -62,6 +62,23 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+.renew-pay {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+.renew-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  text-align: center;
+  color: var(--success);
+}
+.renew-done h3 {
+  color: var(--text);
+}
 .license-days {
   font-size: 28px;
   font-weight: 700;
