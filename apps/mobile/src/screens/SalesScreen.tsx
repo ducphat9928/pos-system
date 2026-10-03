@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Banknote, Minus, Plus, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import type { Product, ProductSerial } from '@pos/shared-types';
+import { Alert, Button, formatVnd, Input, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
+import type { CheckoutResult, OrderDetail, ShopSettings } from '@shared/ipc';
+import { lineTotal, useCart, type Cart } from '../../../desktop/src/renderer/src/features/sales/useCart';
+import { pos } from '../api';
+import { Scanner } from '../components/Scanner';
+import { Sheet } from '../components/Sheet';
+import { Thumb } from '../components/Thumb';
+import { printReceipt } from '../print';
+import { QrPaySheet } from './QrPaySheet';
+
+/** Gợi ý tiền khách đưa: đúng tiền, rồi làm tròn lên 50k / 100k / 500k (giống desktop). */
+function cashSuggestions(total: number): number[] {
+  if (total <= 0) return [];
+  const ups = [50_000, 100_000, 200_000, 500_000].map((step) => Math.ceil(total / step) * step);
+  return [...new Set([total, ...ups])].slice(0, 4);
+}
+
+const GRID_LIMIT = 60;
+
+/**
+ * Màn bán hàng mobile (bước M3): lưới chọn nhanh (sản phẩm ghim trước) + tìm / quét camera → giỏ → tiền mặt / VietQR.
+ * Cùng hàm checkout của desktop chạy trong Worker — đơn, tồn kho, serial, lô FEFO giống hệt máy tính tiền.
+ */
+export function SalesScreen({ settings, canSell }: { settings: ShopSettings; canSell: boolean }) {
+  const toast = useToast();
+  const cart = useCart();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [text, setText] = useState('');
+  const [results, setResults] = useState<Product[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [serialFor, setSerialFor] = useState<Product | null>(null);
+  const query = useDebouncedValue(text.trim(), 150);
+
+  const loadProducts = useCallback(() => {
+    void pos.products.list().then((list) => {
+      const sellable = list.filter((p) => p.isActive);
+      sellable.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, 'vi'));
+      setProducts(sellable);
+    });
+  }, []);
+
+  useEffect(() => {
+    loadProducts();
+    // Máy khác vừa thêm / sửa sản phẩm → đồng bộ kéo về; làm mới lưới định kỳ cho nhẹ
+    const t = setInterval(loadProducts, 30_000);
+    return () => clearInterval(t);
+  }, [loadProducts]);
+
+  useEffect(() => {
+    if (!query) return setResults(null);
+    let cancelled = false;
+    void pos.products.list({ search: query }).then((r) => !cancelled && setResults(r.filter((p) => p.isActive).slice(0, 30)));
+    return () => {
+      cancelled = true;
+    };
+  }, [query]);
+
+  const add = useCallback(
+    async (product: Product, serial: ProductSerial | null = null) => {
+      if (!canSell) return toast.error('Gói cước đã hết hạn — chưa tạo được đơn mới.');
+      if (product.trackingMode === 'serial' && !serial) return setSerialFor(product);
+      if (cart.lines.length === 0) {
+        const r = await pos.license.beginSale();
+        if (!r.ok) return toast.error(r.reason ?? 'Chưa được bán hàng');
+      }
+      cart.add(product, serial);
+      navigator.vibrate?.(20);
+    },
+    [canSell, cart, toast],
+  );
+
+  /** Mã quét / gõ: serial → mã vạch / SKU khớp chính xác → kết quả duy nhất (giống ô quét desktop). */
+  const addByCode = useCallback(
+    async (code: string) => {
+      const q = code.trim();
+      if (!q) return;
+      const serial = await pos.stock.findSerial(q);
+      if (serial) {
+        if (serial.status !== 'in_stock') return toast.error(`Serial ${serial.serial} không còn trong kho`);
+        if (cart.serialIds.has(serial.id)) return toast.error(`Serial ${serial.serial} đã có trong giỏ`);
+        const p = await pos.products.get(serial.productId);
+        if (p) return add(p, serial);
+      }
+      const list = await pos.products.list({ search: q });
+      const pick = list.find((p) => p.barcode === q || p.sku === q.toUpperCase()) ?? (list.length === 1 ? list[0] : undefined);
+      if (pick) {
+        setText('');
+        return add(pick);
+      }
+      if (list.length === 0) toast.error(`Không tìm thấy sản phẩm "${q}"`);
+      else setText(q);
+    },
+    [add, cart.serialIds, toast],
+  );
+
+  const shown = results ?? products.slice(0, GRID_LIMIT);
+  const qtyInCart = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of cart.lines) m.set(l.product.id, (m.get(l.product.id) ?? 0) + l.qty);
+    return m;
+  }, [cart.lines]);
+
+  return (
+    <div className="m-sales">
+      <div className="m-sales__search">
+        <Input
+          icon={Search}
+          placeholder="Tìm tên, mã vạch, SKU…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void addByCode(text);
+          }}
+          right={
+            text ? (
+              <button type="button" className="m-icon-btn" onClick={() => setText('')} aria-label="Xoá">
+                <X size={18} />
+              </button>
+            ) : undefined
+          }
+          enterKeyHint="search"
+        />
+        <Button variant="secondary" icon={ScanBarcode} onClick={() => setScanning(true)} aria-label="Quét mã" />
+      </div>
+
+      {!canSell && <Alert tone="warning">Gói cước đã hết hạn — chưa tạo được đơn mới. Chủ shop gia hạn ở Cổng chủ shop.</Alert>}
+
+      {shown.length === 0 ? (
+        <div className="m-empty m-muted">{results ? 'Không có sản phẩm khớp' : 'Chưa có sản phẩm — thêm ở máy tính tiền, đồng bộ sẽ tự kéo về.'}</div>
+      ) : (
+        <div className="m-grid">
+          {shown.map((p) => {
+            const inCart = qtyInCart.get(p.id) ?? 0;
+            const out = !p.isService && p.trackingMode === 'quantity' && p.stockQty - inCart <= 0;
+            return (
+              <button key={p.id} type="button" className="m-tile" onClick={() => void add(p)}>
+                {inCart > 0 && <span className="m-tile__badge">{inCart}</span>}
+                <Thumb image={p.image} service={p.isService} size={56} />
+                <span className="m-tile__name">{p.name}</span>
+                <span className="m-tile__price">{formatVnd(p.salePrice)}</span>
+                {!p.isService && <span className={out ? 'm-tile__stock m-tile__stock--out' : 'm-tile__stock'}>Tồn {p.stockQty}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!results && products.length > GRID_LIMIT && <p className="m-muted m-small m-center-text">Còn {products.length - GRID_LIMIT} sản phẩm — tìm hoặc quét mã để thêm.</p>}
+
+      {cart.lines.length > 0 && (
+        <button type="button" className="m-cartbar" onClick={() => setCartOpen(true)}>
+          <ShoppingCart size={20} />
+          <span>{cart.itemCount} món</span>
+          <b>{formatVnd(cart.subtotal)} ₫</b>
+          <span className="m-cartbar__go">Thanh toán ›</span>
+        </button>
+      )}
+
+      {scanning && (
+        <Scanner
+          continuous
+          onClose={() => setScanning(false)}
+          onCode={(code) => {
+            void addByCode(code);
+          }}
+        />
+      )}
+      {serialFor && (
+        <SerialSheet
+          product={serialFor}
+          exclude={cart.serialIds}
+          onClose={() => setSerialFor(null)}
+          onPick={(s) => {
+            const p = serialFor;
+            setSerialFor(null);
+            void add(p, s);
+          }}
+        />
+      )}
+      {cartOpen && <CheckoutSheet cart={cart} settings={settings} onClose={() => setCartOpen(false)} onDone={loadProducts} />}
+    </div>
+  );
+}
+
+function SerialSheet({ product, exclude, onPick, onClose }: { product: Product; exclude: Set<string>; onPick: (s: ProductSerial) => void; onClose: () => void }) {
+  const [list, setList] = useState<ProductSerial[] | null>(null);
+  useEffect(() => {
+    void pos.stock.listSerials(product.id, 'in_stock').then((r) => setList(r.filter((s) => !exclude.has(s.id))));
+  }, [product.id, exclude]);
+  return (
+    <Sheet title={`Chọn serial — ${product.name}`} onClose={onClose}>
+      {list === null ? (
+        <p className="m-muted">Đang tải…</p>
+      ) : list.length === 0 ? (
+        <Alert tone="warning">Hết hàng — không còn serial nào trong kho.</Alert>
+      ) : (
+        <div className="m-list">
+          {list.map((s) => (
+            <button key={s.id} type="button" className="m-list__row" onClick={() => onPick(s)}>
+              <span className="mono">{s.serial}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+type Step = { kind: 'cart' } | { kind: 'qr'; detail: OrderDetail } | { kind: 'done'; result: CheckoutResult | OrderDetail; received?: number };
+
+function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settings: ShopSettings; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [step, setStep] = useState<Step>({ kind: 'cart' });
+  const [discount, setDiscount] = useState(0);
+  const [received, setReceived] = useState(0);
+  const [busy, setBusy] = useState<'cash' | 'vietqr' | null>(null);
+  const bankReady = !!(settings.bankBin && settings.bankAccountNo);
+
+  const orderDiscount = Math.min(discount, cart.subtotal);
+  const total = cart.subtotal - orderDiscount;
+  const paidWith = received || total;
+
+  async function pay(method: 'cash' | 'vietqr') {
+    if (busy) return;
+    if (method === 'cash' && paidWith < total) return toast.error('Khách đưa chưa đủ tiền');
+    setBusy(method);
+    try {
+      const result = await pos.orders.checkout({
+        items: cart.toCheckoutItems(),
+        customerId: null,
+        discount: orderDiscount,
+        payment: method === 'cash' ? { method: 'cash', received: paidWith } : { method: 'vietqr' },
+      });
+      cart.clear();
+      void pos.license.endSale();
+      onDone();
+      setStep(method === 'cash' ? { kind: 'done', result, received: paidWith } : { kind: 'qr', detail: result });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function close() {
+    if (cart.lines.length === 0 && step.kind === 'cart') void pos.license.endSale();
+    onClose();
+  }
+
+  if (step.kind === 'qr') {
+    return (
+      <QrPaySheet
+        detail={step.detail}
+        settings={settings}
+        onPaid={(d) => setStep({ kind: 'done', result: d })}
+        onCancelled={() => {
+          toast.success('Đã huỷ đơn, hàng đã trả về kho');
+          onDone();
+          onClose();
+        }}
+      />
+    );
+  }
+
+  if (step.kind === 'done') {
+    const { result } = step;
+    const change = step.received !== undefined ? step.received - result.order.total : 0;
+    return (
+      <Sheet
+        title="Thanh toán xong"
+        onClose={onClose}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              block
+              onClick={() =>
+                void printReceipt(result, settings, step.received !== undefined ? { cash: { received: step.received, change } } : {}).catch((e: Error) => toast.error(e.message))
+              }
+            >
+              In hoá đơn
+            </Button>
+            <Button block onClick={onClose}>
+              Đơn mới
+            </Button>
+          </>
+        }
+      >
+        <div className="m-done">
+          <div className="m-done__code">Đơn {result.order.code}</div>
+          <div className="m-done__total">{formatVnd(result.order.total)} ₫</div>
+          {change > 0 && (
+            <div className="m-done__change">
+              Tiền thừa trả khách: <b>{formatVnd(change)} ₫</b>
+            </div>
+          )}
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet
+      title={`Giỏ hàng · ${cart.itemCount} món`}
+      onClose={close}
+      footer={
+        <div className="m-pay">
+          <Button variant="success" size="lg" icon={Banknote} block loading={busy === 'cash'} disabled={!cart.lines.length || !!busy} onClick={() => void pay('cash')}>
+            Tiền mặt
+          </Button>
+          <Button size="lg" icon={QrCode} block loading={busy === 'vietqr'} disabled={!cart.lines.length || !bankReady || !!busy} onClick={() => void pay('vietqr')}>
+            Chuyển khoản
+          </Button>
+        </div>
+      }
+    >
+      {cart.lines.length === 0 ? (
+        <p className="m-muted">Giỏ hàng trống.</p>
+      ) : (
+        <div className="m-cart">
+          {cart.lines.map((l) => (
+            <div key={l.key} className="m-cart__line">
+              <Thumb image={l.product.image} service={l.product.isService} size={40} />
+              <div className="m-cart__info">
+                <div className="m-cart__name">{l.product.name}</div>
+                <div className="m-muted m-small">
+                  {l.serial ? <span className="mono">S/N {l.serial.serial}</span> : `${formatVnd(l.unitPrice)} ₫`}
+                </div>
+              </div>
+              {l.serial ? (
+                <button type="button" className="m-icon-btn" onClick={() => cart.remove(l.key)} aria-label="Bỏ">
+                  <Trash2 size={18} />
+                </button>
+              ) : (
+                <div className="m-stepper">
+                  <button type="button" onClick={() => (l.qty <= 1 ? cart.remove(l.key) : cart.update(l.key, { qty: l.qty - 1 }))} aria-label="Bớt">
+                    {l.qty <= 1 ? <Trash2 size={16} /> : <Minus size={16} />}
+                  </button>
+                  <span>{l.qty}</span>
+                  <button type="button" onClick={() => cart.update(l.key, { qty: l.qty + 1 })} aria-label="Thêm">
+                    <Plus size={16} />
+                  </button>
+                </div>
+              )}
+              <div className="m-cart__total">{formatVnd(lineTotal(l))}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="m-pay-rows">
+        <div className="m-pay-row">
+          <span className="m-muted">Tạm tính</span>
+          <span>{formatVnd(cart.subtotal)} ₫</span>
+        </div>
+        <div className="m-pay-row">
+          <span className="m-muted">Giảm giá đơn</span>
+          <div style={{ width: 140 }}>
+            <MoneyInput value={discount} onChange={setDiscount} placeholder="0" inputMode="numeric" />
+          </div>
+        </div>
+        <div className="m-pay-row m-pay-row--total">
+          <span>Khách trả</span>
+          <b>{formatVnd(total)} ₫</b>
+        </div>
+        <div className="m-pay-row">
+          <span className="m-muted">Khách đưa (tiền mặt)</span>
+          <div style={{ width: 140 }}>
+            <MoneyInput value={received} onChange={setReceived} placeholder={formatVnd(total)} inputMode="numeric" />
+          </div>
+        </div>
+        <div className="m-chips">
+          {cashSuggestions(total).map((v) => (
+            <button key={v} type="button" className={received === v ? 'm-chip m-chip--on' : 'm-chip'} onClick={() => setReceived(v)}>
+              {formatVnd(v)}
+            </button>
+          ))}
+        </div>
+        {paidWith > total && (
+          <div className="m-pay-row">
+            <span className="m-muted">Tiền thừa</span>
+            <b>{formatVnd(paidWith - total)} ₫</b>
+          </div>
+        )}
+        {!bankReady && <p className="m-muted m-small">Chuyển khoản cần tài khoản ngân hàng của shop — cài ở tab Thêm → Cửa hàng &amp; hoá đơn.</p>}
+      </div>
+    </Sheet>
+  );
+}

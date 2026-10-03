@@ -11,14 +11,33 @@ type Row = Record<string, SQLInputValue>;
 let sqlite3: Sqlite3Static | null = null;
 let pool: SAHPoolUtil | null = null;
 
+const LOCK_WAIT_MS = 8_000;
+
+/**
+ * Giữ khoá "pos-db" suốt đời Worker. SAH pool chỉ cho MỘT kết nối; nếu mở khi tab khác đang giữ file,
+ * sqlite-wasm coi là cài lỗi và gọi removeVfs() — xoá cả thư mục dữ liệu nếu đúng lúc tab kia vừa nhả.
+ * Chờ khoá trước (tải lại trang: tab cũ nhả khoá khi Worker tắt) để không bao giờ đi vào nhánh đó.
+ */
+function acquireDbLock(): Promise<void> {
+  if (!navigator.locks) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    navigator.locks
+      .request('pos-db', { signal: AbortSignal.timeout(LOCK_WAIT_MS) }, () => {
+        resolve();
+        return new Promise<never>(() => undefined); // không bao giờ nhả — Worker tắt thì trình duyệt tự nhả
+      })
+      .catch(() => reject(new Error('App đang mở ở tab hoặc cửa sổ khác. Đóng bớt rồi tải lại trang.')));
+  });
+}
+
 export async function initSqlite(): Promise<void> {
   if (pool) return;
+  await acquireDbLock();
   sqlite3 = await sqlite3InitModule();
   try {
     pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'pos-pool', initialCapacity: 6 });
   } catch (err) {
-    // SAH pool chỉ cho một kết nối: tab khác đang mở app → không lấy được file
-    throw new Error(`Không mở được bộ nhớ của app (${(err as Error).message}). Đóng các tab khác đang mở app rồi tải lại.`);
+    throw new Error(`Không mở được bộ nhớ của app (${(err as Error).message}). Tải lại trang; nếu vẫn lỗi, khởi động lại trình duyệt.`);
   }
 }
 
