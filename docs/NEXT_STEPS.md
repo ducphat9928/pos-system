@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 109/109 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 110/110 pass (cần Postgres + apps/backend/.env)
 pnpm test:desktop               # kỳ vọng 13/13 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 109/109 test, desktop 13/13.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 13/13.
 
 | Khối | Có gì |
 |---|---|

@@ -1341,6 +1341,27 @@ describe('Cổng chủ shop /portal', () => {
     );
     assert.equal((await portal(otherToken, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02')).body.revenue, 0);
     assert.equal((await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-05&to=2026-10-01')).status, 400);
+    assert.equal((await portal(owner.token, 'GET', '/portal/reports/sales?from=2025-01-01&to=2026-10-01')).status, 400, 'tối đa 1 năm');
+  });
+
+  test('chi tiết một ngày: mặt hàng đã bán + danh sách đơn (giờ VN, bỏ đơn huỷ)', async () => {
+    const d1 = (await portal(owner.token, 'GET', '/portal/reports/day?date=2026-10-01')).body;
+    assert.deepEqual([d1.revenue, d1.orderCount], [500000, 2]);
+    assert.deepEqual(d1.items, [
+      { name: 'RAM 16GB', qty: 2, revenue: 300000 },
+      { name: 'Cáp HDMI', qty: 4, revenue: 200000 },
+    ]);
+    assert.deepEqual(
+      d1.orders.map((o: any) => [o.code, o.total, o.itemCount, o.method]),
+      [
+        ['HD261001010001', 300000, 1, 'cash'],
+        ['HD261001010002', 200000, 1, 'vietqr'],
+      ],
+    );
+    const d2 = (await portal(owner.token, 'GET', '/portal/reports/day?date=2026-10-02')).body;
+    assert.deepEqual(d2.items.map((i: any) => i.name), ['RAM 16GB'], 'đơn huỷ (VGA) không tính');
+    assert.equal((await portal(otherToken, 'GET', '/portal/reports/day?date=2026-10-01')).body.orderCount, 0);
+    assert.equal((await portal(owner.token, 'GET', '/portal/reports/day?date=01-10-2026')).status, 400);
   });
 
   test('Admin khoá tài khoản → token đang dùng bị chặn ngay; cấp lại mật khẩu', async () => {
