@@ -1,0 +1,59 @@
+import type { ID, ISODateString } from './common.js';
+
+/** Trạng thái shop ở backend (ADMIN_PLAN mục 5.2). */
+export type TenantStatus = 'lead' | 'trial' | 'active' | 'overdue_grace' | 'soft_locked' | 'suspended' | 'archived' | 'cancelled';
+
+export interface PlanLimits {
+  maxPosDevices: number;
+  maxStaff: number;
+  /** null = không giới hạn. */
+  maxProducts: number | null;
+}
+
+export interface PlanFeatures {
+  serialTracking: boolean;
+  batchExpiry: boolean;
+  cloudSync: boolean;
+  bankWebhook: boolean;
+  tts: boolean;
+  zaloOa: boolean;
+  tableMap: boolean;
+  kitchenPrint: boolean;
+  kds: boolean;
+  recipes: boolean;
+  commissions: boolean;
+}
+
+/**
+ * Nội dung license token (JWS ký Ed25519, header alg "EdDSA").
+ * Desktop tự kiểm chữ ký bằng public key nhúng trong app → dùng được khi offline.
+ * Không có `exp`: hết hạn tính theo `periodEnd` (ADMIN_PLAN mục 5.2), app vẫn mở được để xem dữ liệu.
+ */
+export interface LicenseClaims {
+  iss: 'pos-backend';
+  aud: 'pos-desktop';
+  /** id bản ghi pos_installations */
+  sub: ID;
+  iat: number;
+  tenant: { id: ID; code: string; name: string; status: TenantStatus };
+  /** device_id của máy desktop (bảng settings) — token chỉ dùng được trên đúng máy này. */
+  deviceId: ID;
+  plan: { code: string; name: string; billingCycle: 'monthly' | 'semiannual' | 'yearly'; isTrial: boolean } | null;
+  /** Hết kỳ đã trả tiền / hết dùng thử. null = chưa có gói. */
+  periodEnd: ISODateString | null;
+  features: PlanFeatures;
+  limits: PlanLimits;
+}
+
+export interface ActivateRequest {
+  code: string;
+  deviceId: ID;
+  machineName?: string;
+  appVersion?: string;
+  os?: string;
+}
+
+export interface LicenseResponse {
+  token: string;
+  claims: LicenseClaims;
+}

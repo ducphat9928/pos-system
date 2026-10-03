@@ -15,6 +15,7 @@ const schema = z.object({
   APP_DB_USER: z.string().regex(/^[a-z_][a-z0-9_]*$/).default('pos_app'),
   APP_DB_PASSWORD: z.string().min(16, 'APP_DB_PASSWORD phải ≥ 16 ký tự'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET phải ≥ 32 ký tự'),
+  LICENSE_PRIVATE_KEY: z.string().min(64, 'Chưa có LICENSE_PRIVATE_KEY — chạy: pnpm --filter @pos/backend license:keygen'),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });
