@@ -19,6 +19,7 @@ import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
 import { enqueueNotification, sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
 import { toSmsText } from './notify/sms.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
+import { setZaloHttp } from './modules/zalo-login.js';
 import WebSocket from 'ws';
 
 let base = '';
@@ -1954,5 +1955,170 @@ describe('Gọi món QR tại bàn (bước I1+)', () => {
     assert.equal(m.body.open, false);
     assert.equal(m.body.items.length, 0);
     assert.equal((await pub('POST', token, { items: [{ productId: 'p-cf', qty: 1 }] })).status, 403);
+  });
+});
+
+describe('Đăng nhập Zalo (bước Z1)', () => {
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.end();
+    }
+  };
+  const call = (t: string, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}), ...extra },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
+  /** Zalo giả: code-X → access token tok-X → id Zalo "zzt-zalo-X". */
+  const calls: { url: string; headers: Record<string, string>; body: string }[] = [];
+  let savedSettings: unknown[] = [];
+  let tenantId = '';
+  let ownerToken = '';
+  let cashier = { email: '', password: '' };
+  const returnTo = 'http://localhost:3000/portal/account';
+
+  /** Bắt đầu → giả lập Zalo gọi về → trả Location sau callback. */
+  async function flow(app: string, code: string, opts: { bearer?: string; device?: unknown; extra?: Record<string, string> } = {}) {
+    const s = await call(opts.bearer ?? '', 'POST', '/auth/zalo/start', { app, returnTo, device: opts.device }, opts.extra);
+    assert.equal(s.status, 200, JSON.stringify(s.body));
+    const url = new URL(s.body.url);
+    const res = await fetch(`${base}/auth/zalo/callback?code=${code}&state=${url.searchParams.get('state')}`, { redirect: 'manual' });
+    assert.equal(res.status, 303);
+    return { start: url, location: new URL(res.headers.get('location')!) };
+  }
+
+  before(async () => {
+    savedSettings = await su("SELECT value FROM system_settings WHERE key = 'zalo_login'");
+    await su("DELETE FROM system_settings WHERE key = 'zalo_login'");
+    setZaloHttp(async (url, init) => {
+      const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
+      calls.push({ url: String(url), headers, body: String(init?.body ?? '') });
+      if (String(url).includes('access_token')) {
+        const code = new URLSearchParams(String(init?.body)).get('code')!;
+        if (code === 'bad') return new Response(JSON.stringify({ error: -14014, error_description: 'Invalid code' }));
+        return new Response(JSON.stringify({ access_token: `tok-${code}`, expires_in: '3600' }));
+      }
+      const tok = headers['access_token']!;
+      return new Response(JSON.stringify({ id: `zzt-zalo-${tok.slice(4)}`, name: `Zalo ${tok.slice(4)}`, picture: { data: { url: 'https://img/x.jpg' } } }));
+    });
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTZALO', name: 'Shop Zalo' })).body.id;
+    const email = `zzt-zalo-owner-${Date.now()}@example.com`;
+    const o = await api('POST', `/admin/tenants/${tenantId}/owners`, { email, name: 'Chủ Zalo' });
+    ownerToken = (await call('', 'POST', '/portal/auth/login', { email, password: o.body.password })).body.token;
+    const c = await call(ownerToken, 'POST', '/portal/staff', { email: `zzt-zalo-cashier-${Date.now()}@example.com`, name: 'Thu ngân Zalo' });
+    cashier = { email: c.body.email, password: c.body.password };
+  });
+
+  after(async () => {
+    setZaloHttp(null);
+    await su("DELETE FROM oauth_identities WHERE provider_user_id LIKE 'zzt-zalo-%'");
+    await su("DELETE FROM system_settings WHERE key = 'zalo_login'");
+    for (const r of savedSettings as { value: unknown }[]) {
+      await su("INSERT INTO system_settings (key, value) VALUES ('zalo_login', $1)", [JSON.stringify(r.value)]);
+    }
+  });
+
+  test('Admin cấu hình theo từng ứng dụng; secret mã hoá, không trả ra ngoài', async () => {
+    assert.deepEqual((await call('', 'GET', '/auth/zalo/apps')).body, { admin: false, portal: false, pos: false, tech: false });
+    assert.equal((await api('PUT', '/admin/integrations/zalo/portal', { enabled: true, appId: '111' })).status, 400);
+    assert.equal((await api('PUT', '/admin/integrations/zalo/portal', { enabled: true, appId: 'abc', secret: 's' })).status, 400);
+    const put = await api('PUT', '/admin/integrations/zalo/portal', { enabled: true, appId: '111', secret: 'portal-secret' });
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    assert.equal(put.body.hasSecret, true);
+    await api('PUT', '/admin/integrations/zalo/pos', { enabled: true, appId: '222', secret: 'pos-secret' });
+    await api('PUT', '/admin/integrations/zalo/admin', { enabled: true, appId: '333', secret: 'admin-secret' });
+    // Đổi App ID, bỏ trống secret = giữ secret cũ
+    assert.equal((await api('PUT', '/admin/integrations/zalo/admin', { enabled: true, appId: '334' })).body.hasSecret, true);
+    const cfg = (await api('GET', '/admin/integrations/zalo')).body;
+    assert.match(cfg.callbackUrl, /\/auth\/zalo\/callback$/);
+    assert.equal(JSON.stringify(cfg).includes('secret"'), false);
+    assert.deepEqual(
+      cfg.apps.map((a: any) => [a.app, a.enabled, a.appId, a.hasSecret]),
+      [['admin', true, '334', true], ['portal', true, '111', true], ['pos', true, '222', true], ['tech', false, '', false]],
+    );
+    const raw = JSON.stringify((await su("SELECT value FROM system_settings WHERE key = 'zalo_login'"))[0]);
+    assert.equal(raw.includes('portal-secret'), false);
+    assert.deepEqual((await call('', 'GET', '/auth/zalo/apps')).body, { admin: true, portal: true, pos: true, tech: false });
+    // Chủ shop không cấu hình được
+    assert.equal((await call(ownerToken, 'GET', '/admin/integrations/zalo')).status, 401);
+  });
+
+  test('Chặn: ứng dụng chưa bật, địa chỉ quay về lạ', async () => {
+    assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'tech', returnTo })).status, 400);
+    assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'portal', returnTo: 'https://evil.example/steal' })).status, 400);
+    assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'pos', returnTo })).status, 400); // thiếu thông tin máy
+  });
+
+  test('Chủ shop liên kết Zalo (PKCE) rồi đăng nhập Cổng chủ shop bằng Zalo', async () => {
+    calls.length = 0;
+    const { start, location } = await flow('portal', 'A', { bearer: ownerToken });
+    assert.equal(start.origin + start.pathname, 'https://oauth.zaloapp.com/v4/permission');
+    assert.equal(start.searchParams.get('app_id'), '111');
+    assert.equal(location.searchParams.get('zalo_linked'), '1');
+    // PKCE: verifier gửi lên Zalo khớp code_challenge; secret đi trong header
+    const tokenCall = calls.find((c) => c.url.includes('access_token'))!;
+    const verifier = new URLSearchParams(tokenCall.body).get('code_verifier')!;
+    assert.equal(createHash('sha256').update(verifier).digest('base64url'), start.searchParams.get('code_challenge'));
+    assert.equal(tokenCall.headers['secret_key'], 'portal-secret');
+    const link = await call(ownerToken, 'GET', '/auth/zalo/link?app=portal');
+    assert.deepEqual([link.body.linked, link.body.name], [true, 'Zalo A']);
+
+    const login = await flow('portal', 'A');
+    const ticket = login.location.searchParams.get('zalo_ticket')!;
+    assert.ok(ticket);
+    assert.equal(login.location.pathname, '/portal/account');
+    const r = await call('', 'POST', '/auth/zalo/redeem', { ticket });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await call(r.body.token, 'GET', '/portal/me')).status, 200);
+    // Ticket dùng một lần
+    assert.equal((await call('', 'POST', '/auth/zalo/redeem', { ticket })).status, 400);
+  });
+
+  test('Zalo chưa liên kết / Zalo từ chối / state lạ → báo lỗi, không cấp ticket', async () => {
+    const a = await flow('portal', 'B');
+    assert.equal(a.location.searchParams.get('zalo_ticket'), null);
+    assert.match(a.location.searchParams.get('zalo_error')!, /chưa liên kết/);
+    const b = await flow('portal', 'bad');
+    assert.match(b.location.searchParams.get('zalo_error')!, /từ chối/);
+    assert.equal((await fetch(`${base}/auth/zalo/callback?code=A&state=khong-co`, { redirect: 'manual' })).status, 400);
+    // Một Zalo không liên kết được cho hai người
+    const admin = await flow('portal', 'A', { bearer: ownerToken });
+    assert.equal(admin.location.searchParams.get('zalo_linked'), '1'); // liên kết lại chính mình: được
+  });
+
+  test('Thu ngân: liên kết trong app bán hàng rồi đăng nhập máy mới bằng Zalo (tự kích hoạt máy)', async () => {
+    const dev1 = randomUUID();
+    const pw = await call('', 'POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: dev1 });
+    assert.equal(pw.status, 200, JSON.stringify(pw.body));
+    const linked = await flow('pos', 'C', { bearer: pw.body.token, extra: { 'x-device-id': dev1 } });
+    assert.equal(linked.location.searchParams.get('zalo_linked'), '1');
+    // Thu ngân không vào được Cổng chủ shop bằng Zalo của app bán hàng (khác ứng dụng → chưa liên kết)
+    assert.match((await flow('portal', 'C')).location.searchParams.get('zalo_error')!, /chưa liên kết/);
+
+    const dev2 = randomUUID();
+    const login = await flow('pos', 'C', { device: { deviceId: dev2, machineName: 'Điện thoại thử' } });
+    const r = await call('', 'POST', '/auth/zalo/redeem', { ticket: login.location.searchParams.get('zalo_ticket') });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.claims.deviceId, dev2);
+    assert.equal(r.body.user.role, 'cashier');
+    const audit = await su("SELECT data FROM audit_logs WHERE action = 'pos.login' AND data->>'deviceId' = $1", [dev2]);
+    assert.equal(audit[0]?.data.via, 'zalo');
+  });
+
+  test('Admin liên kết / gỡ liên kết Zalo', async () => {
+    const l = await flow('admin', 'D', { bearer: token });
+    assert.equal(l.location.searchParams.get('zalo_linked'), '1');
+    const r = await call('', 'POST', '/auth/zalo/redeem', { ticket: (await flow('admin', 'D')).location.searchParams.get('zalo_ticket') });
+    assert.equal(r.body.user.role, 'super_admin');
+    assert.equal((await call(r.body.token, 'GET', '/admin/auth/me')).status, 200);
+    assert.equal((await call(token, 'DELETE', '/auth/zalo/link?app=admin')).status, 200);
+    assert.equal((await call(token, 'GET', '/auth/zalo/link?app=admin')).body.linked, false);
+    assert.match((await flow('admin', 'D')).location.searchParams.get('zalo_error')!, /chưa liên kết/);
   });
 });

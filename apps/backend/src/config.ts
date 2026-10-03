@@ -39,6 +39,8 @@ const schema = z.object({
   UPLOADS_DIR: z.string().default('uploads'),
   // Địa chỉ web công khai (trang gọi món QR tại bàn: <PUBLIC_WEB_URL>/order/<mã>). Bỏ trống = chưa in được mã QR bàn.
   PUBLIC_WEB_URL: z.string().regex(/^(https?:\/\/[^\s/]+(:\d+)?)?$/, 'PUBLIC_WEB_URL dạng https://ten-mien.vn (không có / ở cuối)').default(''),
+  // Địa chỉ công khai của backend (vd https://api.ten-mien.vn) — Zalo gọi về <PUBLIC_API_URL>/auth/zalo/callback. Bỏ trống = lấy theo request.
+  PUBLIC_API_URL: z.string().regex(/^(https?:\/\/[^\s/]+(:\d+)?)?$/, 'PUBLIC_API_URL dạng https://api.ten-mien.vn (không có / ở cuối)').default(''),
   // SMS dự phòng qua eSMS.vn khi Zalo ZNS lỗi / chưa cấu hình. Bỏ trống = không gửi SMS.
   ESMS_API_KEY: z.string().default(''),
   ESMS_SECRET_KEY: z.string().default(''),

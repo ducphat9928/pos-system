@@ -22,6 +22,7 @@ import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
 import { syncRouter } from './modules/sync.js';
+import { zaloAdminRouter, zaloLoginRouter } from './modules/zalo-login.js';
 import { tenantsRouter } from './modules/tenants.js';
 
 const posCors: express.RequestHandler = (req, res, next) => {
@@ -78,13 +79,15 @@ export function createApp() {
   app.use('/admin', notificationsRouter);
   app.use('/admin', overviewRouter);
   app.use('/admin', adminUsersRouter);
+  app.use('/admin/integrations', zaloAdminRouter);
   // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
-  app.use(['/pos', '/sync'], posCors);
+  app.use(['/pos', '/sync', '/auth'], posCors);
   app.use('/pos', posRouter);
   app.use('/pos', posQrRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);
   app.use('/public/order', publicOrderRouter);
+  app.use('/auth/zalo', zaloLoginRouter);
   app.use('/public', publicRouter);
   app.use('/webhooks', webhooksRouter);
 
