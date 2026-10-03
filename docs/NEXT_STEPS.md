@@ -12,7 +12,7 @@ git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
 pnpm test:backend               # kỳ vọng 110/110 pass (cần Postgres + apps/backend/.env)
-pnpm test:desktop               # kỳ vọng 16/16 — chạy bằng Node của Electron (node:sqlite)
+pnpm test:desktop               # kỳ vọng 19/19 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 16/16.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 19/19.
 
 | Khối | Có gì |
 |---|---|
@@ -64,7 +64,7 @@ Chủ dự án còn phải tự làm (không phải code):
 | Kiểm mẫu in không cần máy in | ✅ `POS_E2E_PRINT_DIR=<thư mục>` → lệnh in ghi PDF đúng khổ |
 | Thử trên máy in nhiệt thật (Xprinter / Epson TM) | ❌ **chưa** — chủ dự án thử: Cài đặt → Máy in → In thử, rồi in 1 đơn |
 | Mở két tiền | ⚠️ qua tuỳ chọn "Cash drawer" của driver máy in (chưa gửi lệnh ESC/POS riêng) |
-| In tem mã vạch sản phẩm (máy in tem 40×30 / 50×30) | ❌ chưa làm — bước **Q** |
+| In tem mã vạch sản phẩm (máy in tem 40×30 / 50×30 / 35×22) | ✅ Sản phẩm → nút tem; EAN-13 / Code 128, giá, tên shop; Cài đặt → Máy in tem |
 | Phiếu bếp / bar (F&B) | ❌ thuộc bước I1 |
 | Hoá đơn A4 / hoá đơn VAT điện tử | ❌ chưa làm (VAT điện tử cần nhà cung cấp — ADMIN_PLAN §9) |
 
@@ -87,14 +87,29 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
 | 8 | ~~**G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động~~ ✅ | `feat/devices-photos`, `feat/web-tech-mobile` | xong |
 | 9 | ~~**R** Báo cáo doanh thu trên app desktop (lọc khoảng ngày, đã bán theo ngày)~~ ✅ | `feat/desktop-reports` | xong |
-| 9b | **Q** In tem mã vạch sản phẩm | `feat/desktop-barcode-labels` | nhỏ |
-| 9c | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
-| 9d | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
+| 9b | ~~**Q** In tem mã vạch sản phẩm~~ ✅ | `feat/desktop-barcode-labels` | xong |
+| 9c | **U** Bộ lọc thời gian dạng ô chọn (Select): chọn "Tuỳ chọn" thì hiện thêm ô từ ngày / đến ngày — Báo cáo, Đơn hàng, Thu chi (desktop), Doanh thu (`/portal`) | `feat/range-select` | nhỏ |
+| 9d | **V** Ảnh sản phẩm: thu nhỏ trên máy POS (~400px WebP, 15–30KB), lưu file theo mã băm nội dung, đồng bộ lên máy chủ chỉ khi máy chủ chưa có (không trùng, cache lâu dài) | `feat/product-images` | vừa |
+| 9e | **S** Kiểu sản phẩm **Dịch vụ** (không trừ kho — nail, spa, sửa chữa, công lắp đặt) + lưới **Chọn nhanh** (ô có ảnh theo danh mục) ở màn Bán hàng | `feat/sales-quick-pick` | vừa |
+| 9f | **T** **Trả hàng / đổi hàng** cho đơn đã thanh toán (trả một phần, hoàn kho / serial, hoàn tiền ghi sổ thu chi) + sửa đơn đang chờ chuyển khoản | `feat/order-returns` | vừa |
+| 9g | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
+| 9h | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
 | 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
 
 Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).
 
 ---
+
+### Ghi chú của chủ dự án (2026-10-03) → bước tương ứng
+
+- "Dùng điện thoại được không?" → web dùng được (Admin, `/portal`, `/tech`); app bán hàng chỉ Windows → **P**.
+- "In và format in đã hoàn thiện chưa?" → bảng "In ấn" ở trên; còn thiếu thử máy in nhiệt thật (chủ dự án), phiếu bếp (I1), hoá đơn A4 / VAT.
+- "Kết nối tài khoản ngân hàng khách để biết đã nhận chuyển khoản?" → đã có (SePay), hướng dẫn [BANK_CONNECT.md](BANK_CONNECT.md).
+- "Lọc doanh thu tuỳ ý + xem đã bán theo ngày" → đã có ở `/portal` và màn Báo cáo desktop (**R**).
+- "Order sao không sửa được số lượng?" → giỏ hàng sửa được (dòng serial cố định 1); đơn đã tạo chưa sửa / trả được → **T**.
+- "Làm nail không có mục chọn kiểu order cho dễ" → **S** (dịch vụ không trừ kho + lưới chọn nhanh), sau đó **I** (sơ đồ ghế / bàn, nhân viên làm, hoa hồng).
+- "Filter đổi thành select, chọn tuỳ chọn thì hiện input" → **U**.
+- "Sản phẩm có nên thêm hình ảnh? cách lưu không nặng server" → **V**.
 
 ## 3. Chi tiết từng bước
 

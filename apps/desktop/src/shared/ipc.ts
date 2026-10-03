@@ -409,6 +409,23 @@ export interface DayReport {
   orders: { id: ID; code: string; createdAt: ISODateString; total: VND; cost: VND; itemCount: number; method: string | null; customerName: string | null }[];
 }
 
+// ---------- In tem mã vạch (bước Q) ----------
+
+export type LabelSize = '40x30' | '50x30' | '35x22';
+
+export interface LabelSettings {
+  /** Máy in tem; '' = máy in mặc định của Windows. */
+  printerName: string;
+  size: LabelSize;
+  showPrice: boolean;
+  showShopName: boolean;
+}
+
+export interface LabelItem {
+  productId: ID;
+  copies: number;
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -519,6 +536,14 @@ export interface PosApi {
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
+  labels: {
+    getSettings(): Promise<LabelSettings>;
+    updateSettings(input: LabelSettings): Promise<LabelSettings>;
+    /** HTML các tem (xem trước trong iframe). */
+    preview(items: LabelItem[]): Promise<string>;
+    /** In tem, trả về số tem đã gửi in. */
+    print(items: LabelItem[]): Promise<number>;
+  };
   reports: {
     sales(from: string, to: string): Promise<SalesReport>;
     day(date: string): Promise<DayReport>;
@@ -549,6 +574,7 @@ export const IPC_CHANNELS = {
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
+  labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };

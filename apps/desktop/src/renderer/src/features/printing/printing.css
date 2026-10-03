@@ -27,3 +27,17 @@
   border-radius: var(--radius-lg);
   background: var(--surface-hover);
 }
+
+.label-preview {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2, #f1f5f9);
+}
+.label-preview__frame {
+  display: block;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+}
