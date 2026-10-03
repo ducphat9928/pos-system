@@ -2,6 +2,8 @@ import { app, ipcMain } from 'electron';
 import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { createCategory, listCategories } from './repos/categories';
+import { createCustomer, searchCustomers } from './repos/customers';
+import { checkout, getOrder, listOrders, salesSummary } from './repos/orders';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
 import { findSerial, listSerials, listStockHistory } from './repos/stock';
@@ -33,6 +35,16 @@ export function registerIpc(dbPath: string): void {
       listSerials,
       findSerial,
       history: listStockHistory,
+    },
+    customers: {
+      search: searchCustomers,
+      create: createCustomer,
+    },
+    orders: {
+      checkout,
+      get: getOrder,
+      list: listOrders,
+      summary: salesSummary,
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),

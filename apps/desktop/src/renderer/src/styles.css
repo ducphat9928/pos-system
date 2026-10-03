@@ -118,3 +118,51 @@ button.small { padding: 3px 10px; font-size: 13px; }
 .tag.status-warranty, .tag.status-defective { background: #fff1e5; color: var(--warn); }
 .tag.status-returned { background: #ddeaff; color: var(--primary); }
 .tag.flush { margin-left: 0; }
+[hidden] { display: none !important; }
+tr.clickable { cursor: pointer; }
+input.invalid { outline: 2px solid var(--danger); outline-offset: -1px; }
+.modal.narrow { width: 480px; }
+
+/* ---------- Bán hàng ---------- */
+.page-host { height: 100%; }
+.sales { display: flex; height: 100%; }
+.sales-main { flex: 1; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; }
+.sales-side {
+  width: 330px; flex-shrink: 0; background: var(--panel); border-left: 1px solid var(--border);
+  padding: 20px; display: flex; flex-direction: column; gap: 12px; overflow: auto;
+}
+.search-box { position: relative; margin-bottom: 12px; }
+.search-lg { font-size: 16px; padding: 11px 14px; }
+.dropdown {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; margin: 0; padding: 4px;
+  list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); max-height: 360px; overflow: auto;
+}
+.dropdown li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.dropdown li:hover, .dropdown li.active { background: #ddeaff; }
+.dropdown .price { margin-left: 12px; font-variant-numeric: tabular-nums; }
+.table-wrap.cart { flex: 1; }
+.cart td { vertical-align: middle; }
+.cart th, .cart td { padding-left: 8px; padding-right: 8px; }
+.cart td.cell-name { min-width: 180px; }
+.cell-qty input { width: 60px; text-align: right; }
+.cell-money { width: 120px; min-width: 110px; }
+.cell-money input { padding-left: 6px; }
+.side-block { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.side-label { font-size: 12px; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.customer-box { position: relative; }
+.customer-selected { display: flex; justify-content: space-between; align-items: center; background: #f6f8fa; border-radius: 6px; padding: 8px 10px; }
+.totals .row, .side-block .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
+.totals .grand { font-size: 20px; font-weight: 700; color: var(--primary); padding-top: 8px; }
+.row.change { font-size: 16px; font-weight: 600; }
+.w-160 { width: 160px; }
+.cash-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.cash-buttons button.selected { border-color: var(--primary); color: var(--primary); }
+button.pay { padding: 14px; font-size: 16px; font-weight: 600; }
+.done { text-align: center; }
+.done .totals { text-align: left; margin: 16px 0; }
+.done-icon {
+  width: 56px; height: 56px; margin: 0 auto 8px; border-radius: 50%; background: #dafbe1; color: #116329;
+  font-size: 30px; line-height: 56px;
+}
+.big { font-size: 22px; font-weight: 700; margin: 4px 0; }

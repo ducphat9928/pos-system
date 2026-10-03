@@ -1,0 +1,269 @@
+import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, PaymentStatus } from '@pos/shared-types';
+import type { CheckoutInput, CheckoutResult, OrderDetail, OrderQuery, SalesSummary } from '@shared/ipc';
+import { getDb, newSyncMeta, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
+import { getCustomer } from './customers';
+import { getProduct } from './products';
+import { getCurrentStaffId } from './staff';
+import { createStockMovement, getSerial, setSerialStatus } from './stock';
+
+const MAX_LINES = 200;
+const MAX_QTY = 10_000;
+
+// ---------- Mã đơn ----------
+
+/** yyMMdd theo giờ máy (giờ Việt Nam). */
+function localDateKey(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getFullYear() % 100)}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+
+/**
+ * Mã đơn dạng HD + yyMMdd + số thứ tự 4 chữ số trong ngày, vd HD2610030001.
+ * Mã ngắn để khách gõ vào nội dung chuyển khoản VietQR.
+ * TODO(sync): khi có nhiều máy POS, thêm mã máy vào giữa để không trùng.
+ * Gọi bên trong transaction().
+ */
+function nextOrderCode(): string {
+  const day = localDateKey();
+  const key = `order_seq:${day}`;
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO settings (key, value) VALUES (?, '1')
+     ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`,
+  ).run(key);
+  const { value } = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string };
+  return `HD${day}${value.padStart(4, '0')}`;
+}
+
+// ---------- Đọc ----------
+
+interface OrderRow extends SyncRow {
+  code: string;
+  customer_id: string | null;
+  staff_id: string;
+  status: OrderStatus;
+  subtotal: number;
+  discount: number;
+  total: number;
+  paid_amount: number;
+  note: string | null;
+  paid_at: string | null;
+}
+
+interface ItemRow extends SyncRow {
+  order_id: string;
+  product_id: string;
+  product_name: string;
+  serial_id: string | null;
+  qty: number;
+  unit_price: number;
+  discount: number;
+  line_total: number;
+  warranty_months: number;
+}
+
+interface PaymentRow extends SyncRow {
+  order_id: string;
+  method: PaymentMethod;
+  amount: number;
+  status: PaymentStatus;
+  bank_txn_id: string | null;
+  confirmed_at: string | null;
+}
+
+const ORDER_SELECT = `SELECT ${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total,
+  paid_amount, note, paid_at FROM orders`;
+
+function orderFromRow(r: OrderRow): Order {
+  return {
+    ...syncMetaFromRow(r),
+    code: r.code,
+    customerId: r.customer_id,
+    staffId: r.staff_id,
+    status: r.status,
+    subtotal: r.subtotal,
+    discount: r.discount,
+    total: r.total,
+    paidAmount: r.paid_amount,
+    note: r.note,
+    paidAt: r.paid_at,
+  };
+}
+
+export function getOrder(id: ID): OrderDetail | null {
+  const db = getDb();
+  const row = db.prepare(`${ORDER_SELECT} WHERE id = ? AND deleted_at IS NULL`).get(id) as OrderRow | undefined;
+  if (!row) return null;
+  const items = db
+    .prepare(
+      `SELECT ${SYNC_SELECT}, order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total,
+        warranty_months FROM order_items WHERE order_id = ? AND deleted_at IS NULL ORDER BY rowid`,
+    )
+    .all(id) as unknown as ItemRow[];
+  const payments = db
+    .prepare(
+      `SELECT ${SYNC_SELECT}, order_id, method, amount, status, bank_txn_id, confirmed_at
+       FROM payments WHERE order_id = ? AND deleted_at IS NULL ORDER BY created_at`,
+    )
+    .all(id) as unknown as PaymentRow[];
+  const order = orderFromRow(row);
+  return {
+    order,
+    items: items.map((r) => ({
+      ...syncMetaFromRow(r),
+      orderId: r.order_id,
+      productId: r.product_id,
+      productName: r.product_name,
+      serialId: r.serial_id,
+      qty: r.qty,
+      unitPrice: r.unit_price,
+      discount: r.discount,
+      lineTotal: r.line_total,
+      warrantyMonths: r.warranty_months,
+    })),
+    payments: payments.map((r) => ({
+      ...syncMetaFromRow(r),
+      orderId: r.order_id,
+      method: r.method,
+      amount: r.amount,
+      status: r.status,
+      bankTxnId: r.bank_txn_id,
+      confirmedAt: r.confirmed_at,
+    })),
+    customer: order.customerId ? getCustomer(order.customerId) : null,
+  };
+}
+
+export function listOrders(query: OrderQuery = {}): Order[] {
+  const rows = getDb()
+    .prepare(
+      `${ORDER_SELECT} WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ?
+       ORDER BY created_at DESC LIMIT ?`,
+    )
+    .all(query.from ?? '0000', query.to ?? '9999', Math.min(Math.max(1, query.limit ?? 100), 1000)) as unknown as OrderRow[];
+  return rows.map(orderFromRow);
+}
+
+export function salesSummary(from: string, to: string): SalesSummary {
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS revenue FROM orders
+       WHERE deleted_at IS NULL AND status = 'paid' AND paid_at >= ? AND paid_at < ?`,
+    )
+    .get(from, to) as { order_count: number; revenue: number };
+  return { orderCount: row.order_count, revenue: row.revenue };
+}
+
+// ---------- Thanh toán ----------
+
+const isMoney = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+/**
+ * Tạo đơn đã thanh toán tiền mặt: ghi đơn + dòng hàng + thanh toán, trừ kho,
+ * đánh dấu serial đã bán — tất cả trong một transaction.
+ * Giá và tồn kho luôn kiểm tra lại ở đây (không tin số liệu từ renderer).
+ */
+export function checkout(input: CheckoutInput): CheckoutResult {
+  if (!Array.isArray(input.items) || input.items.length === 0) throw new Error('Giỏ hàng trống');
+  if (input.items.length > MAX_LINES) throw new Error('Đơn hàng quá nhiều dòng');
+  if (!isMoney(input.discount)) throw new Error('Giảm giá đơn không hợp lệ');
+  if (input.payment?.method !== 'cash') throw new Error('Phương thức thanh toán không hợp lệ');
+  if (!isMoney(input.payment.received)) throw new Error('Số tiền khách đưa không hợp lệ');
+
+  return transaction(() => {
+    const db = getDb();
+    if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
+
+    const usedSerials = new Set<ID>();
+    // Tổng số lượng theo sản phẩm, để một sản phẩm nằm ở nhiều dòng vẫn kiểm tra tồn đúng.
+    const qtyByProduct = new Map<ID, number>();
+
+    const lines = input.items.map((item, i) => {
+      const n = i + 1;
+      const product = getProduct(item.productId);
+      if (!product) throw new Error(`Dòng ${n}: không tìm thấy sản phẩm`);
+      if (!product.isActive) throw new Error(`Dòng ${n}: "${product.name}" đã ngừng bán`);
+      if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > MAX_QTY) {
+        throw new Error(`Dòng ${n}: số lượng không hợp lệ`);
+      }
+      if (!isMoney(item.unitPrice)) throw new Error(`Dòng ${n}: đơn giá không hợp lệ`);
+      if (!isMoney(item.discount)) throw new Error(`Dòng ${n}: giảm giá không hợp lệ`);
+      const gross = item.qty * item.unitPrice;
+      if (item.discount > gross) throw new Error(`Dòng ${n}: giảm giá lớn hơn thành tiền`);
+
+      let unitCost = product.costPrice;
+      let serialId: ID | null = null;
+      if (product.trackingMode === 'serial') {
+        if (!item.serialId) throw new Error(`"${product.name}" cần chọn serial`);
+        if (item.qty !== 1) throw new Error(`Dòng ${n}: mỗi dòng serial chỉ có số lượng 1`);
+        const serial = getSerial(item.serialId);
+        if (!serial || serial.productId !== product.id) throw new Error(`Dòng ${n}: serial không thuộc sản phẩm này`);
+        if (serial.status !== 'in_stock') throw new Error(`Serial ${serial.serial} không còn trong kho`);
+        if (usedSerials.has(serial.id)) throw new Error(`Serial ${serial.serial} bị chọn hai lần`);
+        usedSerials.add(serial.id);
+        serialId = serial.id;
+        unitCost = serial.costPrice;
+      } else if (item.serialId) {
+        throw new Error(`Dòng ${n}: sản phẩm không quản lý theo serial`);
+      }
+
+      const totalQty = (qtyByProduct.get(product.id) ?? 0) + item.qty;
+      qtyByProduct.set(product.id, totalQty);
+      if (product.trackingMode === 'quantity' && totalQty > product.stockQty) {
+        throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
+      }
+
+      return { product, item, serialId, unitCost, lineTotal: gross - item.discount };
+    });
+
+    const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
+    if (input.discount > subtotal) throw new Error('Giảm giá đơn lớn hơn tạm tính');
+    const total = subtotal - input.discount;
+    if (input.payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
+
+    const meta = newSyncMeta();
+    const code = nextOrderCode();
+    db.prepare(
+      `INSERT INTO orders (id, created_at, updated_at, deleted_at, version, device_id,
+        code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
+      code, input.customerId, getCurrentStaffId(), subtotal, input.discount, total, total,
+      input.note?.trim() || null, meta.createdAt,
+    );
+
+    const insertItem = db.prepare(
+      `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
+        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const l of lines) {
+      const im = newSyncMeta();
+      insertItem.run(
+        im.id, im.createdAt, im.updatedAt, im.deviceId,
+        meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
+        l.lineTotal, l.product.warrantyMonths,
+      );
+      createStockMovement({
+        productId: l.product.id,
+        serialId: l.serialId,
+        type: 'sale',
+        qtyChange: -l.item.qty,
+        unitCost: l.unitCost,
+        refId: meta.id,
+        note: code,
+      });
+      if (l.serialId) setSerialStatus(l.serialId, 'sold', meta.id);
+    }
+
+    const pm = newSyncMeta();
+    db.prepare(
+      `INSERT INTO payments (id, created_at, updated_at, deleted_at, version, device_id,
+        order_id, method, amount, status, bank_txn_id, confirmed_at)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, 'cash', ?, 'confirmed', NULL, ?)`,
+    ).run(pm.id, pm.createdAt, pm.updatedAt, pm.deviceId, meta.id, total, pm.createdAt);
+
+    return { ...getOrder(meta.id)!, change: input.payment.received - total };
+  });
+}

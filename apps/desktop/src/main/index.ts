@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
 import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
+import { ensureDefaultStaff } from './repos/staff';
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -50,6 +51,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     const dbPath = join(app.getPath('userData'), 'pos.sqlite');
     openDatabase(dbPath);
+    ensureDefaultStaff();
     registerIpc(dbPath);
     createWindow();
 

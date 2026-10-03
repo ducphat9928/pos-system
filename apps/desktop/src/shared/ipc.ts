@@ -1,4 +1,18 @@
-import type { Category, ID, Product, ProductSerial, SerialStatus, StockMovement, TrackingMode, VND } from '@pos/shared-types';
+import type {
+  Category,
+  Customer,
+  ID,
+  ISODateString,
+  Order,
+  OrderItem,
+  Payment,
+  Product,
+  ProductSerial,
+  SerialStatus,
+  StockMovement,
+  TrackingMode,
+  VND,
+} from '@pos/shared-types';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -45,6 +59,57 @@ export interface StockReceiveResult {
   receivedQty: number;
 }
 
+export interface CustomerInput {
+  name: string;
+  phone: string | null;
+  email?: string | null;
+  address?: string | null;
+  note?: string | null;
+}
+
+export interface CheckoutItemInput {
+  productId: ID;
+  /** Bắt buộc với sản phẩm quản lý theo serial (khi đó qty = 1). */
+  serialId?: ID | null;
+  qty: number;
+  /** Giá bán thực tế (thu ngân có thể sửa so với giá niêm yết). */
+  unitPrice: VND;
+  /** Giảm giá cả dòng (không phải mỗi đơn vị). */
+  discount: VND;
+}
+
+export interface CheckoutInput {
+  items: CheckoutItemInput[];
+  customerId: ID | null;
+  /** Giảm giá trên tổng đơn, áp dụng sau giảm giá từng dòng. */
+  discount: VND;
+  note?: string | null;
+  payment: { method: 'cash'; received: VND };
+}
+
+export interface OrderDetail {
+  order: Order;
+  items: OrderItem[];
+  payments: Payment[];
+  customer: Customer | null;
+}
+
+export interface CheckoutResult extends OrderDetail {
+  /** Tiền thừa trả khách. */
+  change: VND;
+}
+
+export interface OrderQuery {
+  from?: ISODateString;
+  to?: ISODateString;
+  limit?: number;
+}
+
+export interface SalesSummary {
+  orderCount: number;
+  revenue: VND;
+}
+
 /**
  * API main process cung cấp cho renderer qua `window.pos`.
  * Thêm hàm mới: khai báo ở đây → cài đặt trong main/ipc.ts → preload tự map theo IPC_CHANNELS.
@@ -69,6 +134,18 @@ export interface PosApi {
     findSerial(serial: string): Promise<ProductSerial | null>;
     history(productId: ID, limit?: number): Promise<StockMovement[]>;
   };
+  customers: {
+    /** Tìm theo SĐT (ưu tiên khớp chính xác) hoặc tên. */
+    search(query: string): Promise<Customer[]>;
+    create(input: CustomerInput): Promise<Customer>;
+  };
+  orders: {
+    checkout(input: CheckoutInput): Promise<CheckoutResult>;
+    get(id: ID): Promise<OrderDetail | null>;
+    list(query?: OrderQuery): Promise<Order[]>;
+    /** Số đơn đã thanh toán và doanh thu trong khoảng thời gian. */
+    summary(from: ISODateString, to: ISODateString): Promise<SalesSummary>;
+  };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
@@ -79,6 +156,8 @@ export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove'],
   categories: ['list', 'create'],
   stock: ['receive', 'listSerials', 'findSerial', 'history'],
+  customers: ['search', 'create'],
+  orders: ['checkout', 'get', 'list', 'summary'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 
