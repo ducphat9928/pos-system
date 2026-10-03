@@ -1,0 +1,138 @@
+# Luồng tiếp theo — điểm xuất phát cho phiên làm việc mới
+
+> Cập nhật: 2026-10-03 · HEAD lúc viết: `dedc929` (master, sạch, **không có remote — không push**).
+> Đọc kèm: [HANDOVER.md](../HANDOVER.md) (nhật ký), [ADMIN_PLAN.md](ADMIN_PLAN.md) mục 8.1 (checklist), [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
+
+---
+
+## 0. Bắt đầu phiên mới
+
+```bash
+git status                      # phải sạch, đang ở master
+pnpm install
+pnpm build:types                # @pos/shared-types
+pnpm test:backend               # kỳ vọng 97/97 pass (cần Postgres + apps/backend/.env)
+pnpm dev:backend                # :PORT trong .env
+pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
+pnpm dev:desktop                # Electron — nhớ bỏ biến ELECTRON_RUN_AS_NODE nếu chạy từ terminal VS Code
+```
+
+Quy tắc bắt buộc:
+- Mỗi việc một nhánh `feat/…` · `fix/…` · `docs/…` → commit Conventional Commits **tiếng Việt** (`git commit -F msg.txt`) → `git merge --no-ff` vào master → xoá nhánh. **Không push, không thêm remote.**
+- Trước khi commit: `git status` kiểm tra **không có `.env` / `.env.local`** bị stage.
+- Không hỏi mật khẩu trong chat; biến bí mật chủ dự án tự điền.
+- Migration backend chỉ thêm file mới (`012_…sql`), desktop chỉ thêm migration mới theo `PRAGMA user_version`.
+- Bảng không có RLS (`activation_codes`, `tenant_users`, `tenant_bank_webhooks`, `invoices`) → luôn lọc `tenant_id` thủ công.
+- Sau mỗi bước: thêm 1 mục vào HANDOVER.md §4 và tick ADMIN_PLAN.md §8.1.
+
+---
+
+## 1. Trạng thái hiện tại (tóm tắt)
+
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H. Backend 97/97 test.
+
+| Khối | Có gì |
+|---|---|
+| Desktop | Bán hàng, kho, serial, in K80, sổ thu chi, xuất Excel, kích hoạt license, khoá theo giai đoạn hết hạn, mã mở khoá 72h, VietQR + tự xác nhận đơn + loa TTS, WebSocket, đồng bộ cloud |
+| Backend | Multi-tenant RLS, gói/giá, license EdDSA, hoá đơn + SePay, job hết hạn + kỳ nghỉ, thiết bị & bảo hành, sync, lưu trữ lạnh, cổng chủ shop, Zalo ZNS (hàng đợi), `/public/plans` |
+| Web | Admin (shop, gói, hoá đơn, đối soát, kỳ nghỉ, thiết bị, tin nhắn), `/portal`, trang chủ bảng giá |
+
+Chủ dự án còn phải tự làm (không phải code):
+- [ ] Điền `BILLING_*`, `SEPAY_API_KEY` thật trong `apps/backend/.env`.
+- [ ] Đăng ký Zalo OA + duyệt 3 mẫu ZNS → điền `ZALO_*`, `ZNS_TEMPLATE_*` (tham số mẫu ghi ở `apps/backend/src/notify/index.ts`).
+- [ ] Điền `PUBLIC_BACKEND_URL`, `PUBLIC_WEB_URL`, `PUBLIC_CONTACT_PHONE`, `PUBLIC_CONTACT_ZALO` trong `apps/web/.env.local`.
+- [ ] Máy bán hàng cài giọng đọc Tiếng Việt (Windows Settings → Time & Language → Speech).
+
+---
+
+## 2. Thứ tự đề xuất cho luồng tiếp theo
+
+Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán lẻ, nhưng **chưa cài được lên máy khách** (chưa có bản cài, chưa tự cập nhật, chưa có chỗ chạy backend). Vì vậy làm **K — Đóng gói & phát hành** trước, rồi tới các việc giúp vận hành (L, M), cuối cùng mới mở ngành mới (I, J).
+
+| # | Bước | Nhánh gợi ý | Ước lượng |
+|---|---|---|---|
+| 1 | **K1** Bản cài Windows (electron-builder NSIS) | `feat/desktop-installer` | nhỏ |
+| 2 | **K2** Tự cập nhật app (electron-updater) | `feat/desktop-auto-update` | vừa |
+| 3 | **K3** Triển khai backend + web + sao lưu Postgres | `feat/deploy` | vừa |
+| 4 | **K4** Log lỗi & sao lưu SQLite tự động trên desktop | `feat/desktop-ops` | nhỏ |
+| 5 | **L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn) | `feat/web-admin-dashboard` | nhỏ |
+| 6 | **M** Gộp dữ liệu trùng khoá khi đồng bộ | `fix/sync-unique-merge` | vừa |
+| 7 | **N** SMS dự phòng khi không gửi được Zalo | `feat/notify-sms` | nhỏ (chờ chọn nhà mạng) |
+| 8 | **G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động | `feat/devices-photos`, `feat/web-tech-mobile` | vừa |
+| 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
+| 10 | **J** Lô / hạn dùng, Zalo OA | nhiều nhánh | vừa |
+
+Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).
+
+---
+
+## 3. Chi tiết từng bước
+
+### K1 — Bản cài Windows
+- Thêm `electron-builder` vào `apps/desktop`, cấu hình NSIS (`oneClick: false`, chọn thư mục, tạo shortcut Desktop + Start Menu), `appId`, `productName` "POS Linh kiện", icon.
+- Script `pnpm --filter @pos/desktop dist` → `electron-vite build && electron-builder --win`.
+- Lưu ý `node:sqlite` nằm sẵn trong Electron (không có native module cần rebuild) — kiểm lại khi đóng gói.
+- DB vẫn ở `%APPDATA%/<app>/pos.sqlite` → gỡ app **không xoá** dữ liệu (`deleteAppDataOnUninstall: false`).
+- Public key license đã nhúng ở `src/main/license/public-key.ts` — đảm bảo là key thật (sinh bằng `license:keygen`).
+- ❓ Ký số code-signing (chống SmartScreen): cần chứng thư — chủ dự án quyết; tạm thời bỏ qua, ghi hướng dẫn "More info → Run anyway".
+- Kiểm: cài trên máy sạch / Windows Sandbox → kích hoạt → bán 1 đơn → in bill.
+
+### K2 — Tự cập nhật (electron-updater)
+- Nguồn cập nhật: **generic provider** trỏ về backend hoặc thư mục tĩnh (`/updates/latest.yml` + file `.exe`), không dùng GitHub vì repo không có remote.
+- Kiểm cập nhật lúc mở app + mỗi 6 giờ; tải nền; **chỉ cài khi không có đơn đang bán** (dùng chung cờ `beginSale` của license — không khoá / khởi động lại giữa đơn).
+- UI: banner "Có bản mới x.y.z — Cài khi đóng app / Cài ngay".
+- Backend (tuỳ chọn): Admin xem phiên bản app của từng máy (`pos_installations.app_version`, migration 012, gửi kèm khi gọi `/pos/*`).
+
+### K3 — Triển khai
+- Chọn hạ tầng (❓ chủ dự án): VPS (Docker Compose: postgres + backend + web + Caddy HTTPS) là rẻ nhất.
+- `Dockerfile` cho backend và web, `docker-compose.yml`, `Caddyfile` (tên miền → web, `/api` hoặc subdomain → backend, WebSocket `/pos/stream` qua proxy).
+- Chạy `db:migrate` khi khởi động container; `db:seed` chỉ lần đầu.
+- Sao lưu Postgres hằng ngày (`pg_dump` nén, giữ 30 bản, chép ra ngoài máy chủ) — rủi ro ghi ở ADMIN_PLAN §9.
+- Webhook SePay trỏ về `https://<tên miền>/webhooks/sepay` và `/webhooks/sepay/shop`.
+
+### K4 — Vận hành desktop
+- Tự sao lưu `pos.sqlite` hằng ngày (giữ 7 bản) bằng `VACUUM INTO`, kèm nút "Mở thư mục sao lưu".
+- Ghi log lỗi main process ra file xoay vòng (`%APPDATA%/<app>/logs`), nút "Xuất log gửi hỗ trợ" trong Cài đặt.
+
+### L — Dashboard Tổng quan Admin
+- Hiện `apps/web/src/app/admin/page.tsx` đang redirect về `/admin/tenants` → thay bằng trang thật.
+- Backend `GET /admin/overview`: MRR (quy đổi tháng từ chu kỳ gói của các subscription đang active), số shop theo trạng thái hết hạn, doanh thu đã thu tháng này / tháng trước, hoá đơn chờ thu, shop hết hạn trong 7 ngày tới, tin ZNS lỗi, thiết bị quá hạn sửa.
+- Web: các thẻ số liệu + bảng "Sắp hết hạn" (link sang trang shop).
+- Thêm test backend cho phép tính MRR.
+
+### M — Gộp dữ liệu trùng khoá khi đồng bộ
+- Hiện tại: `apps/desktop/src/main/sync.ts` (khối `catch` trong vòng áp bản ghi kéo về) **bỏ qua** bản ghi vi phạm UNIQUE (vd cùng SKU / barcode tạo ở hai máy) và chỉ đếm `status.conflicts`.
+- Hướng làm: khi trùng khoá duy nhất ở `products` (sku/barcode), `categories` (tên), `customers` (SĐT):
+  1. Coi bản ghi có `created_at` sớm hơn là bản gốc;
+  2. Ghi bảng ánh xạ `sync_aliases (entity, from_id, to_id)` (migration desktop mới) và trỏ các bảng con (`stock_movements`, `order_items`, `serials`…) sang id gốc;
+  3. Đánh dấu bản thua `deleted_at` + `dirty = 1` để máy kia cũng nhận;
+  4. Tồn kho tính lại từ `stock_movements` như hiện tại.
+- Thẻ "Đồng bộ cloud" hiển thị danh sách đã gộp thay cho số "bỏ qua".
+- E2E: 2 máy cùng tạo SKU `RAM-8G` khi offline → bật mạng → còn 1 sản phẩm, tồn = tổng nhập hai máy.
+
+### N — SMS dự phòng
+- ❓ Chọn nhà cung cấp (eSMS, SpeedSMS, Stringee…) + brandname.
+- Trong `apps/backend/src/notify/index.ts`: khi ZNS lỗi hẳn (`failed`) hoặc shop không dùng Zalo → gửi SMS bằng `preview` (đã sẵn nội dung). Thêm kênh `channel` vào bảng `notifications` (migration 012/013).
+
+### G+ — Ảnh & giao diện kỹ thuật viên
+- Lưu ảnh: thư mục trên máy chủ hoặc S3-compatible (❓); `device_events.photos` lưu danh sách URL.
+- Trang `/tech` trên web, bố cục điện thoại: quét serial bằng camera, nhận/trả bảo hành, chụp ảnh lắp đặt. Tài khoản kỹ thuật viên là admin role mới (`technician`) chỉ thấy thiết bị.
+
+### I — F&B / Spa (khi bản Bán lẻ đã có khách trả tiền ổn định)
+- Cờ gói: `tableMap`, `kitchenPrint`, `kds`, `recipes`, `commissions` (đã có nhãn ở `apps/web/src/app/Landing.tsx`).
+- Desktop: sơ đồ bàn/phòng, order tại bàn (đơn mở nhiều lần thêm món), in phiếu bếp/bar qua máy in LAN, KDS, định lượng nguyên liệu trừ kho, hoa hồng thợ/KTV.
+- Nên tách thành I1 (bàn + order + phiếu bếp) → I2 (định lượng) → I3 (KDS, hoa hồng).
+
+### J — Lô / hạn dùng, Zalo OA
+- `batchExpiry`: bảng lô trên desktop, nhập kho theo lô + hạn, xuất FEFO, cảnh báo sắp hết hạn.
+- `zaloOa`: shop gửi tin cho **khách của shop** (khác ZNS tới chủ shop) — cần thiết kế riêng.
+
+---
+
+## 4. Câu hỏi cần chủ dự án quyết trước khi làm
+
+1. K1: có mua chứng thư code-signing không? Tên hiển thị của app ("POS Linh kiện" hay tên thương hiệu khác)?
+2. K3: chạy trên VPS nào, tên miền gì? Có muốn Docker không?
+3. N: nhà cung cấp SMS nào?
+4. G+: lưu ảnh ở đâu?
+5. Bước tiếp theo bắt đầu từ đâu — mặc định đề xuất **K1**.
