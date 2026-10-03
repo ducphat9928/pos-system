@@ -9,6 +9,8 @@ export interface NavItem<T extends string> {
   icon: LucideIcon;
   /** Phím tắt chuyển trang, vd "Alt+1". */
   shortcut?: string;
+  /** Số cần chú ý (vd đơn chờ chuyển khoản); 0/undefined thì ẩn. */
+  badge?: number;
 }
 
 interface AppShellProps<T extends string> {
@@ -35,7 +37,7 @@ export function AppShell<T extends string>({ nav, active, onNavigate, shopName, 
           </div>
         </div>
         <div className="sidebar__nav">
-          {nav.map(({ id, label, icon: Icon, shortcut }) => (
+          {nav.map(({ id, label, icon: Icon, shortcut, badge }) => (
             <button
               key={id}
               className={cx('sidebar__item', id === active && 'sidebar__item--active')}
@@ -44,6 +46,7 @@ export function AppShell<T extends string>({ nav, active, onNavigate, shopName, 
             >
               <Icon size={19} />
               <span>{label}</span>
+              {badge ? <span className="sidebar__badge">{badge}</span> : null}
               {shortcut && <span className="sidebar__kbd">{shortcut.replace('+', ' ')}</span>}
             </button>
           ))}

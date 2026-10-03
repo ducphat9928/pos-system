@@ -1,7 +1,8 @@
 import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, PaymentStatus } from '@pos/shared-types';
-import type { CheckoutInput, CheckoutResult, OrderDetail, OrderQuery, SalesSummary } from '@shared/ipc';
+import type { SQLInputValue } from 'node:sqlite';
+import type { CheckoutInput, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
-import { getCustomer } from './customers';
+import { getCustomer, normalizePhone } from './customers';
 import { getProduct } from './products';
 import { getSettings } from './settings';
 import { getCurrentStaffId } from './staff';
@@ -97,10 +98,13 @@ export function getOrder(id: ID): OrderDetail | null {
   if (!row) return null;
   const items = db
     .prepare(
-      `SELECT ${SYNC_SELECT}, order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total,
-        warranty_months FROM order_items WHERE order_id = ? AND deleted_at IS NULL ORDER BY rowid`,
+      `SELECT ${prefixed('i', SYNC_SELECT)}, i.order_id, i.product_id, i.product_name, i.serial_id, i.qty, i.unit_price,
+        i.discount, i.line_total, i.warranty_months, s.serial AS serial_number
+       FROM order_items i LEFT JOIN product_serials s ON s.id = i.serial_id
+       WHERE i.order_id = ? AND i.deleted_at IS NULL ORDER BY i.rowid`,
     )
-    .all(id) as unknown as ItemRow[];
+    .all(id) as unknown as (ItemRow & { serial_number: string | null })[];
+  const staff = db.prepare('SELECT name FROM staff WHERE id = ?').get(row.staff_id) as { name: string } | undefined;
   const payments = db
     .prepare(
       `SELECT ${SYNC_SELECT}, order_id, method, amount, status, bank_txn_id, confirmed_at
@@ -121,6 +125,7 @@ export function getOrder(id: ID): OrderDetail | null {
       discount: r.discount,
       lineTotal: r.line_total,
       warrantyMonths: r.warranty_months,
+      serialNumber: r.serial_number,
     })),
     payments: payments.map((r) => ({
       ...syncMetaFromRow(r),
@@ -132,17 +137,68 @@ export function getOrder(id: ID): OrderDetail | null {
       confirmedAt: r.confirmed_at,
     })),
     customer: order.customerId ? getCustomer(order.customerId) : null,
+    staffName: staff?.name ?? null,
   };
 }
 
-export function listOrders(query: OrderQuery = {}): Order[] {
+/** 'id, created_at' → 'o.id, o.created_at' (dùng khi JOIN). */
+function prefixed(alias: string, cols: string): string {
+  return cols
+    .split(',')
+    .map((c) => `${alias}.${c.trim()}`)
+    .join(', ');
+}
+
+const ORDER_COLS = `${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at`;
+const ORDER_STATUSES: OrderStatus[] = ['draft', 'pending_payment', 'paid', 'cancelled', 'refunded'];
+
+export function listOrders(query: OrderQuery = {}): OrderListItem[] {
+  const where = ['o.deleted_at IS NULL', 'o.created_at >= ?', 'o.created_at < ?'];
+  const params: SQLInputValue[] = [query.from ?? '0000', query.to ?? '9999'];
+  if (query.status) {
+    if (!ORDER_STATUSES.includes(query.status)) throw new Error('Trạng thái đơn không hợp lệ');
+    where.push('o.status = ?');
+    params.push(query.status);
+  }
+  const search = query.search?.trim();
+  if (search) {
+    const like = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const phone = normalizePhone(search);
+    where.push(`(o.code LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR (? IS NOT NULL AND c.phone LIKE ?))`);
+    params.push(like, like, phone, phone ? `%${phone}%` : null);
+  }
+  params.push(Math.min(Math.max(1, query.limit ?? 200), 1000));
+
   const rows = getDb()
     .prepare(
-      `${ORDER_SELECT} WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ?
-       ORDER BY created_at DESC LIMIT ?`,
+      `SELECT ${prefixed('o', ORDER_COLS)},
+         c.name AS customer_name, c.phone AS customer_phone,
+         (SELECT COALESCE(SUM(qty), 0) FROM order_items WHERE order_id = o.id AND deleted_at IS NULL) AS item_count,
+         (SELECT method FROM payments WHERE order_id = o.id AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1) AS payment_method
+       FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY o.created_at DESC LIMIT ?`,
     )
-    .all(query.from ?? '0000', query.to ?? '9999', Math.min(Math.max(1, query.limit ?? 100), 1000)) as unknown as OrderRow[];
-  return rows.map(orderFromRow);
+    .all(...params) as unknown as (OrderRow & {
+    customer_name: string | null;
+    customer_phone: string | null;
+    item_count: number;
+    payment_method: PaymentMethod | null;
+  })[];
+  return rows.map((r) => ({
+    ...orderFromRow(r),
+    customerName: r.customer_name,
+    customerPhone: r.customer_phone,
+    itemCount: r.item_count,
+    paymentMethod: r.payment_method,
+  }));
+}
+
+export function countPendingOrders(): number {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS n FROM orders WHERE deleted_at IS NULL AND status = 'pending_payment'")
+    .get() as { n: number };
+  return row.n;
 }
 
 export function salesSummary(from: string, to: string): SalesSummary {
