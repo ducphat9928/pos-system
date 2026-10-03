@@ -33,6 +33,8 @@ export interface Product extends SyncMeta {
   specs: Record<string, string>;
   /** Quản lý theo lô / hạn dùng (chỉ với trackingMode 'quantity', gói có batchExpiry). Bán tự trừ lô hết hạn trước (FEFO). */
   trackBatches: boolean;
+  /** Ảnh sản phẩm: tên file <sha256>.webp (hiển thị qua posimg://), null = chưa có. */
+  image: string | null;
 }
 
 /** Lô hàng của sản phẩm quản lý theo hạn dùng. Số lượng còn lại = tổng stock_movements của lô. */

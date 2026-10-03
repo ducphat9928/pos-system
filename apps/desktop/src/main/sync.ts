@@ -1,6 +1,7 @@
 import type { SyncStatus } from '@shared/ipc';
 import { getDb, transaction } from './db/database';
 import { applyPulled, ENTITIES, mergeCount, recentMerges } from './sync-apply';
+import { downloadMissingImages, uploadImages } from './product-images';
 import { getLicenseState, posRequest } from './license';
 
 /**
@@ -44,6 +45,8 @@ async function push(): Promise<void> {
     for (;;) {
       const rows = db.prepare(`SELECT * FROM ${entity} WHERE dirty = 1 ORDER BY updated_at LIMIT ${BATCH}`).all() as Record<string, unknown>[];
       if (!rows.length) break;
+      // Ảnh sản phẩm lên trước để máy khác kéo sản phẩm về là tải được ảnh
+      if (entity === 'products') await uploadImages(rows.map((r) => r['image']).filter((x): x is string => typeof x === 'string'));
       await request('POST', '/sync/push', { entity, rows });
       const clear = db.prepare(`UPDATE ${entity} SET dirty = 0 WHERE id = ? AND updated_at = ? AND version = ?`);
       transaction(() => {
@@ -84,6 +87,7 @@ async function run(): Promise<void> {
       status.blocked = (err as Error).message; // khoá cứng: vẫn kéo về được
     }
     await pull();
+    await downloadMissingImages();
     status.lastError = null;
     const now = new Date().toISOString();
     status.lastSyncAt = now;

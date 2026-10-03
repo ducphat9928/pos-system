@@ -21,10 +21,11 @@ interface ProductRow extends SyncRow {
   is_active: number;
   specs: string;
   track_batches: number;
+  image: string | null;
 }
 
 const SELECT = `SELECT ${SYNC_SELECT}, sku, barcode, name, category_id, brand, unit, cost_price, sale_price,
-  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches FROM products`;
+  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, image FROM products`;
 
 function fromRow(row: ProductRow): Product {
   return {
@@ -44,6 +45,7 @@ function fromRow(row: ProductRow): Product {
     isActive: row.is_active === 1,
     specs: JSON.parse(row.specs) as Record<string, string>,
     trackBatches: row.track_batches === 1,
+    image: row.image,
   };
 }
 

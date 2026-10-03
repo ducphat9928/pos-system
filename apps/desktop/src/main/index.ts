@@ -7,6 +7,7 @@ import { startRealtime } from './realtime';
 import { startSync } from './sync';
 import { startAutoUpdate } from './updater';
 import { initLogging } from './logging';
+import { handleImageScheme, registerImageScheme } from './product-images';
 import { startAutoBackup } from './ops';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
@@ -48,6 +49,7 @@ function createWindow(): void {
 if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
 
 initLogging();
+registerImageScheme();
 
 // Ô ngày giờ, định dạng số của Chromium theo tiếng Việt (dd/mm/yyyy, 24h).
 app.commandLine.appendSwitch('lang', 'vi');
@@ -65,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    handleImageScheme();
     const dbPath = join(app.getPath('userData'), 'pos.sqlite');
     openDatabase(dbPath);
     ensureDefaultStaff();

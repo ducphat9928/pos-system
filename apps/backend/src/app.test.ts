@@ -6,7 +6,7 @@ import './testing/env.js';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
@@ -1105,6 +1105,25 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows.filter((x: any) => x.entity === 'product_batches');
     assert.deepEqual(pulled.map((x: any) => x.data.batch_no), ['L01']);
+  });
+
+  test('ảnh sản phẩm: tải lên theo mã băm, máy khác cùng shop tải về, shop khác không thấy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(8, 7)]);
+    const name = `${createHash('sha256').update(webp).digest('hex')}.webp`;
+    const put = (d: typeof other, n: string, body: Buffer, type = 'image/webp') =>
+      fetch(`${base}/sync/images/${n}`, { method: 'PUT', headers: { 'content-type': type, authorization: `Bearer ${d.license}`, 'x-device-id': d.device }, body });
+    const get = (d: typeof other, n: string) => fetch(`${base}/sync/images/${n}`, { headers: { authorization: `Bearer ${d.license}`, 'x-device-id': d.device } });
+    assert.equal((await get(a, name)).status, 404);
+    assert.equal((await put(a, name, webp)).status, 201);
+    assert.equal((await put(a, name, webp)).status, 201, 'tải lại cùng ảnh không lỗi');
+    const g = await get(b, name);
+    assert.equal(g.status, 200);
+    assert.deepEqual(Buffer.from(await g.arrayBuffer()), webp);
+    assert.equal((await get(other, name)).status, 404, 'shop khác không thấy');
+    assert.equal((await put(a, `${'0'.repeat(64)}.webp`, webp)).status, 400, 'mã băm sai');
+    assert.equal((await put(a, name, Buffer.from('not webp at all'))).status, 400);
+    assert.equal((await put(a, '../x.webp', webp)).status, 404);
   });
 
   test('phân trang: limit nhỏ → hasMore, con trỏ theo seq', async () => {

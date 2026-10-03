@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 110/110 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 111/111 pass (cần Postgres + apps/backend/.env)
 pnpm test:desktop               # kỳ vọng 19/19 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 19/19.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 111/111 test, desktop 19/19.
 
 | Khối | Có gì |
 |---|---|
@@ -89,7 +89,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 9 | ~~**R** Báo cáo doanh thu trên app desktop (lọc khoảng ngày, đã bán theo ngày)~~ ✅ | `feat/desktop-reports` | xong |
 | 9b | ~~**Q** In tem mã vạch sản phẩm~~ ✅ | `feat/desktop-barcode-labels` | xong |
 | 9c | ✅ **U** Bộ lọc thời gian dạng ô chọn (Select): chọn "Tuỳ chọn" thì hiện thêm ô từ ngày / đến ngày — Báo cáo, Đơn hàng, Thu chi (desktop), Doanh thu (`/portal`) | `feat/range-select` | nhỏ |
-| 9d | **V** Ảnh sản phẩm: thu nhỏ trên máy POS (~400px WebP, 15–30KB), lưu file theo mã băm nội dung, đồng bộ lên máy chủ chỉ khi máy chủ chưa có (không trùng, cache lâu dài) | `feat/product-images` | vừa |
+| 9d | ✅ **V** Ảnh sản phẩm: thu nhỏ trên máy POS (~400px WebP, 15–30KB), lưu file theo mã băm nội dung, đồng bộ lên máy chủ chỉ khi máy chủ chưa có (không trùng, cache lâu dài) | `feat/product-images` | vừa |
 | 9e | **S** Kiểu sản phẩm **Dịch vụ** (không trừ kho — nail, spa, sửa chữa, công lắp đặt) + lưới **Chọn nhanh** (ô có ảnh theo danh mục) ở màn Bán hàng | `feat/sales-quick-pick` | vừa |
 | 9f | **T** **Trả hàng / đổi hàng** cho đơn đã thanh toán (trả một phần, hoàn kho / serial, hoàn tiền ghi sổ thu chi) + sửa đơn đang chờ chuyển khoản | `feat/order-returns` | vừa |
 | 9g | **I** Ngành F&B / Spa | nhiều nhánh | lớn |

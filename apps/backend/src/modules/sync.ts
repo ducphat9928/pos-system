@@ -6,13 +6,20 @@
  * Chặn (ADMIN_PLAN 5.2): shop từ `suspended` trở đi → push trả 402 (desktop giữ dirty, gia hạn xong đẩy bù);
  * `archived` / `cancelled` → cả pull cũng 402 (dữ liệu cloud đã chuyển sang lưu trữ lạnh).
  * Gói tắt `cloudSync` → 403.
+ * - GET/PUT /sync/images/<sha256>.webp   ảnh sản phẩm (bước V): lưu theo mã băm nội dung — trùng không lưu lại,
+ *   máy POS chỉ tải lên khi GET trả 404. File ở UPLOADS_DIR/products/<tenant_id>/, ≤ 200 KB, WebP.
  */
-import { Router, type Request } from 'express';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { LicenseClaims } from '@pos/shared-types';
 import { withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
 import { notifyTenant } from '../realtime/notify.js';
+import { uploadsDir } from './device-photos.js';
 import { authPos } from './pos.js';
 
 export const syncRouter = Router();
@@ -133,5 +140,46 @@ syncRouter.get(
       return { rows: r.rows.map((x) => ({ entity: x.entity, data: x.data })), cursor, hasMore };
     });
     res.json(out);
+  }),
+);
+
+// ---------- Ảnh sản phẩm (bước V) ----------
+
+const IMAGE_NAME = /^[0-9a-f]{64}\.webp$/;
+const MAX_IMAGE_BYTES = 200 * 1024;
+const imagePath = (tenantId: string, name: string) => join(uploadsDir(), 'products', tenantId, name);
+
+syncRouter.get(
+  '/images/:name',
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const name = String(req.params['name']);
+    const path = imagePath(claims.tenant.id, name);
+    if (!IMAGE_NAME.test(name) || !existsSync(path)) throw new HttpError(404, 'Chưa có ảnh');
+    // Tên = mã băm nội dung → không bao giờ đổi, cache lâu dài
+    res.set('cache-control', 'private, max-age=31536000, immutable');
+    res.sendFile(path);
+  }),
+);
+
+syncRouter.put(
+  '/images/:name',
+  express.raw({ type: 'image/webp', limit: MAX_IMAGE_BYTES }),
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const name = String(req.params['name']);
+    if (!IMAGE_NAME.test(name)) throw new HttpError(400, 'Tên ảnh không hợp lệ');
+    const body = req.body as unknown;
+    if (!Buffer.isBuffer(body) || body.length < 12 || body.toString('ascii', 0, 4) !== 'RIFF' || body.toString('ascii', 8, 12) !== 'WEBP') {
+      throw new HttpError(400, 'Ảnh phải là WebP (≤ 200 KB)');
+    }
+    if (`${createHash('sha256').update(body).digest('hex')}.webp` !== name) throw new HttpError(400, 'Mã băm không khớp nội dung ảnh');
+    await withTenant(claims.tenant.id, (db) => assertSyncAllowed(db, claims.tenant.id, 'push'));
+    const path = imagePath(claims.tenant.id, name);
+    if (!existsSync(path)) {
+      await mkdir(join(uploadsDir(), 'products', claims.tenant.id), { recursive: true });
+      await writeFile(path, body);
+    }
+    res.status(201).json({ ok: true });
   }),
 );
