@@ -168,7 +168,9 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
 
           <div className="order-totals">
             <div>
-              <span>Tạm tính{lineDiscount > 0 && ` (đã giảm ${formatVnd(lineDiscount)} trên từng dòng)`}</span>
+              <span title={lineDiscount > 0 ? `Đã giảm ${formatVnd(lineDiscount)} ₫ trên từng dòng` : undefined}>
+                Tạm tính{lineDiscount > 0 && ` (đã giảm ${formatVnd(lineDiscount)} trên từng dòng)`}
+              </span>
               <span>{formatVnd(order.subtotal)} ₫</span>
             </div>
             {order.discount > 0 && (
