@@ -11,5 +11,5 @@
       "node:sqlite": ["./src/worker/shims/sqlite.ts"]
     }
   },
-  "include": ["src/**/*", "vite.config.ts"]
+  "include": ["src/**/*", "vite.config.ts", "../desktop/src/preload/api.d.ts"]
 }

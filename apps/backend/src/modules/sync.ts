@@ -8,6 +8,8 @@
  * Gói tắt `cloudSync` → 403.
  * - GET/PUT /sync/images/<sha256>.webp   ảnh sản phẩm (bước V): lưu theo mã băm nội dung — trùng không lưu lại,
  *   máy POS chỉ tải lên khi GET trả 404. File ở UPLOADS_DIR/products/<tenant_id>/, ≤ 200 KB, WebP.
+ * - GET/PUT /sync/shop-settings          thông tin cửa hàng (tên, SĐT, địa chỉ, tài khoản ngân hàng, lời cảm ơn) dùng chung
+ *   giữa các máy (bước M3b): bản có updated_at mới hơn thắng.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -184,5 +186,53 @@ syncRouter.put(
       await writeFile(path, body);
     }
     res.status(201).json({ ok: true });
+  }),
+);
+
+// ---------- Thông tin cửa hàng dùng chung (bước M3b) ----------
+
+const shopSettingsSchema = z.object({
+  data: z.object({
+    shopName: z.string().max(200),
+    phone: z.string().max(40),
+    address: z.string().max(300),
+    bankBin: z.string().max(10),
+    bankAccountNo: z.string().max(30),
+    bankAccountName: z.string().max(60),
+    receiptFooter: z.string().max(300),
+  }),
+  updatedAt: z.iso.datetime(),
+});
+
+syncRouter.get(
+  '/shop-settings',
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const row = await withTenant(claims.tenant.id, async (db) => {
+      await assertSyncAllowed(db, claims.tenant.id, 'pull');
+      const r = await db.query<{ data: unknown; updated_at: Date }>('SELECT data, updated_at FROM tenant_shop_settings WHERE tenant_id = $1', [claims.tenant.id]);
+      return r.rows[0];
+    });
+    res.json(row ? { data: row.data, updatedAt: row.updated_at.toISOString() } : { data: null, updatedAt: null });
+  }),
+);
+
+syncRouter.put(
+  '/shop-settings',
+  route(async (req, res) => {
+    const claims = await syncAuth(req);
+    const b = shopSettingsSchema.parse(req.body);
+    const accepted = await withTenant(claims.tenant.id, async (db) => {
+      await assertSyncAllowed(db, claims.tenant.id, 'push');
+      const r = await db.query(
+        `INSERT INTO tenant_shop_settings (tenant_id, data, updated_at, device_id) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (tenant_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, device_id = excluded.device_id
+         WHERE excluded.updated_at > tenant_shop_settings.updated_at`,
+        [claims.tenant.id, JSON.stringify(b.data), b.updatedAt, claims.deviceId],
+      );
+      if (r.rowCount) await notifyTenant(db, claims.tenant.id, 'sync');
+      return (r.rowCount ?? 0) > 0;
+    });
+    res.json({ accepted });
   }),
 );

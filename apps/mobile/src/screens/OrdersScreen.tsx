@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { Printer, Undo2 } from 'lucide-react';
 import { Badge, Button, formatVnd, Input, useToast } from '@pos/ui';
 import type { OrderDetail, OrderListItem, ShopSettings } from '@shared/ipc';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../../desktop/src/renderer/src/lib/format';
+import { ReturnModal } from '../../../desktop/src/renderer/src/features/orders/ReturnModal';
 import { pos } from '../api';
 import { Sheet } from '../components/Sheet';
 import { printReceipt } from '../print';
@@ -71,13 +72,31 @@ function OrderSheet({ id, settings, onClose, onChanged }: { id: string; settings
   const toast = useToast();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [paying, setPaying] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [returnedCount, setReturnedCount] = useState(0);
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     void pos.orders.get(id).then(setDetail);
+    void pos.returns.list(id).then((r) => setReturnedCount(r.length));
   }, [id]);
+  useEffect(reload, [reload]);
 
   if (!detail) return null;
   const { order, items, payments } = detail;
+
+  if (returning) {
+    return (
+      <ReturnModal
+        detail={detail}
+        onClose={() => setReturning(false)}
+        onDone={() => {
+          setReturning(false);
+          reload();
+          onChanged();
+        }}
+      />
+    );
+  }
 
   if (paying) {
     return (
@@ -116,6 +135,11 @@ function OrderSheet({ id, settings, onClose, onChanged }: { id: string; settings
           {order.status === 'pending_payment' && (
             <Button block onClick={() => setPaying(true)}>
               Thu tiền chuyển khoản
+            </Button>
+          )}
+          {order.status === 'paid' && (
+            <Button variant="secondary" block icon={Undo2} onClick={() => setReturning(true)}>
+              Trả hàng
             </Button>
           )}
         </>
@@ -168,6 +192,12 @@ function OrderSheet({ id, settings, onClose, onChanged }: { id: string; settings
           <span>Tổng</span>
           <b>{formatVnd(order.total)} ₫</b>
         </div>
+        {returnedCount > 0 && (
+          <div className="m-pay-row">
+            <span className="m-muted">Phiếu trả hàng</span>
+            <Badge tone="warning">{returnedCount} phiếu</Badge>
+          </div>
+        )}
         {payments
           .filter((p) => p.status === 'confirmed')
           .map((p) => (

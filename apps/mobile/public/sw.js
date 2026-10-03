@@ -5,7 +5,7 @@
  * - img/<sha256>.webp: ảnh sản phẩm do Worker lưu trong cache "pos-images" (src/worker/product-images.ts).
  * Không đụng tới yêu cầu gọi máy chủ (khác origin hoặc ngoài phạm vi /app/).
  */
-const SHELL = 'pos-shell-v1';
+const SHELL = 'pos-shell-v3';
 const IMAGES = 'pos-images';
 const scope = new URL(self.registration.scope);
 
@@ -23,7 +23,8 @@ async function networkFirst(req) {
   const cache = await caches.open(SHELL);
   try {
     const res = await fetch(req);
-    if (res.ok) await cache.put(req, res.clone());
+    // Ghi cache lỗi (đầy bộ nhớ…) không được làm hỏng phản hồi
+    if (res.ok) await cache.put(req, res.clone()).catch(() => undefined);
     return res;
   } catch (err) {
     const hit = (await cache.match(req)) ?? (await cache.match(new URL('./', scope).toString()));
@@ -37,7 +38,7 @@ async function cacheFirst(req) {
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) await cache.put(req, res.clone());
+  if (res.ok) await cache.put(req, res.clone()).catch(() => undefined);
   return res;
 }
 
@@ -57,7 +58,8 @@ self.addEventListener('fetch', (event) => {
     );
   } else if (req.mode === 'navigate' || rel === '' || rel === 'index.html' || rel === 'manifest.webmanifest') {
     event.respondWith(networkFirst(req));
-  } else {
+  } else if (rel.startsWith('assets/') || /^icon[\w-]*\.svg$/.test(rel)) {
     event.respondWith(cacheFirst(req));
   }
+  // Còn lại (vd module của Vite khi chạy dev) để trình duyệt tự tải
 });

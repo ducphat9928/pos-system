@@ -3,6 +3,8 @@ import { getDb, transaction } from './db/database';
 import { applyPulled, ENTITIES, mergeCount, recentMerges } from './sync-apply';
 import { downloadMissingImages, uploadImages } from './product-images';
 import { getLicenseState, posRequest } from './license';
+import { applyRemoteShopSettings, markShopSettingsSent, pendingShopSettings } from './repos/settings';
+import type { ShopSettings } from '@shared/ipc';
 
 /**
  * Đồng bộ SQLite ↔ cloud (backend /sync, bước H).
@@ -35,7 +37,7 @@ export function pendingCount(): number {
   return ENTITIES.reduce((n, e) => n + (getDb().prepare(`SELECT COUNT(*) AS n FROM ${e} WHERE dirty = 1`).get() as { n: number }).n, 0);
 }
 
-const request = <T>(method: 'GET' | 'POST', path: string, body?: unknown) => posRequest<T>(method, path, body, 'Không kết nối được máy chủ');
+const request = <T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) => posRequest<T>(method, path, body, 'Không kết nối được máy chủ');
 /** Mã HTTP của lỗi từ posRequest (0 = mất mạng). */
 const httpStatus = (err: unknown) => (err as { status?: number }).status ?? 0;
 
@@ -73,6 +75,22 @@ async function pull(): Promise<number> {
   }
 }
 
+/** Thông tin cửa hàng (tên, SĐT, tài khoản ngân hàng…) dùng chung giữa các máy: gửi bản mới, kéo bản máy khác sửa. */
+async function syncShopSettings(): Promise<void> {
+  try {
+    const mine = pendingShopSettings();
+    if (mine) {
+      await request('PUT', '/sync/shop-settings', mine);
+      markShopSettingsSent(mine.updatedAt);
+    }
+    const remote = await request<{ data: ShopSettings | null; updatedAt: string | null }>('GET', '/sync/shop-settings');
+    if (remote.data && remote.updatedAt) applyRemoteShopSettings(remote.data, remote.updatedAt);
+  } catch (err) {
+    if (httpStatus(err) === 404) return; // máy chủ cũ chưa có /sync/shop-settings
+    throw err;
+  }
+}
+
 async function run(): Promise<void> {
   const lic = getLicenseState();
   status.enabled = lic.status === 'active' && lic.claims.features.cloudSync;
@@ -87,6 +105,7 @@ async function run(): Promise<void> {
       status.blocked = (err as Error).message; // khoá cứng: vẫn kéo về được
     }
     await pull();
+    await syncShopSettings();
     await downloadMissingImages();
     status.lastError = null;
     const now = new Date().toISOString();

@@ -339,7 +339,7 @@ export async function refreshLicense(): Promise<LicenseState> {
 }
 
 /** Gọi API /pos/* bằng license của máy này. */
-export async function posRequest<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
+export async function posRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
   const token = getSetting(K.token);
   if (!token) throw new Error('Máy chưa kích hoạt');
   let res: Response;

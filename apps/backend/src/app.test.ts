@@ -2122,3 +2122,48 @@ describe('Đăng nhập Zalo (bước Z1)', () => {
     assert.match((await flow('admin', 'D')).location.searchParams.get('zalo_error')!, /chưa liên kết/);
   });
 });
+
+describe('Thông tin cửa hàng dùng chung giữa các máy (bước M3b)', () => {
+  const devices: { id: string; token: string }[] = [];
+  const req = (d: { id: string; token: string }, method: string, body?: unknown) =>
+    fetch(base + '/sync/shop-settings', {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.token}`, 'x-device-id': d.id },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const data = (shopName: string) => ({
+    shopName,
+    phone: '0901234567',
+    address: '1 Lê Lợi',
+    bankBin: '970436',
+    bankAccountNo: '0011001234567',
+    bankAccountName: 'NGUYEN VAN A',
+    receiptFooter: 'Cảm ơn!',
+  });
+
+  before(async () => {
+    const tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTSHOP', name: 'Shop cài đặt chung' })).body.id;
+    for (let i = 0; i < 2; i++) {
+      const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+      const id = randomUUID();
+      const token = (await api('POST', '/pos/activate', { code, deviceId: id }, false)).body.token;
+      devices.push({ id, token });
+    }
+  });
+
+  test('máy A lưu → máy B lấy được; bản cũ hơn không ghi đè', async () => {
+    const [a, b] = devices as [{ id: string; token: string }, { id: string; token: string }];
+    assert.deepEqual((await req(b, 'GET')).body, { data: null, updatedAt: null });
+    const put = await req(a, 'PUT', { data: data('Shop A'), updatedAt: '2026-10-03T10:00:00.000Z' });
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    assert.equal(put.body.accepted, true);
+    const got = await req(b, 'GET');
+    assert.equal(got.body.data.shopName, 'Shop A');
+    assert.equal(got.body.updatedAt, '2026-10-03T10:00:00.000Z');
+    // Máy B sửa trước đó (giờ cũ hơn) → bỏ qua
+    assert.equal((await req(b, 'PUT', { data: data('Shop B cũ'), updatedAt: '2026-10-03T09:00:00.000Z' })).body.accepted, false);
+    assert.equal((await req(b, 'PUT', { data: data('Shop B mới'), updatedAt: '2026-10-03T11:00:00.000Z' })).body.accepted, true);
+    assert.equal((await req(a, 'GET')).body.data.shopName, 'Shop B mới');
+    assert.equal((await req(a, 'PUT', { data: { shopName: 'thiếu trường' }, updatedAt: '2026-10-03T12:00:00.000Z' })).status, 400);
+  });
+});

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Minus, Plus, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
-import type { Product, ProductSerial } from '@pos/shared-types';
+import type { Customer, Product, ProductSerial } from '@pos/shared-types';
 import { Alert, Button, formatVnd, Input, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
 import type { CheckoutResult, OrderDetail, ShopSettings } from '@shared/ipc';
+import { CustomerPicker } from '../../../desktop/src/renderer/src/features/sales/CustomerPicker';
 import { lineTotal, useCart, type Cart } from '../../../desktop/src/renderer/src/features/sales/useCart';
 import { pos } from '../api';
 import { Scanner } from '../components/Scanner';
@@ -43,11 +44,32 @@ export function SalesScreen({ settings, canSell }: { settings: ShopSettings; can
     });
   }, []);
 
+  /** Máy mới đăng nhập: lần đồng bộ đầu chưa xong (lastSyncAt null) → báo đang tải, xong là hiện sản phẩm ngay. */
+  const [firstSync, setFirstSync] = useState(false);
+
   useEffect(() => {
     loadProducts();
     // Máy khác vừa thêm / sửa sản phẩm → đồng bộ kéo về; làm mới lưới định kỳ cho nhẹ
     const t = setInterval(loadProducts, 30_000);
-    return () => clearInterval(t);
+    let waiting: number | undefined;
+    // (lượt đầu chạy ngay sau đăng nhập; `enabled` chỉ có sau khi lượt đó bắt đầu nên không dựa vào nó)
+    const giveUp = Date.now() + 60_000;
+    void pos.sync.status().then((s) => {
+      if (s.lastSyncAt) return;
+      setFirstSync(true);
+      waiting = window.setInterval(() => {
+        void pos.sync.status().then((st) => {
+          if (!st.lastSyncAt && !st.lastError && !st.blocked && Date.now() < giveUp) return;
+          clearInterval(waiting);
+          setFirstSync(false);
+          loadProducts();
+        });
+      }, 2_000);
+    });
+    return () => {
+      clearInterval(t);
+      clearInterval(waiting);
+    };
   }, [loadProducts]);
 
   useEffect(() => {
@@ -130,7 +152,7 @@ export function SalesScreen({ settings, canSell }: { settings: ShopSettings; can
       {!canSell && <Alert tone="warning">Gói cước đã hết hạn — chưa tạo được đơn mới. Chủ shop gia hạn ở Cổng chủ shop.</Alert>}
 
       {shown.length === 0 ? (
-        <div className="m-empty m-muted">{results ? 'Không có sản phẩm khớp' : 'Chưa có sản phẩm — thêm ở máy tính tiền, đồng bộ sẽ tự kéo về.'}</div>
+        <div className="m-empty m-muted">{results ? 'Không có sản phẩm khớp' : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm hoặc máy tính tiền.'}</div>
       ) : (
         <div className="m-grid">
           {shown.map((p) => {
@@ -216,6 +238,7 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
   const [step, setStep] = useState<Step>({ kind: 'cart' });
   const [discount, setDiscount] = useState(0);
   const [received, setReceived] = useState(0);
+  const [customer, setCustomer] = useState<Customer | null>(null);
   const [busy, setBusy] = useState<'cash' | 'vietqr' | null>(null);
   const bankReady = !!(settings.bankBin && settings.bankAccountNo);
 
@@ -230,7 +253,7 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
     try {
       const result = await pos.orders.checkout({
         items: cart.toCheckoutItems(),
-        customerId: null,
+        customerId: customer?.id ?? null,
         discount: orderDiscount,
         payment: method === 'cash' ? { method: 'cash', received: paidWith } : { method: 'vietqr' },
       });
@@ -352,6 +375,9 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
       )}
 
       <div className="m-pay-rows">
+        <div className="m-customer">
+          <CustomerPicker customer={customer} onChange={setCustomer} />
+        </div>
         <div className="m-pay-row">
           <span className="m-muted">Tạm tính</span>
           <span>{formatVnd(cart.subtotal)} ₫</span>
