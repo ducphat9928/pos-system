@@ -6,6 +6,8 @@ import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
 import { ZaloLinkCard } from './ZaloLinkCard';
+import { PrinterCard } from './PrinterCard';
+import { isNative } from '../native';
 
 type Active = Extract<LicenseState, { status: 'active' }>;
 
@@ -115,6 +117,8 @@ export function HomeScreen({
         </Card>
 
         {user && <ZaloLinkCard serverUrl={license.serverUrl} />}
+
+        {isNative && <PrinterCard settings={settings} />}
 
         <ShopSettingsCard settings={settings} onSaved={onSettings} />
 

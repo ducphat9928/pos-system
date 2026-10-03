@@ -25,3 +25,6 @@ apps/backend/uploads/
 deploy/backups/
 deploy/updates/
 deploy/uploads/
+
+# Bản APK (pnpm --filter @pos/mobile apk): web build cho Capacitor
+apps/mobile/cap-www/

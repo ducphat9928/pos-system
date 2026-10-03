@@ -6,6 +6,7 @@ import { ProductFormModal } from '../../../desktop/src/renderer/src/features/pro
 import { StockModal } from '../../../desktop/src/renderer/src/features/products/StockModal';
 import { pos } from '../api';
 import { Thumb } from '../components/Thumb';
+import { refreshImages } from '../imageStore';
 
 /**
  * Sản phẩm trên điện thoại (bước M3b): tìm, thêm / sửa (chụp ảnh bằng camera — form của desktop),
@@ -99,6 +100,7 @@ export function ProductsScreen() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
+            void refreshImages();
             load();
           }}
         />

@@ -2053,6 +2053,10 @@ describe('Đăng nhập Zalo (bước Z1)', () => {
     assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'tech', returnTo })).status, 400);
     assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'portal', returnTo: 'https://evil.example/steal' })).status, 400);
     assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'pos', returnTo })).status, 400); // thiếu thông tin máy
+    // Bản APK (Capacitor) quay về https://localhost — chỉ app bán hàng được phép
+    const apk = { returnTo: 'https://localhost/app/', device: { deviceId: randomUUID() } };
+    assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'pos', ...apk })).status, 200);
+    assert.equal((await call('', 'POST', '/auth/zalo/start', { app: 'portal', returnTo: apk.returnTo })).status, 400);
   });
 
   test('Chủ shop liên kết Zalo (PKCE) rồi đăng nhập Cổng chủ shop bằng Zalo', async () => {
