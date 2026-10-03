@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react';
-import type { LicensePhase } from '@shared/license-phase';
+import type { LicensePhase } from '@pos/shared-types';
 import { Alert, Badge, Button, Card, Stack, useToast, type Tone } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';

@@ -41,8 +41,25 @@ export interface LicenseClaims {
   plan: { code: string; name: string; billingCycle: 'monthly' | 'semiannual' | 'yearly'; isTrial: boolean } | null;
   /** Hết kỳ đã trả tiền / hết dùng thử. null = chưa có gói. */
   periodEnd: ISODateString | null;
+  /**
+   * Mốc tính các giai đoạn khoá = periodEnd đã lùi qua kỳ nghỉ Tết/lễ (nếu có).
+   * Desktop dùng mốc này cho licensePhase, còn periodEnd để hiển thị.
+   */
+  lockFrom: ISODateString | null;
   features: PlanFeatures;
   limits: PlanLimits;
+}
+
+/**
+ * Mã mở khoá khẩn cấp (JWS EdDSA, header typ "pos-unlock", hết hạn sau 72 giờ).
+ * Admin gửi qua Zalo khi shop mất mạng / ngân hàng lỗi đúng lúc bị khoá; desktop kiểm offline.
+ */
+export interface UnlockClaims {
+  iss: 'pos-backend';
+  aud: 'pos-desktop';
+  tenantId: ID;
+  iat: number;
+  exp: number;
 }
 
 export interface ActivateRequest {

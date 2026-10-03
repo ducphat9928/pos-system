@@ -2,7 +2,7 @@ import { hostname, platform, release } from 'node:os';
 import { app } from 'electron';
 import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
 import type { LicenseState, PosBilling } from '@shared/ipc';
-import { daysUntil, licensePhase } from '@shared/license-phase';
+import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
 import { verifyLicenseToken } from './verify';
 
