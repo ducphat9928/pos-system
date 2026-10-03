@@ -35,6 +35,20 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 4. Mỗi người đăng nhập bằng email **một lần**, rồi bấm **Liên kết Zalo** (Admin: Tích hợp; kỹ thuật viên: cuối trang /tech; chủ shop: Cổng chủ shop → Bảo mật; thu ngân / chủ shop trên app điện thoại: tab Thêm). Từ lần sau chỉ cần bấm "Đăng nhập bằng Zalo"; app điện thoại đăng nhập Zalo trên máy mới cũng tự kích hoạt máy.
 5. Chạy thử không cần Zalo thật: đặt `ZALO_OAUTH_URL` / `ZALO_GRAPH_URL` của backend về một Zalo giả (xem HANDOVER 2026-10-03, Z2).
 
+## Bản APK (bước M4)
+
+- **Build:** `POS_SERVER_URL=https://api.<tên miền> pnpm --filter @pos/mobile apk` → `apps/mobile/release/pos-banhang-<phiên bản>.apk`
+  (cần JDK 17 + Android SDK platform 34 / build-tools 34 — máy dev đã cài ở `C:\Users\TCOM\Android\Sdk`).
+  Không truyền POS_SERVER_URL thì người dùng bấm "Đổi địa chỉ máy chủ" ở màn đăng nhập.
+- **Cài:** chép file .apk vào máy (Zalo / USB / link tải) → mở → cho phép "cài ứng dụng không rõ nguồn". APK ký bằng khoá debug:
+  cài thẳng được, chưa đưa lên CH Play (muốn lên CH Play cần tạo khoá phát hành riêng — làm khi cần).
+- **Máy in:** tab Thêm → Máy in hoá đơn → Chọn máy in. Máy POS Sunmi chọn "Máy in gắn sẵn (Sunmi)" (InnerPrinter 00:11:22:33:44:55);
+  máy in nhiệt Bluetooth rời: ghép đôi trong Cài đặt → Bluetooth của Android trước. Khổ giấy 58 / 80 mm ở "Cửa hàng & hoá đơn".
+  Hoá đơn được vẽ thành ảnh từ cùng mẫu HTML với máy tính tiền rồi in raster ESC/POS → tiếng Việt có dấu luôn đúng.
+  Chưa chọn máy in → dùng hộp thoại in của Android như bản web.
+- **Chạy thử với máy chủ http://** (máy ảo: `http://10.0.2.2:4000`): thêm `POS_ALLOW_HTTP=1` khi build — bản phát hành KHÔNG dùng cờ này.
+- Đăng nhập Zalo trong APK: trang Zalo mở ngay trong app rồi quay về `https://localhost/app/` (backend cho phép riêng app bán hàng).
+
 ## Các bước
 
 | # | Việc | Nhánh |
@@ -45,6 +59,6 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 | M3b ✅ | Mobile: thêm / sửa sản phẩm + chụp ảnh, chọn khách hàng, trả hàng; đồng bộ thông tin cửa hàng (tên, tài khoản ngân hàng) giữa các máy thay vì cài riêng từng máy | `feat/mobile-products` |
 | Z1 ✅ | Backend Zalo: cấu hình trong Admin, liên kết tài khoản, đăng nhập cho từng ứng dụng | `feat/zalo-login` |
 | Z2 ✅ | Web: nút "Đăng nhập bằng Zalo" + "Liên kết Zalo" ở Admin / Cổng chủ shop / Kỹ thuật viên; App mobile đăng nhập Zalo | `feat/zalo-login-ui` |
-| M4 | APK (Capacitor) + máy in gắn sẵn Sunmi; in Bluetooth ESC/POS trực tiếp | sau |
+| M4 ✅ | APK (Capacitor) + máy in gắn sẵn Sunmi; in Bluetooth ESC/POS trực tiếp | `feat/mobile-apk` |
 
 Thiết lập Zalo App (chủ dự án): developers.zalo.me → tạo ứng dụng → Đăng nhập (Social API) → khai báo callback `https://WEB_DOMAIN/auth/zalo/callback` → lấy App ID + Secret Key → nhập ở Admin → Tích hợp.

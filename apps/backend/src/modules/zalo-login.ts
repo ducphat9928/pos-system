@@ -153,8 +153,11 @@ export const zaloLoginRouter = Router();
 
 const b64url = (b: Buffer) => b.toString('base64url');
 
+/** Bản APK app bán hàng (Capacitor) chạy trang ở https://localhost trên chính điện thoại. */
+const APK_ORIGIN = 'https://localhost';
+
 /** Chỉ cho quay về trang web của hệ thống (chống chuyển hướng sang trang lạ kèm ticket). */
-function checkReturnTo(raw: string): string {
+function checkReturnTo(raw: string, app: ZaloApp): string {
   let u: URL;
   try {
     u = new URL(raw);
@@ -163,7 +166,9 @@ function checkReturnTo(raw: string): string {
   }
   const allowed = new Set<string>();
   if (config.PUBLIC_WEB_URL) allowed.add(new URL(config.PUBLIC_WEB_URL).origin);
-  const local = ['localhost', '127.0.0.1'].includes(u.hostname) && process.env['NODE_ENV'] !== 'production';
+  if (app === 'pos') allowed.add(APK_ORIGIN);
+  // Chạy thử trên máy (http://localhost:3000, :5180…) — https://localhost chỉ dành cho bản APK
+  const local = u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname) && process.env['NODE_ENV'] !== 'production';
   if (!allowed.has(u.origin) && !local) throw new HttpError(400, 'Địa chỉ quay về không thuộc hệ thống');
   u.searchParams.delete('zalo_ticket');
   u.searchParams.delete('zalo_error');
@@ -211,7 +216,7 @@ zaloLoginRouter.post(
     const b = startSchema.parse(req.body);
     const cfg = await appConfig(b.app);
     if (!cfg) throw new HttpError(400, 'Chưa bật đăng nhập Zalo cho ứng dụng này');
-    const returnTo = checkReturnTo(b.returnTo);
+    const returnTo = checkReturnTo(b.returnTo, b.app);
     const link = await linkSubject(req, b.app);
     if (b.app === 'pos' && !link && !b.device) throw new HttpError(400, 'Thiếu thông tin máy');
 
