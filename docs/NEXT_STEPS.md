@@ -90,7 +90,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 9b | ~~**Q** In tem mã vạch sản phẩm~~ ✅ | `feat/desktop-barcode-labels` | xong |
 | 9c | ✅ **U** Bộ lọc thời gian dạng ô chọn (Select): chọn "Tuỳ chọn" thì hiện thêm ô từ ngày / đến ngày — Báo cáo, Đơn hàng, Thu chi (desktop), Doanh thu (`/portal`) | `feat/range-select` | nhỏ |
 | 9d | ✅ **V** Ảnh sản phẩm: thu nhỏ trên máy POS (~400px WebP, 15–30KB), lưu file theo mã băm nội dung, đồng bộ lên máy chủ chỉ khi máy chủ chưa có (không trùng, cache lâu dài) | `feat/product-images` | vừa |
-| 9e | **S** Kiểu sản phẩm **Dịch vụ** (không trừ kho — nail, spa, sửa chữa, công lắp đặt) + lưới **Chọn nhanh** (ô có ảnh theo danh mục) ở màn Bán hàng | `feat/sales-quick-pick` | vừa |
+| 9e | ✅ **S** Kiểu sản phẩm **Dịch vụ** (không trừ kho — nail, spa, sửa chữa, công lắp đặt) + lưới **Chọn nhanh** (ô có ảnh theo danh mục) ở màn Bán hàng | `feat/sales-quick-pick` | vừa |
 | 9f | **T** **Trả hàng / đổi hàng** cho đơn đã thanh toán (trả một phần, hoàn kho / serial, hoàn tiền ghi sổ thu chi) + sửa đơn đang chờ chuyển khoản | `feat/order-returns` | vừa |
 | 9g | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
 | 9h | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |

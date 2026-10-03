@@ -118,9 +118,11 @@ export const ProductSearch = forwardRef<HTMLInputElement, Props>(function Produc
                   {p.sku}
                 </div>
               </div>
-              <Badge tone={p.stockQty > p.minStockQty ? 'success' : p.stockQty > 0 ? 'warning' : 'danger'}>
-                Tồn {p.stockQty}
-              </Badge>
+              {p.isService ? (
+                <Badge tone="primary">Dịch vụ</Badge>
+              ) : (
+                <Badge tone={p.stockQty > p.minStockQty ? 'success' : p.stockQty > 0 ? 'warning' : 'danger'}>Tồn {p.stockQty}</Badge>
+              )}
               <b className="num" style={{ minWidth: 100 }}>
                 {formatVnd(p.salePrice)}
               </b>

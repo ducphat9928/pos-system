@@ -14,6 +14,7 @@ export function receiveStock(input: StockReceiveInput): StockReceiveResult {
   return transaction(() => {
     const product = getProduct(input.productId);
     if (!product) throw new Error('Không tìm thấy sản phẩm');
+    if (product.isService) throw new Error('Dịch vụ không cần nhập kho');
 
     let receivedQty: number;
     if (product.trackingMode === 'quantity') {

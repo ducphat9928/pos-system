@@ -275,7 +275,7 @@ export function checkout(input: CheckoutInput): CheckoutResult {
 
       const totalQty = (qtyByProduct.get(product.id) ?? 0) + item.qty;
       qtyByProduct.set(product.id, totalQty);
-      if (product.trackingMode === 'quantity' && totalQty > product.stockQty) {
+      if (product.trackingMode === 'quantity' && !product.isService && totalQty > product.stockQty) {
         throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
       }
 
@@ -314,8 +314,10 @@ export function checkout(input: CheckoutInput): CheckoutResult {
         meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
         l.lineTotal, l.product.warrantyMonths,
       );
-      // Theo lô: trừ lô hết hạn sớm nhất trước (FEFO), mỗi lô một phiếu kho
-      const parts = l.product.trackBatches
+      // Dịch vụ không trừ kho. Theo lô: trừ lô hết hạn sớm nhất trước (FEFO), mỗi lô một phiếu kho
+      const parts = l.product.isService
+        ? []
+        : l.product.trackBatches
         ? allocateFefo(l.product.id, l.item.qty, l.product.name, l.product.unit, l.unitCost)
         : [{ batchId: null, qty: l.item.qty, unitCost: l.unitCost }];
       for (const part of parts) {
@@ -414,6 +416,8 @@ export function cancelOrder(orderId: ID, reason: string | null = null): OrderDet
       batchedQty.set(p.product_id, (batchedQty.get(p.product_id) ?? 0) + p.qty);
     }
     for (const item of items) {
+      // Dịch vụ không có phiếu kho để hoàn
+      if (getProduct(item.productId)?.isService) continue;
       // Phần đã hoàn theo lô ở trên thì không hoàn lần nữa
       const already = Math.min(batchedQty.get(item.productId) ?? 0, item.qty);
       if (already > 0) batchedQty.set(item.productId, (batchedQty.get(item.productId) ?? 0) - already);

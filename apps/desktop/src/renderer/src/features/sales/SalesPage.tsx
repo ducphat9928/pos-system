@@ -15,6 +15,7 @@ import { usePrinter } from '../printing/usePrinter';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { PaymentPanel, type PayMethod } from './PaymentPanel';
 import { ProductSearch } from './ProductSearch';
+import { QuickPick } from './QuickPick';
 import { SerialPickerModal } from './SerialPickerModal';
 import { useCart } from './useCart';
 import './sales.css';
@@ -164,6 +165,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           </Alert>
         )}
         <ProductSearch ref={searchRef} serialIdsInCart={cart.serialIds} onAdd={onAdd} onError={(m) => toast.error(m)} />
+        <QuickPick active={active} onAdd={(p) => void onAdd(p)} />
         <CartTable cart={cart} />
       </section>
 

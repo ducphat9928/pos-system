@@ -46,8 +46,8 @@ const EMPTY: ProductInput = {
 };
 
 function toInput(p: Product): ProductInput {
-  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches } = p;
-  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches };
+  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, isService, pinned } = p;
+  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, isService, pinned };
 }
 
 export function ProductFormModal({ product, categories, onCategoryCreated, onClose, onSaved }: Props) {
@@ -214,18 +214,29 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           <Field
             label="Quản lý kho"
             hint={
-              !serialAllowed && form.trackingMode !== 'serial'
-                ? 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao'
-                : form.trackingMode === 'serial'
-                  ? 'Mỗi sản phẩm có serial riêng'
-                  : 'Chỉ đếm số lượng'
+              form.isService
+                ? 'Không quản lý tồn kho — nail, spa, sửa chữa, công lắp đặt…'
+                : !serialAllowed && form.trackingMode !== 'serial'
+                  ? 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao'
+                  : form.trackingMode === 'serial'
+                    ? 'Mỗi sản phẩm có serial riêng'
+                    : 'Chỉ đếm số lượng'
             }
           >
-            <Select value={form.trackingMode} onChange={(e) => set('trackingMode', e.target.value as ProductInput['trackingMode'])}>
+            <Select
+              value={form.isService ? 'service' : form.trackingMode}
+              onChange={(e) => {
+                const v = e.target.value;
+                // Dịch vụ: kiểu số lượng nhưng không quản lý kho; mặc định ghim vào Chọn nhanh
+                if (v === 'service') setForm((f) => ({ ...f, trackingMode: 'quantity', isService: true, trackBatches: false, pinned: f.isService ? f.pinned : true }));
+                else setForm((f) => ({ ...f, trackingMode: v as ProductInput['trackingMode'], isService: false }));
+              }}
+            >
               <option value="quantity">Theo số lượng</option>
               <option value="serial" disabled={!serialAllowed && product?.trackingMode !== 'serial'}>
                 Theo serial / IMEI{serialAllowed ? '' : ' (gói Nâng cao)'}
               </option>
+              <option value="service">Dịch vụ (không quản lý kho)</option>
             </Select>
           </Field>
           <Field label="Đơn vị tính">
@@ -234,7 +245,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           <Field label="Cảnh báo khi tồn ≤">
             <NumberInput value={form.minStockQty} onChange={(v) => set('minStockQty', v)} />
           </Field>
-          {!product && form.trackingMode === 'quantity' && !form.trackBatches && (
+          {!product && form.trackingMode === 'quantity' && !form.trackBatches && !form.isService && (
             <Field label="Tồn kho ban đầu">
               <NumberInput value={initialQty} onChange={setInitialQty} />
             </Field>
@@ -242,7 +253,8 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
         </FormGrid>
 
         <Checkbox checked={form.isActive} onChange={(v) => set('isActive', v)} label="Đang kinh doanh (hiện khi bán hàng)" />
-        {form.trackingMode === 'quantity' && (batchAllowed || form.trackBatches) && (
+        <Checkbox checked={!!form.pinned} onChange={(v) => set('pinned', v)} label="Hiện ở lưới Chọn nhanh khi bán (bấm 1 lần là vào giỏ)" />
+        {form.trackingMode === 'quantity' && !form.isService && (batchAllowed || form.trackBatches) && (
           <Checkbox
             checked={!!form.trackBatches}
             onChange={(v) => set('trackBatches', v)}

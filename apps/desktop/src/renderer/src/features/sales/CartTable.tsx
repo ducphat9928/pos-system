@@ -35,7 +35,7 @@ export function CartTable({ cart }: { cart: Cart }) {
           </thead>
           <tbody>
             {cart.lines.map((l, i) => {
-              const overStock = !l.serial && l.qty > l.product.stockQty;
+              const overStock = !l.serial && !l.product.isService && l.qty > l.product.stockQty;
               return (
                 <tr key={l.key}>
                   <td className="muted">{i + 1}</td>
