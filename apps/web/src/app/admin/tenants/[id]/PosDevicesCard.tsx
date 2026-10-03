@@ -75,7 +75,9 @@ export function PosDevicesCard({ tenantId, maxDevices, installations, codes }: P
             {installations.map((i) => (
               <tr key={i.id} className={i.revokedAt ? 'is-dim' : ''}>
                 <td>
-                  <div style={{ fontWeight: 500 }}>{i.machineName ?? 'Máy không tên'}</div>
+                  <div style={{ fontWeight: 500 }}>
+                    <span className="mono muted">#{String(i.terminalNo).padStart(2, '0')}</span> {i.machineName ?? 'Máy không tên'}
+                  </div>
                   <div className="cell-sub">
                     {i.revokedAt ? `Thu hồi ${fmt(i.revokedAt)}` : `Online ${ago(i.lastSeenAt)}`}
                     {i.appVersion && ` · v${i.appVersion}`}

@@ -8,6 +8,7 @@ import { createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify }
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
+import { classifyDescription } from './bank/match.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
@@ -193,6 +194,7 @@ describe('Kích hoạt máy POS & license', () => {
     assert.equal(c.tenant.code, 'ZZTLIC');
     assert.equal(c.tenant.status, 'trial');
     assert.equal(c.deviceId, device);
+    assert.equal(c.terminalNo, 1);
     assert.equal(c.plan.code, 'retail_pro');
     assert.equal(c.plan.isTrial, true);
     assert.equal(c.features.serialTracking, true);
@@ -242,6 +244,17 @@ describe('Kích hoạt máy POS & license', () => {
     const r = await activate(await newCode());
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal((await refresh(r.body.token)).status, 200);
+  });
+
+  test('số máy POS: kích hoạt lại giữ số cũ, máy mới không dùng lại số của máy đã thu hồi', async () => {
+    const list = (await api('GET', `/admin/tenants/${tenantId}/installations`)).body;
+    assert.deepEqual(list.map((i: any) => i.terminalNo).sort(), [1, 2, 3]);
+    assert.equal(list.find((i: any) => i.deviceId === device).terminalNo, 1);
+    const third = list.find((i: any) => i.terminalNo === 3);
+    await api('POST', `/admin/installations/${third.id}/revoke`);
+    const r = await activate(await newCode(), randomUUID());
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.claims.terminalNo, 4);
   });
 
   test('huỷ mã chưa dùng → không kích hoạt được', async () => {
@@ -613,7 +626,7 @@ describe('Row-Level Security — tách dữ liệu theo cửa hàng', () => {
       for (const code of ['ZZTRA', 'ZZTRB']) {
         const t = await db.query<{ id: string }>('INSERT INTO tenants (code, name) VALUES ($1, $1) RETURNING id', [code]);
         ids.push(t.rows[0]!.id);
-        await db.query('INSERT INTO pos_installations (tenant_id, device_id, machine_name) VALUES ($1, gen_random_uuid(), $2)', [t.rows[0]!.id, `May ${code}`]);
+        await db.query('INSERT INTO pos_installations (tenant_id, device_id, machine_name, terminal_no) VALUES ($1, gen_random_uuid(), $2, 1)', [t.rows[0]!.id, `May ${code}`]);
       }
       return ids as [string, string];
     });
@@ -632,7 +645,7 @@ describe('Row-Level Security — tách dữ liệu theo cửa hàng', () => {
 
   test('shop A không ghi được dữ liệu vào shop B', async () => {
     await assert.rejects(
-      withTenant(a, (db) => db.query('INSERT INTO pos_installations (tenant_id, device_id) VALUES ($1, gen_random_uuid())', [b])),
+      withTenant(a, (db) => db.query('INSERT INTO pos_installations (tenant_id, device_id, terminal_no) VALUES ($1, gen_random_uuid(), 9)', [b])),
       /row-level security/,
     );
   });
@@ -890,5 +903,23 @@ describe('Kho thiết bị & bảo hành (bước G)', () => {
     assert.deepEqual(mine, [ids[0]!, ids[1]!].sort());
     const other = await withTenant(otherTenantId, async (db) => (await db.query('SELECT count(*)::int AS n FROM devices')).rows[0].n);
     assert.equal(other, 0);
+  });
+});
+
+describe('Nhận diện mã trong nội dung chuyển khoản', () => {
+  test('mã đơn mới có số máy (12 số) và mã cũ (10 số)', () => {
+    assert.deepEqual(classifyDescription('ck HD261003020015 mua ram'), { type: 'pos_order', code: 'HD261003020015' });
+    assert.deepEqual(classifyDescription('hd2610030007'), { type: 'pos_order', code: 'HD2610030007' });
+  });
+
+  test('số phía sau dính liền khi bỏ dấu cách không làm đọc nhầm mã cũ', () => {
+    // Bỏ dấu cách → "HD261003000712345": đọc 12 số sẽ ra HD261003000712 (sai)
+    assert.deepEqual(classifyDescription('HD2610030007 12345'), { type: 'pos_order', code: 'HD2610030007' });
+  });
+
+  test('ngân hàng nối mã vào chuỗi khác', () => {
+    assert.deepEqual(classifyDescription('MBVCB.987.HD261003010003.CT tu A'), { type: 'pos_order', code: 'HD261003010003' });
+    assert.deepEqual(classifyDescription('IBFTHD261003010003'), { type: 'pos_order', code: 'HD261003010003' });
+    assert.deepEqual(classifyDescription('INV261000012 gia han'), { type: 'invoice', code: 'INV261000012' });
   });
 });

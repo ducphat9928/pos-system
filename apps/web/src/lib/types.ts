@@ -94,6 +94,8 @@ export const FEATURE_LABEL: Record<PlanFeatureKey, string> = {
 export interface PosInstallation {
   id: string;
   deviceId: string;
+  /** Số máy trong shop (01–99), có trong mã đơn HD…. */
+  terminalNo: number;
   machineName: string | null;
   appVersion: string | null;
   os: string | null;

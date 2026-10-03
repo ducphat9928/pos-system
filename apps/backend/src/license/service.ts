@@ -72,6 +72,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
     name: string;
     status: TenantStatus;
     device_id: string;
+    terminal_no: number;
     plan_code: string | null;
     plan_name: string | null;
     billing_cycle: 'monthly' | 'semiannual' | 'yearly' | null;
@@ -80,7 +81,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
     features: Partial<PlanFeatures> | null;
     limits: PlanLimits | null;
   }>(
-    `SELECT t.id AS tenant_id, t.code, t.name, t.status, i.device_id,
+    `SELECT t.id AS tenant_id, t.code, t.name, t.status, i.device_id, i.terminal_no,
             p.code AS plan_code, p.name AS plan_name, s.billing_cycle, s.status AS sub_status,
             s.current_period_end AS period_end, p.features, p.limits
      FROM pos_installations i
@@ -95,6 +96,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
   return {
     tenant: { id: row.tenant_id, code: row.code, name: row.name, status: row.status },
     deviceId: row.device_id,
+    terminalNo: row.terminal_no,
     plan:
       row.plan_code && row.plan_name && row.billing_cycle
         ? { code: row.plan_code, name: row.plan_name, billingCycle: row.billing_cycle, isTrial: row.sub_status === 'trial' }
