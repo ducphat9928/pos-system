@@ -434,6 +434,8 @@ export interface PosApi {
     create(input: ProductInput, initialQty?: number): Promise<Product>;
     update(id: ID, input: ProductInput): Promise<Product>;
     remove(id: ID): Promise<void>;
+    /** Đặt ảnh (WebP đã thu nhỏ ở renderer, ≤ 200 KB) hoặc xoá ảnh (null). */
+    setImage(id: ID, webp: Uint8Array | null): Promise<Product>;
   };
   categories: {
     list(): Promise<Category[]>;
@@ -560,7 +562,7 @@ export interface PosApi {
 
 /** Tên kênh IPC dạng "nhóm:hàm", sinh từ PosApi để không gõ tay sai. */
 export const IPC_CHANNELS = {
-  products: ['list', 'get', 'create', 'update', 'remove'],
+  products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
   categories: ['list', 'create'],
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],

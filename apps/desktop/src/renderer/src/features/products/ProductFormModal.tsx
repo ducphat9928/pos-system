@@ -18,6 +18,7 @@ import {
   useToast,
 } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
+import { ProductImagePicker } from './ProductImagePicker';
 
 interface Props {
   /** null = tạo mới */
@@ -60,6 +61,8 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** undefined = giữ ảnh cũ, null = bỏ ảnh, Uint8Array = ảnh mới. */
+  const [image, setImage] = useState<Uint8Array | null | undefined>(undefined);
 
   const set = <K extends keyof ProductInput>(key: K, value: ProductInput[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -84,10 +87,10 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
       ...form,
       specs: Object.fromEntries(specs.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v.trim()])),
     };
-    void run(
-      () => (product ? window.pos.products.update(product.id, input) : window.pos.products.create(input, initialQty)),
-      product ? 'Đã lưu sản phẩm' : 'Đã thêm sản phẩm',
-    );
+    void run(async () => {
+      const saved = product ? await window.pos.products.update(product.id, input) : await window.pos.products.create(input, initialQty);
+      if (image !== undefined) await window.pos.products.setImage(saved.id, image);
+    }, product ? 'Đã lưu sản phẩm' : 'Đã thêm sản phẩm');
   };
 
   const addCategory = async () => {
@@ -139,6 +142,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
     >
       <Stack gap={20}>
         {error && <Alert>{error}</Alert>}
+        <ProductImagePicker current={product?.image ?? null} value={image} onChange={setImage} onError={setError} />
         <FormGrid>
           <Field label="Tên sản phẩm" required full>
             <Input autoFocus value={form.name} placeholder="VD: ASUS Dual RTX 4060 8GB" onChange={(e) => set('name', e.target.value)} />

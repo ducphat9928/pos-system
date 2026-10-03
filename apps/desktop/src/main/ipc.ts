@@ -10,6 +10,7 @@ import { backupDatabase, exportExcel, showInFolder } from './exporting';
 import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
 import { listBatches, listExpiringBatches } from './repos/batches';
+import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
 import { getLabelSettings, previewLabels, printLabels, updateLabelSettings } from './labels';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
@@ -37,6 +38,7 @@ export function registerIpc(dbPath: string): void {
       create: createProduct,
       update: updateProduct,
       remove: removeProduct,
+      setImage: (id: string, webp: Uint8Array | null) => setProductImage(id, webp),
     },
     categories: {
       list: listCategories,

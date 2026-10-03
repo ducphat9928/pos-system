@@ -173,4 +173,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE stock_movements ADD COLUMN batch_id TEXT REFERENCES product_batches(id);
   CREATE INDEX stock_movements_batch_idx ON stock_movements(batch_id) WHERE batch_id IS NOT NULL;
   `,
+
+  // 6 — ảnh sản phẩm (bước V): tên file <sha256>.webp trong <userData>/product-images
+  `
+  ALTER TABLE products ADD COLUMN image TEXT;
+  `,
 ];
