@@ -159,35 +159,43 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 ### 5.1 Vòng đời gói cước
 
 ```text
- trial ──(trả tiền)──► active ──(quá hạn)──► past_due ──(hết ân hạn)──► suspended
-   │                     ▲                       │                          │
-   │                     └──────(trả tiền)───────┴──────────(trả tiền)──────┘
-   └──(hết trial, không trả)──► suspended ──(chủ shop xin nghỉ)──► cancelled
+ trial ─┐
+        ├─(hết hạn H)─► overdue_grace ─(H+8)─► soft_locked ─(H+15)─► suspended ─(H+180)─► archived
+ active ┘      │                │                    │                   │
+   ▲           └────────────────┴──────(trả tiền)────┴───────────────────┘
+   └──────────────────────────── (trả tiền: khôi phục cả từ archived) ─────────────────┘
+ Chủ shop xin nghỉ ở bất kỳ trạng thái nào ─► cancelled (dữ liệu xử lý như archived)
 ```
 
-- **Trial:** 14 ngày, gói Pro đầy đủ. ❓ số ngày
+- **Trial:** 14 ngày, gói Pro đầy đủ. ✅
 - **Tạo hoá đơn tự động:** trước `current_period_end` **7 ngày** → hoá đơn `open` + gửi nhắc (Zalo/SMS ở giai đoạn sau, trước mắt hiện trên Dashboard).
-- **Ân hạn (`past_due`):** 7 ngày sau hạn. ❓
-- **Trả tiền** → kéo dài kỳ **tính từ ngày hết hạn cũ**, không phải ngày trả (trả muộn không được lợi).
+- **Các mốc hết hạn:** ân hạn H → H+7, khoá mềm H+8 → H+14, khoá cứng từ H+15, đóng băng cloud từ H+180. ✅ Chi tiết mục 11.
+- **Trả tiền** → kéo dài **một kỳ theo `billing_cycle`**, **tính từ ngày hết hạn cũ**, không phải ngày trả (trả muộn không được lợi).
 - **Đổi gói giữa kỳ:** nâng cấp có hiệu lực ngay, tính phần chênh lệch theo số ngày còn lại; hạ cấp có hiệu lực từ kỳ sau.
 
 ### 5.2 Desktop xử lý thế nào theo trạng thái
 
-> ⚠️ **Mâu thuẫn chờ chốt:** chính sách mới ở **mục 11** (2026-10-03, sau) **khoá bán hàng & in bill từ H+7**, trái với quyết định bên dưới. Chưa code phần nào cho tới khi chủ dự án chọn — xem mục 11.4.
+> ✅ **Đã chốt lần cuối (2026-10-03)** — thay cho quyết định cũ "không chặn bán hàng": **khoá bán hàng theo bậc, mềm và muộn**.
+> Lý do: app chạy offline, nếu không bao giờ khoá thì shop có thể ngừng trả cước mà vẫn dùng mãi; chỉ dừng đồng bộ/cập nhật không đủ sức ép với shop nhỏ.
 
-> ✅ **Đã chốt (2026-10-03):** hết hạn **không chặn bán hàng**. Chỉ dừng **cập nhật phiên bản mới** và dừng **đồng bộ dữ liệu lên DB chung** — dữ liệu vẫn lưu đầy đủ ở máy khách.
+| Trạng thái | Mốc | Bán hàng & in bill | Xem lịch sử, xuất Excel, sổ thu chi | Đồng bộ lên DB chung | Tự cập nhật app | Hiển thị |
+|---|---|---|---|---|---|---|
+| `trial` / `active` | — | ✅ | ✅ | ✅ | ✅ | Từ H−7: banner nhẹ + QR gia hạn |
+| `overdue_grace` | H → H+7 | ✅ | ✅ | ✅ | ✅ | Banner vàng |
+| `soft_locked` | H+8 → H+14 | ✅ sau khi bấm "Dùng tạm hôm nay" (1 lần/ngày) | ✅ | ✅ | ❌ | Pop-up mỗi lần mở app + QR |
+| `suspended` | từ H+15 | ❌ (trừ đơn chờ tạo trước đó) | ✅ | ❌ dừng push | ❌ | Banner đỏ cố định + QR, giao diện Read-Only |
+| `archived` / `cancelled` | từ H+180 | ❌ | ✅ (dữ liệu trên máy) | ❌ | ❌ | Như `suspended` |
 
-| Trạng thái | Bán hàng, in bill, dữ liệu local | Đồng bộ lên DB chung | Tự cập nhật app | Tính năng theo gói (webhook, TTS…) | Hiển thị |
-|---|---|---|---|---|---|
-| `trial` / `active` | ✅ | ✅ | ✅ | ✅ theo `features` của gói | — |
-| `past_due` (ân hạn) | ✅ | ✅ | ✅ | ✅ | Banner vàng "Gói cước hết hạn ngày …, quét QR để gia hạn" |
-| `suspended` | ✅ | ❌ dừng push | ❌ | ❌ | Banner đỏ cố định + mã QR gia hạn |
-| `cancelled` | ✅ | ❌ | ❌ | ❌ | Banner đỏ |
+**Nguyên tắc bắt buộc khi khoá:**
+1. **Không bao giờ khoá giữa một đơn đang bán** — chỉ kiểm tra trạng thái lúc mở app và lúc bắt đầu đơn mới.
+2. **Đơn đã tạo trước khi khoá** (đơn chờ chuyển khoản) vẫn được xác nhận đã nhận tiền hoặc huỷ.
+3. **Mã mở khoá khẩn cấp:** Admin cấp qua Zalo, hiệu lực **72 giờ**, desktop tự kiểm chữ ký offline (cùng cơ chế license, mục 5.3). Dùng khi shop mất mạng / ngân hàng lỗi.
+4. **Gia hạn xong mở khoá ngay** qua webhook + WebSocket; máy offline mở ở lần online kế tiếp (mục 11.5).
 
 **Cách làm ở desktop:**
-- Bản ghi vẫn được đánh `dirty = 1` như bình thường khi đang `suspended` → **gia hạn lại thì đồng bộ bù** toàn bộ phần còn thiếu, không mất dữ liệu. ❓ xác nhận có muốn đồng bộ bù không.
-- `electron-updater` chỉ kiểm tra bản mới khi license còn hiệu lực.
-- Backend cũng tự chặn: `/sync/push` từ shop `suspended` trả `402` — không phụ thuộc vào việc desktop có tự giác hay không.
+- Bản ghi vẫn đánh `dirty = 1` khi đang bị khoá → **gia hạn lại thì đồng bộ bù** toàn bộ phần còn thiếu. ✅
+- `electron-updater` chỉ kiểm tra bản mới khi trạng thái là `trial` / `active` / `overdue_grace`.
+- Backend cũng tự chặn: `/sync/push` từ shop `suspended` trở đi trả `402` — không phụ thuộc vào desktop.
 
 > Dữ liệu bán hàng **thuộc về shop** — luôn cho xuất Excel kể cả khi đã huỷ gói.
 
@@ -197,8 +205,8 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 2. Lần đầu mở app desktop → màn "Kích hoạt" → nhập mã → gửi `device_id`, tên máy, phiên bản app.
 3. Backend kiểm tra giới hạn `maxPosDevices` → tạo `pos_installations` → trả **license token đã ký** (Ed25519) chứa: `tenantId`, `deviceId`, `plan`, `features`, `limits`, `periodEnd`, `issuedAt`.
 4. Desktop lưu token, **tự kiểm chữ ký bằng public key nhúng trong app** — không cần mạng.
-5. Mỗi lần online: làm mới token. Không online quá **30 ngày** → coi như hết hạn: vẫn bán được, chỉ dừng cập nhật app. ❓ số ngày
-6. Sửa giờ máy để "gia hạn" → chặn bằng cách lưu `max(thời gian đã thấy)`; giờ máy lùi bất thường → yêu cầu online.
+5. Token mang sẵn `periodEnd` → desktop **tự tính trạng thái theo mốc ngày (mục 5.2) kể cả khi offline**. Mỗi lần online thì làm mới token.
+6. Sửa giờ máy để "gia hạn" → chặn bằng cách lưu `max(thời gian đã thấy)`; giờ máy lùi bất thường → yêu cầu online. ✅
 
 ### 5.4 Thu tiền
 
@@ -285,13 +293,15 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [ ] **B** Backend scaffold + multi-tenant (mục 4.0)
 - [ ] **C** Web Admin: Khách hàng, Gói cước
 - [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
-- [ ] **D2** **Chính sách hết hạn (mục 11)** — sau khi chốt mục 11.4:
-  - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace → soft_locked → suspended → archived` theo mốc ngày
-  - [ ] License token mang `status` + các mốc ngày → desktop tự tính trạng thái khi offline
-  - [ ] Desktop: banner nhắc H−7, pop-up soft-lock + nút "Dùng tạm hôm nay", chế độ khoá theo ma trận 11.1
-  - [ ] Desktop: giới hạn 20 sản phẩm khi hết hạn (nếu chốt khoá)
+- [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
+  - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+8) → suspended (H+15) → archived (H+180)`
+  - [ ] License token mang `periodEnd` → desktop tự tính trạng thái khi offline; chống lùi giờ máy
+  - [ ] Desktop: banner nhắc H−7 và ân hạn, pop-up soft-lock + nút "Dùng tạm hôm nay" (1 lần/ngày)
+  - [ ] Desktop: khoá cứng — chặn tạo đơn mới & in bill; vẫn xem lịch sử, xuất Excel, sổ thu chi, xử lý đơn chờ cũ; **không khoá giữa đơn đang bán**
+  - [ ] Desktop: chặn thêm sản phẩm mới khi ≥ 20 sản phẩm lúc hết hạn
+  - [ ] Mã mở khoá khẩn cấp 72 giờ: Admin cấp, desktop kiểm chữ ký offline, ghi `audit_logs`
   - [ ] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
-  - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived`
+  - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
 - [ ] **E** Hoá đơn cước + VietQR + webhook — kèm kịch bản mở khoá tự động (mục 11.5)
 - [ ] **F** Webhook xác nhận đơn POS + loa TTS
 - [ ] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt")
@@ -313,10 +323,10 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 ## ❓ 10. CÂU HỎI CẦN CHỦ DỰ ÁN QUYẾT ĐỊNH
 
 1. ~~Mô hình kinh doanh~~ → ✅ **Đã chốt:** bán POS cho shop khác, backend tách dữ liệu theo cửa hàng (mục 4.0).
-2. ⚠️ **Mở lại** — mục 11 (sau) khoá bán từ H+7, xem 11.4. Quyết định cũ: ~~Hết hạn có chặn bán hàng không?~~ → không chặn; chỉ dừng cập nhật app và dừng đồng bộ lên DB chung, dữ liệu vẫn ở máy khách (mục 5.2). Còn hỏi: gia hạn lại có **đồng bộ bù** phần dữ liệu trong thời gian hết hạn không?
+2. ~~Hết hạn có chặn bán hàng không?~~ → ✅ **Đã chốt lần cuối:** khoá theo bậc — ân hạn 7 ngày, khoá mềm 7 ngày, khoá cứng từ H+15; có mã mở khoá khẩn cấp 72 giờ; gia hạn thì đồng bộ bù (mục 5.2, 11).
 3. **Giá & giới hạn từng gói** Starter / Pro / Enterprise (số máy POS, nhân viên, tính năng nào).
-4. Số ngày **trial**, **ân hạn**, **offline tối đa**.
-5. ~~Bán đứt hay cho thuê thiết bị?~~ → ✅ **Đã chốt:** bán đứt.
+4. ~~Số ngày trial, ân hạn, offline tối đa~~ → ✅ trial 14 ngày; ân hạn/khoá theo mục 5.2; offline không giới hạn (desktop tự tính mốc theo token).
+5. ~~Bán đứt hay cho thuê thiết bị?~~ → ✅ **Đã chốt (giữ nguyên sau mục 11):** chỉ bán đứt; cân nhắc cho thuê khi có 20–30 shop ổn định.
 6. Nhà cung cấp webhook ngân hàng: **SePay**, **Casso**, hay API ngân hàng trực tiếp?
 7. Hosting backend: VPS (ở đâu), tên miền?
 8. Có cần **xuất hoá đơn GTGT điện tử** cho khách không?
@@ -328,7 +338,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 > Bổ sung 2026-10-03. **Triết lý vận hành:** "Không xoá dữ liệu — Không ép khoá tuyệt đối — Phân tầng quyền hạn & Chuyển giao rủi ro".
 > Mục tiêu: giữ hình ảnh chuyên nghiệp, cho khách dễ gia hạn lại, bảo vệ dòng tiền/tài sản của hệ thống.
 >
-> ⚠️ Mục này **mâu thuẫn** với quyết định ở mục 5.2 / câu 10.2 ("không chặn bán hàng"). Xem **11.4** trước khi code.
+> ✅ **Đã chốt (2026-10-03)** theo phương án điều chỉnh ở 11.4: mốc ngày dài hơn bản gốc, chỉ bán đứt thiết bị, đóng băng cloud ở H+180. Bảng trạng thái chuẩn ở **mục 5.2**.
 
 ### 11.1 Ma trận phân tầng quyền hạn
 
@@ -340,64 +350,66 @@ Khi hết hạn, hệ thống **không xoá** tài khoản/dữ liệu mà chuy�
 | In hoá đơn bán hàng K80 | 🟢 Cho phép | 🔴 Khoá | Chặn lách luật dùng phần mềm chỉ để in phiếu |
 | Xem báo cáo / hoá đơn cũ | 🟢 Cho phép | 🟢 Cho phép | Dữ liệu là tài sản của khách, luôn tra cứu được |
 | Xuất file data (Excel / Zip) | 🟢 Cho phép | 🟢 Cho phép (miễn phí) | Khách xuất toàn bộ sản phẩm/khách hàng bất kỳ lúc nào |
-| Thêm mới sản phẩm / kho | 🟢 Cho phép | 🟡 Giới hạn (tối đa 20 sp) | Dùng như bản dùng thử (Trial/Free) |
+| Thêm mới sản phẩm / kho | 🟢 Cho phép | 🟡 Giới hạn (tối đa 20 sp) | Chỉ chặn **thêm mới** khi đã ≥ 20 sp; không ẩn/xoá sản phẩm cũ |
 | Sổ thu / chi cơ bản | 🟢 Cho phép | 🟢 Cho phép | Giữ app làm sổ thu chi nhẹ cho cửa hàng nhỏ |
 
 ### 11.2 Quy trình theo thời gian
 
 ```text
- [H − 7 ngày]        [Ngày H: hết hạn]      [H + 3 ngày]          [H + 7 ngày]             [H + 180 ngày]
+ [H − 7 ngày]        [Ngày H: hết hạn]      [H + 8 ngày]          [H + 15 ngày]            [H + 180 ngày]
 ──────┼────────────────────┼─────────────────────┼─────────────────────┼────────────────────────┼──────────►
- Nhắc cước nhẹ        Ân hạn                 Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage
- (Pop-up/Zalo ZNS)    (vẫn bán bình thường)  (pop-up ép chọn)      (khoá bán, Read-Only)    (lưu trữ nén 1–2 năm)
+ Nhắc cước nhẹ        Ân hạn 7 ngày          Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage
+ (Banner/Zalo ZNS)    (vẫn bán bình thường)  (pop-up ép chọn)      (khoá bán, Read-Only)    (lưu trữ nén 24 tháng)
 ```
 
 | Giai đoạn | Thời điểm | `status` | Hành động |
 |---|---|---|---|
 | 1. Cảnh báo sớm | H−7 → H | `active` | Thanh thông báo nhẹ góc màn hình POS: *"Cước POS sẽ hết hạn trong 7 ngày tới. Quét VietQR để gia hạn nhận ưu đãi."* |
-| 2. Ân hạn | H → H+3 | `overdue_grace` | Vẫn bán hàng và in bill bình thường — cho shop xử lý khi thanh toán muộn / nghỉ lễ |
-| 3. Khoá mềm | H+4 → H+7 | `soft_locked` | Mỗi lần mở app hiện pop-up hết hạn. Bấm **"Dùng tạm hôm nay"** vẫn cho bán, nhưng giới hạn tần suất |
-| 4. Khoá cứng | Sau H+7 | `suspended` | Khoá tạo đơn & in bill. POS và Web Admin chuyển **Read-Only** + xuất Excel |
-| 5. Đóng băng | Xem 11.4 (30 hay 180 ngày) | `archived` | Dữ liệu cloud nén, lưu 12–24 tháng. Khách đóng phí → **tự khôi phục** toàn bộ |
+| 2. Ân hạn | H → H+7 | `overdue_grace` | Vẫn bán hàng và in bill bình thường — đủ dài để qua Tết / nghỉ lễ |
+| 3. Khoá mềm | H+8 → H+14 | `soft_locked` | Mỗi lần mở app hiện pop-up + QR. Bấm **"Dùng tạm hôm nay"** (tối đa **1 lần/ngày**) thì bán được tới hết ngày |
+| 4. Khoá cứng | Từ H+15 | `suspended` | Khoá tạo đơn mới & in bill. Chuyển **Read-Only**: xem lịch sử, xuất Excel, sổ thu chi vẫn dùng được. Đơn chờ tạo trước đó vẫn xử lý được |
+| 5. Đóng băng | Từ H+180 | `archived` | **Chỉ bản sao trên cloud** được nén, lưu 24 tháng. Dữ liệu trên máy shop **không bao giờ tự xoá**. Khách đóng phí → khôi phục trong vài phút |
+
+**Mã mở khoá khẩn cấp:** ở giai đoạn 3–4, Admin có thể cấp mã (gửi qua Zalo) mở khoá **72 giờ**; desktop tự kiểm chữ ký offline. Mọi lần cấp đều ghi `audit_logs`.
 
 ### 11.3 Thiết bị phần cứng khi khách ngưng dùng
 
 ```text
-                 ┌────────────────────────────────────────┐
-                 │ KHÁCH NGƯNG DÙNG / TẠM KHOÁ PHẦN MỀM   │
-                 └───────────────────┬────────────────────┘
-                                     │
-          ┌──────────────────────────┴──────────────────────────┐
-          ▼                                                     ▼
-┌───────────────────────────────┐                     ┌───────────────────────────────┐
-│ 1. THIẾT BỊ BÁN ĐỨT (`sold`)  │                     │ 2. THIẾT BỊ THUÊ (`rented`)   │
-├───────────────────────────────┤                     ├───────────────────────────────┤
-│ • Thuộc sở hữu của khách.     │                     │ • Kỹ thuật đối soát serial.   │
-│ • Không thu hồi.              │                     │ • Kiểm tra tình trạng máy.    │
-│ • Báo khách có thể tận dụng   │                     │ • Trừ phạt hư hỏng vào CỌC.   │
-│   cho mục đích khác.          │                     │ • Thu hồi máy về kho Admin.   │
-└───────────────────────────────┘                     └───────────────────────────────┘
+              ┌────────────────────────────────────────┐
+              │ KHÁCH NGƯNG DÙNG / TẠM KHOÁ PHẦN MỀM   │
+              └───────────────────┬────────────────────┘
+                                  ▼
+              ┌────────────────────────────────────────┐
+              │ THIẾT BỊ BÁN ĐỨT (`sold`) — mô hình duy nhất │
+              ├────────────────────────────────────────┤
+              │ • Thuộc sở hữu của khách, không thu hồi.│
+              │ • Báo khách có thể tận dụng cho việc khác.│
+              │ • Bảo hành vẫn theo `warranty_until`.   │
+              └────────────────────────────────────────┘
 ```
 
-**Bảo vệ dòng tiền & tránh hao mòn thiết bị — 4 quy tắc:**
+> Nhánh **cho thuê + cọc** (`rented`) trong bản gốc **tạm hoãn**: cần vốn mua máy, thu hồi máy, xử lý cọc và tranh chấp hư hỏng. Cân nhắc lại khi có 20–30 shop ổn định — lúc đó thêm `ownership = rented` và bảng `deposits` (cọc 70–100% giá trị máy).
 
-1. **Bắt buộc thu tiền cọc** (khi cho thuê): cọc 70–100% giá trị máy; trừ thẳng vào cọc nếu hỏng, rơi vỡ, khách xù hợp đồng.
-2. **Bảo hành chuyển thẳng nhà phân phối** (pass-through): máy lỗi kỹ thuật gửi về trung tâm bảo hành hãng (Xprinter, Sunmi…) — không tốn linh kiện.
-3. **Thu phí sửa chữa / hao mòn do người dùng** (cháy đầu in, chập nguồn, rơi vỡ) theo bảng giá kỹ thuật niêm yết.
-4. **Mô hình đối tác (affiliate / drop-shipping)** cho đội nhỏ: chỉ bán phần mềm; phần cứng do bên thứ ba giao, thu tiền, bảo hành — nhận 10–20% hoa hồng.
+**Bảo vệ dòng tiền & tránh hao mòn thiết bị:**
 
-### 11.4 Điểm cần thống nhất trước khi code ❓
+1. **Bảo hành chuyển thẳng nhà phân phối** (pass-through): máy lỗi kỹ thuật gửi về trung tâm bảo hành hãng (Xprinter, Sunmi…) — không tốn linh kiện.
+2. **Thu phí sửa chữa / hao mòn do người dùng** (cháy đầu in, chập nguồn, rơi vỡ) theo bảng giá kỹ thuật niêm yết.
+3. **Mô hình đối tác (affiliate / drop-shipping)** cho mặt hàng không có sẵn: bên thứ ba giao, thu tiền, bảo hành — nhận 10–20% hoa hồng.
 
-| # | Mâu thuẫn | Đề xuất |
+### 11.4 Các điểm đã chốt (2026-10-03)
+
+| # | Vấn đề | Quyết định |
 |---|---|---|
-| 1 | Mục 5.2 / câu 10.2 chốt **không chặn bán hàng**; mục 11.1 **khoá bán & in từ H+7** | Chủ dự án chọn một. Nếu theo mục 11: cập nhật lại 5.2 và câu 10.2 |
-| 2 | Câu 10.5 chốt **chỉ bán đứt**; mục 11.3 có nhánh **cho thuê + cọc** | Nếu vẫn chỉ bán đứt: bỏ nhánh `rented`, giữ quy tắc 2–4. Nếu mở thêm cho thuê: thêm lại `ownership = rented`, bảng `deposits` |
-| 3 | Giai đoạn 5 ghi "sau **30 ngày**", sơ đồ ghi **H+180** | Chọn một mốc; đề xuất H+180 (ít rủi ro mất khách quay lại) |
-| 4 | "Dùng tạm hôm nay … giới hạn tần suất" chưa định nghĩa | Đề xuất: tối đa **1 lần/ngày, 3 lần trong giai đoạn soft-lock** |
-| 5 | Khoá bán hàng khi **offline**: desktop phải tự biết đã quá H+7 | Dùng license token mang mốc ngày (mục 5.3) + chống lùi giờ máy; không có mạng vẫn khoá đúng hạn |
-| 6 | "Giới hạn 20 sản phẩm" — shop đang có 500 sản phẩm thì sao? | Đề xuất: không xoá/ẩn sản phẩm cũ, chỉ chặn **thêm mới** khi đã ≥ 20 |
-| 7 | Read-Only nhưng đơn **đang chờ chuyển khoản** lúc bị khoá | Đề xuất: vẫn cho xác nhận/huỷ đơn chờ đã tạo trước khi khoá |
-| 8 | Kịch bản webhook cộng **+12 tháng** cố định | Cộng theo `billing_cycle` của gói (tháng/năm), tính từ ngày hết hạn cũ (mục 5.1) |
+| 1 | Có khoá bán hàng khi hết hạn không | **Có, theo bậc** — ân hạn H→H+7, khoá mềm H+8→H+14, khoá cứng từ H+15 (thay quyết định cũ "không chặn") |
+| 2 | Bán đứt hay cho thuê thiết bị | **Chỉ bán đứt**; cho thuê tạm hoãn (11.3) |
+| 3 | Mốc đóng băng 30 ngày hay H+180 | **H+180**, lưu cloud 24 tháng; chỉ áp dụng bản sao cloud |
+| 4 | "Dùng tạm hôm nay" giới hạn thế nào | **1 lần/ngày**, hiệu lực tới hết ngày đó |
+| 5 | Khoá khi máy offline | License token mang mốc ngày + chống lùi giờ máy → desktop tự khoá đúng hạn không cần mạng |
+| 6 | Giới hạn 20 sản phẩm với shop đã có nhiều sản phẩm | Không ẩn/xoá sản phẩm cũ, chỉ chặn **thêm mới** khi ≥ 20 |
+| 7 | Đơn chờ chuyển khoản lúc bị khoá | Vẫn được xác nhận / huỷ |
+| 8 | Webhook cộng +12 tháng cố định | Cộng **1 kỳ theo `billing_cycle`**, tính từ ngày hết hạn cũ |
+| 9 | Khoá giữa chừng khi đang bán | **Không bao giờ** — chỉ kiểm tra lúc mở app và bắt đầu đơn mới |
+| 10 | Shop mất mạng / ngân hàng lỗi đúng lúc bị khoá | **Mã mở khoá khẩn cấp 72 giờ**, Admin cấp qua Zalo, ghi `audit_logs` |
 
 ### 11.5 Tự động mở khoá qua VietQR webhook
 
