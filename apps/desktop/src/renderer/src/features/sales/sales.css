@@ -1,0 +1,220 @@
+.sales {
+  display: flex;
+  height: 100%;
+}
+.sales__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 28px;
+}
+.sales__main .ui-page-header {
+  margin-bottom: 0;
+}
+.cart-table {
+  flex: 1;
+}
+.cart-table .ui-table {
+  table-layout: fixed;
+}
+.cart-table .ui-table th,
+.cart-table .ui-table td {
+  padding: 8px 6px;
+}
+.cart-table .ui-table th:first-child,
+.cart-table .ui-table td:first-child {
+  padding-left: 14px;
+}
+.cart-table .ui-input--money {
+  padding-left: 6px;
+}
+
+.sales__side {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: auto;
+}
+.side-section {
+  padding: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.side-section--grow {
+  flex: 1;
+  border-bottom: 0;
+}
+.side-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 10px;
+}
+.side-section__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.customer-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-soft-2);
+}
+.customer-card__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+.customer-card__avatar.sm {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+}
+
+/* ----- Payment panel ----- */
+.pay-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pay-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.pay-row--change {
+  font-size: 16px;
+  font-weight: 600;
+}
+.pay-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+  color: #cbd5e1;
+}
+.pay-total span {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pay-total strong {
+  color: #fff;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cash-chips {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.cash-chip {
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cash-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.cash-chip--on,
+.cash-chip--on:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
+
+/* ----- Success ----- */
+.success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 20px;
+  text-align: center;
+}
+.success__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: var(--success);
+}
+.success__title {
+  font-size: 19px;
+  font-weight: 700;
+}
+.success__code {
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  font-size: 15px;
+  font-weight: 600;
+}
+.success__rows {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+.success__change {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--success-soft);
+  border: 1px solid var(--success-border);
+  color: var(--success);
+  font-weight: 600;
+}
+.success__change strong {
+  font-size: 24px;
+}

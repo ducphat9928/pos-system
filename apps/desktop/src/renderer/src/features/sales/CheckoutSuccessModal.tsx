@@ -1,0 +1,56 @@
+import { CheckCircle2, Plus, Printer } from 'lucide-react';
+import type { CheckoutResult } from '@shared/ipc';
+import { formatVnd } from '../../lib/money';
+import { Button, Modal } from '../../ui';
+
+interface Props {
+  result: CheckoutResult;
+  onNewOrder: () => void;
+}
+
+export function CheckoutSuccessModal({ result, onNewOrder }: Props) {
+  const { order, change, customer } = result;
+  return (
+    <Modal
+      title="Thanh toán thành công"
+      hideHeader
+      size="sm"
+      onClose={onNewOrder}
+      footer={
+        <>
+          <Button icon={Printer} disabled title="Có ở bước in bill K80">
+            In hoá đơn
+          </Button>
+          <span className="spacer" />
+          <Button variant="primary" icon={Plus} autoFocus onClick={onNewOrder} shortcut="Enter">
+            Đơn mới
+          </Button>
+        </>
+      }
+    >
+      <div className="success">
+        <div className="success__icon">
+          <CheckCircle2 size={36} />
+        </div>
+        <h2 className="success__title">Thanh toán thành công</h2>
+        <div className="success__code mono">{order.code}</div>
+        {customer && <div className="muted">Khách: {customer.name}</div>}
+
+        <div className="success__rows">
+          <div className="pay-row">
+            <span className="muted">Tổng tiền</span>
+            <b>{formatVnd(order.total)} ₫</b>
+          </div>
+          <div className="pay-row">
+            <span className="muted">Khách đưa</span>
+            <span>{formatVnd(order.total + change)} ₫</span>
+          </div>
+        </div>
+        <div className="success__change">
+          <span>Tiền thừa</span>
+          <strong>{formatVnd(change)} ₫</strong>
+        </div>
+      </div>
+    </Modal>
+  );
+}

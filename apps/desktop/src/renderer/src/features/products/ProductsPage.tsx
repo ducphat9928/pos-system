@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Package, PackagePlus, Plus, ScanBarcode } from 'lucide-react';
+import type { Category, Product } from '@pos/shared-types';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useHotkeys } from '../../hooks/useHotkeys';
+import { formatVnd } from '../../lib/money';
+import { Alert, Badge, Button, EmptyState, Input, Kbd, PageHeader, Row, Select, TableWrap } from '../../ui';
+import { ProductFormModal } from './ProductFormModal';
+import { StockModal } from './StockModal';
+
+type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
+
+export function ProductsPage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [search, setSearch] = useState('');
+  const [categoryId, setCategoryId] = useState<string>('');
+  const [editing, setEditing] = useState<Editing>(null);
+  const [stockFor, setStockFor] = useState<Product | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const debouncedSearch = useDebouncedValue(search);
+
+  const reload = useCallback(async () => {
+    try {
+      const [p, c] = await Promise.all([
+        window.pos.products.list({
+          search: debouncedSearch,
+          includeInactive: true,
+          categoryId: categoryId === '' ? undefined : categoryId === '__none' ? null : categoryId,
+        }),
+        window.pos.categories.list(),
+      ]);
+      setProducts(p);
+      setCategories(c);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoaded(true);
+    }
+  }, [debouncedSearch, categoryId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useHotkeys({
+    F2: () => {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    },
+    F3: () => setEditing({ mode: 'create' }),
+  });
+
+  const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
+  const lowStock = products.filter((p) => p.isActive && p.stockQty <= p.minStockQty).length;
+  const filtered = search !== '' || categoryId !== '';
+
+  const closeAndFocus = () => {
+    setEditing(null);
+    setStockFor(null);
+    searchRef.current?.focus();
+  };
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="Sản phẩm & Kho"
+        subtitle={
+          <>
+            {products.length} sản phẩm
+            {lowStock > 0 && (
+              <>
+                {' · '}
+                <span className="text-warning">{lowStock} sắp hết hàng</span>
+              </>
+            )}
+          </>
+        }
+        actions={
+          <Button variant="primary" icon={Plus} shortcut="F3" onClick={() => setEditing({ mode: 'create' })}>
+            Thêm sản phẩm
+          </Button>
+        }
+      />
+
+      <Row className="mb">
+        <div style={{ flex: 1 }}>
+          <Input
+            ref={searchRef}
+            autoFocus
+            icon={ScanBarcode}
+            right={<Kbd>F2</Kbd>}
+            placeholder="Tìm theo tên, SKU hoặc quét mã vạch…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div style={{ width: 220 }}>
+          <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">Tất cả danh mục</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value="__none">— Chưa phân loại —</option>
+          </Select>
+        </div>
+      </Row>
+
+      {error && <Alert className="mb">{error}</Alert>}
+
+      <TableWrap>
+        {products.length === 0 && loaded ? (
+          filtered ? (
+            <EmptyState icon={ScanBarcode} title="Không tìm thấy sản phẩm" description="Thử từ khoá khác hoặc bỏ lọc danh mục." />
+          ) : (
+            <EmptyState
+              icon={Package}
+              title="Chưa có sản phẩm nào"
+              description="Thêm sản phẩm đầu tiên để bắt đầu bán hàng và quản lý kho."
+              action={
+                <Button variant="primary" icon={Plus} onClick={() => setEditing({ mode: 'create' })}>
+                  Thêm sản phẩm
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th>Sản phẩm</th>
+                <th>Danh mục</th>
+                <th className="num">Giá bán</th>
+                <th className="num">Tồn kho</th>
+                <th className="num">Bảo hành</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => {
+                const low = p.stockQty <= p.minStockQty;
+                return (
+                  <tr
+                    key={p.id}
+                    className={p.isActive ? 'is-clickable' : 'is-clickable is-dim'}
+                    onClick={() => setEditing({ mode: 'edit', product: p })}
+                    title="Bấm để sửa"
+                  >
+                    <td>
+                      <Row gap={6}>
+                        <span style={{ fontWeight: 500 }}>{p.name}</span>
+                        {p.trackingMode === 'serial' && <Badge tone="primary">Serial</Badge>}
+                        {!p.isActive && <Badge>Ngừng bán</Badge>}
+                      </Row>
+                      <div className="cell-sub mono">
+                        {p.sku}
+                        {p.barcode && ` · ${p.barcode}`}
+                      </div>
+                    </td>
+                    <td className="muted">{categoryName(p.categoryId) ?? '—'}</td>
+                    <td className="num" style={{ fontWeight: 600 }}>
+                      {formatVnd(p.salePrice)}
+                    </td>
+                    <td className="num">
+                      {low ? (
+                        <Badge tone={p.stockQty <= 0 ? 'danger' : 'warning'}>
+                          {p.stockQty} {p.unit}
+                        </Badge>
+                      ) : (
+                        `${p.stockQty} ${p.unit}`
+                      )}
+                    </td>
+                    <td className="num muted">{p.warrantyMonths ? `${p.warrantyMonths} tháng` : '—'}</td>
+                    <td className="cell-actions">
+                      <Button
+                        size="sm"
+                        icon={PackagePlus}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setStockFor(p);
+                        }}
+                      >
+                        Nhập kho
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </TableWrap>
+
+      {editing && (
+        <ProductFormModal
+          product={editing.mode === 'edit' ? editing.product : null}
+          categories={categories}
+          onCategoryCreated={(c) => setCategories((prev) => [...prev, c])}
+          onClose={closeAndFocus}
+          onSaved={() => {
+            closeAndFocus();
+            void reload();
+          }}
+        />
+      )}
+
+      {stockFor && <StockModal product={stockFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
+    </div>
+  );
+}

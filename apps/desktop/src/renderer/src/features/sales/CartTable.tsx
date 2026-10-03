@@ -1,0 +1,81 @@
+import { ShoppingCart, Trash2 } from 'lucide-react';
+import { formatVnd } from '../../lib/money';
+import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '../../ui';
+import { lineTotal, type Cart } from './useCart';
+
+export function CartTable({ cart }: { cart: Cart }) {
+  return (
+    <TableWrap className="cart-table">
+      {cart.lines.length === 0 ? (
+        <EmptyState
+          icon={ShoppingCart}
+          title="Giỏ hàng trống"
+          description="Quét mã vạch, quét serial hoặc gõ tên sản phẩm vào ô tìm kiếm để thêm vào giỏ."
+        />
+      ) : (
+        <table className="ui-table">
+          <thead>
+            <tr>
+              <th style={{ width: 32 }}>#</th>
+              <th>Sản phẩm</th>
+              <th className="num" style={{ width: 72 }}>
+                SL
+              </th>
+              <th className="num" style={{ width: 124 }}>
+                Đơn giá
+              </th>
+              <th className="num" style={{ width: 108 }}>
+                Giảm
+              </th>
+              <th className="num" style={{ width: 110 }}>
+                Thành tiền
+              </th>
+              <th style={{ width: 44 }} />
+            </tr>
+          </thead>
+          <tbody>
+            {cart.lines.map((l, i) => {
+              const overStock = !l.serial && l.qty > l.product.stockQty;
+              return (
+                <tr key={l.key}>
+                  <td className="muted">{i + 1}</td>
+                  <td>
+                    <div style={{ fontWeight: 500 }}>{l.product.name}</div>
+                    <div className="cell-sub">
+                      <span className="mono">{l.serial ? `S/N ${l.serial.serial}` : l.product.sku}</span>
+                      {l.product.warrantyMonths > 0 && ` · BH ${l.product.warrantyMonths} tháng`}
+                      {overStock && <span className="text-danger"> · chỉ còn {l.product.stockQty}</span>}
+                    </div>
+                  </td>
+                  <td>
+                    <NumberInput
+                      size="sm"
+                      min={1}
+                      disabled={!!l.serial}
+                      invalid={overStock}
+                      className="num"
+                      value={l.qty}
+                      onChange={(qty) => cart.update(l.key, { qty })}
+                    />
+                  </td>
+                  <td>
+                    <MoneyInput size="sm" value={l.unitPrice} onChange={(unitPrice) => cart.update(l.key, { unitPrice })} />
+                  </td>
+                  <td>
+                    <MoneyInput size="sm" value={l.discount} onChange={(discount) => cart.update(l.key, { discount })} />
+                  </td>
+                  <td className="num" style={{ fontWeight: 600 }}>
+                    {formatVnd(lineTotal(l))}
+                  </td>
+                  <td>
+                    <IconButton size="sm" variant="danger-ghost" icon={Trash2} label="Xoá dòng" onClick={() => cart.remove(l.key)} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </TableWrap>
+  );
+}
