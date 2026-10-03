@@ -1,4 +1,4 @@
-import type { Category, ID, Product, TrackingMode, VND } from '@pos/shared-types';
+import type { Category, ID, Product, ProductSerial, SerialStatus, StockMovement, TrackingMode, VND } from '@pos/shared-types';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -29,6 +29,22 @@ export interface CategoryInput {
   parentId: ID | null;
 }
 
+/** Phiếu nhập kho: sản phẩm theo số lượng dùng `qty`, theo serial dùng `serials`. */
+export interface StockReceiveInput {
+  productId: ID;
+  qty?: number;
+  serials?: string[];
+  unitCost: VND;
+  note?: string | null;
+  /** Cập nhật giá nhập của sản phẩm thành unitCost. */
+  updateCostPrice?: boolean;
+}
+
+export interface StockReceiveResult {
+  product: Product;
+  receivedQty: number;
+}
+
 /**
  * API main process cung cấp cho renderer qua `window.pos`.
  * Thêm hàm mới: khai báo ở đây → cài đặt trong main/ipc.ts → preload tự map theo IPC_CHANNELS.
@@ -46,6 +62,13 @@ export interface PosApi {
     list(): Promise<Category[]>;
     create(input: CategoryInput): Promise<Category>;
   };
+  stock: {
+    receive(input: StockReceiveInput): Promise<StockReceiveResult>;
+    listSerials(productId: ID, status?: SerialStatus): Promise<ProductSerial[]>;
+    /** Tìm serial chính xác (quét mã serial khi bán / bảo hành). */
+    findSerial(serial: string): Promise<ProductSerial | null>;
+    history(productId: ID, limit?: number): Promise<StockMovement[]>;
+  };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
@@ -55,6 +78,7 @@ export interface PosApi {
 export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove'],
   categories: ['list', 'create'],
+  stock: ['receive', 'listSerials', 'findSerial', 'history'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 

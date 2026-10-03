@@ -3,6 +3,8 @@ import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { createCategory, listCategories } from './repos/categories';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
+import { receiveStock } from './repos/receiving';
+import { findSerial, listSerials, listStockHistory } from './repos/stock';
 
 /** Bỏ Promise ở kiểu trả về: hàm main chạy đồng bộ (node:sqlite là sync). */
 type Handlers = {
@@ -25,6 +27,12 @@ export function registerIpc(dbPath: string): void {
     categories: {
       list: listCategories,
       create: createCategory,
+    },
+    stock: {
+      receive: receiveStock,
+      listSerials,
+      findSerial,
+      history: listStockHistory,
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),
