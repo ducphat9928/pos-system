@@ -1,9 +1,16 @@
 import type { ShopSettings } from '@shared/ipc';
 import { findBank } from '@pos/shared-types';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
-import { getDb } from '../db/database';
+import { getDb, nowIso } from '../db/database';
 
 const KEY = 'shop_settings';
+/** Mốc sửa thông tin cửa hàng + cờ chờ gửi lên cloud (dùng chung giữa các máy của shop — bước M3b). */
+const UPDATED_KEY = 'shop_settings_updated_at';
+const DIRTY_KEY = 'shop_settings_dirty';
+
+function put(key: string, value: string): void {
+  getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+}
 
 const DEFAULTS: ShopSettings = {
   shopName: '',
@@ -37,8 +44,30 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     const err = validateVietQr({ bankBin: s.bankBin, accountNo: s.bankAccountNo });
     if (err) throw new Error(err);
   }
-  getDb()
-    .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .run(KEY, JSON.stringify(s));
+  put(KEY, JSON.stringify(s));
+  put(UPDATED_KEY, nowIso());
+  put(DIRTY_KEY, '1');
   return s;
+}
+
+/** Đồng bộ: bản trên máy chưa gửi lên cloud (null = không có gì để gửi). */
+export function pendingShopSettings(): { data: ShopSettings; updatedAt: string } | null {
+  const row = (k: string) => (getDb().prepare('SELECT value FROM settings WHERE key = ?').get(k) as { value: string } | undefined)?.value;
+  const updatedAt = row(UPDATED_KEY);
+  return row(DIRTY_KEY) === '1' && updatedAt ? { data: getSettings(), updatedAt } : null;
+}
+
+/** Đã gửi xong bản có mốc `updatedAt` — chỉ xoá cờ nếu không bị sửa thêm trong lúc gửi. */
+export function markShopSettingsSent(updatedAt: string): void {
+  getDb().prepare(`UPDATE settings SET value = '0' WHERE key = ? AND (SELECT value FROM settings WHERE key = ?) = ?`).run(DIRTY_KEY, UPDATED_KEY, updatedAt);
+}
+
+/** Bản từ cloud (máy khác sửa) mới hơn bản trên máy → ghi đè, không đánh dấu chờ gửi. */
+export function applyRemoteShopSettings(data: ShopSettings, updatedAt: string): boolean {
+  const local = (getDb().prepare('SELECT value FROM settings WHERE key = ?').get(UPDATED_KEY) as { value: string } | undefined)?.value;
+  if (local && local >= updatedAt) return false;
+  put(KEY, JSON.stringify({ ...DEFAULTS, ...data }));
+  put(UPDATED_KEY, updatedAt);
+  put(DIRTY_KEY, '0');
+  return true;
 }

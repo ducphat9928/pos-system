@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Menu, ReceiptText, ShoppingCart } from 'lucide-react';
+import { BarChart3, Menu, Package, ReceiptText, ShoppingCart } from 'lucide-react';
 import { Alert, Button, useToast } from '@pos/ui';
 import type { LicenseState, ShopSettings } from '@shared/ipc';
 import { pos, posEvents, workerReady } from './api';
 import type { PosUser } from './rpc';
+import { LicenseProvider } from '../../desktop/src/renderer/src/hooks/useLicense';
 import { HomeScreen } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { OrdersScreen } from './screens/OrdersScreen';
+import { ProductsScreen } from './screens/ProductsScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { SalesScreen } from './screens/SalesScreen';
 import { rememberedServer, takeZaloParams } from './zalo';
@@ -23,11 +25,13 @@ function unsupportedReason(): string | null {
   return null;
 }
 
-type Tab = 'sell' | 'orders' | 'report' | 'more';
+type Tab = 'sell' | 'orders' | 'products' | 'report' | 'more';
 
-const TABS: { id: Tab; label: string; icon: typeof ShoppingCart }[] = [
+/** `owner`: chỉ chủ shop thấy (thu ngân không sửa sản phẩm / giá). */
+const TABS: { id: Tab; label: string; icon: typeof ShoppingCart; owner?: boolean }[] = [
   { id: 'sell', label: 'Bán hàng', icon: ShoppingCart },
   { id: 'orders', label: 'Đơn hàng', icon: ReceiptText },
+  { id: 'products', label: 'Sản phẩm', icon: Package, owner: true },
   { id: 'report', label: 'Báo cáo', icon: BarChart3 },
   { id: 'more', label: 'Thêm', icon: Menu },
 ];
@@ -78,7 +82,12 @@ export function App() {
   }
   if (!license) return <div className="m-center m-muted">Đang mở dữ liệu…</div>;
   if (license.status !== 'active') return <LoginScreen license={license} onDone={setLicense} initialError={zaloError} />;
-  return <Shell license={license} onLicense={setLicense} />;
+  return (
+    // Form sản phẩm của desktop đọc tính năng gói qua useFeature (LicenseProvider)
+    <LicenseProvider>
+      <Shell license={license} onLicense={setLicense} />
+    </LicenseProvider>
+  );
 }
 
 function Shell({ license, onLicense }: { license: Extract<LicenseState, { status: 'active' }>; onLicense: (s: LicenseState) => void }) {
@@ -88,10 +97,16 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
 
   useEffect(() => {
     void pos.license.user().then(setUser);
-    void pos.settings.get().then((s) =>
-      // Máy mới: tên in trên bill lấy tạm tên cửa hàng đăng ký
-      setSettings(s.shopName ? s : { ...s, shopName: license.claims.tenant.name }),
-    );
+    // Thông tin cửa hàng dùng chung giữa các máy: máy khác sửa → đồng bộ kéo về → đọc lại định kỳ
+    const load = () =>
+      void pos.settings.get().then((s) => {
+        // Máy mới: tên in trên bill lấy tạm tên cửa hàng đăng ký
+        const next = s.shopName ? s : { ...s, shopName: license.claims.tenant.name };
+        setSettings((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+      });
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
   }, [license.claims.tenant.name]);
 
   if (!settings) return <div className="m-center m-muted">Đang tải…</div>;
@@ -103,11 +118,12 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
       <main className="m-shell__main">
         {tab === 'sell' && <SalesScreen settings={settings} canSell={license.canSell} />}
         {tab === 'orders' && <OrdersScreen settings={settings} />}
+        {tab === 'products' && isOwner && <ProductsScreen />}
         {tab === 'report' && <ReportScreen isOwner={isOwner} />}
         {tab === 'more' && <HomeScreen license={license} onChange={onLicense} settings={settings} onSettings={setSettings} />}
       </main>
       <nav className="m-tabs">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.owner || isOwner).map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'm-tabs__item m-tabs__item--on' : 'm-tabs__item'} onClick={() => setTab(t.id)}>
             <t.icon size={22} />
             <span>{t.label}</span>

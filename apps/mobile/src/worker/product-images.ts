@@ -26,7 +26,13 @@ function isWebp(b: Uint8Array): boolean {
 
 async function put(name: string, bytes: Uint8Array): Promise<void> {
   const cache = await caches.open(CACHE);
-  await cache.put(keyOf(name), new Response(bytes as BodyInit, { headers: { 'content-type': 'image/webp', 'cache-control': 'max-age=31536000' } }));
+  // Tên = mã băm nội dung: đã có thì không cần ghi lại (Chrome còn báo "Entry already exists" nếu ghi trùng lúc đang ghi)
+  if (await cache.match(keyOf(name))) return;
+  try {
+    await cache.put(keyOf(name), new Response(new Blob([bytes as BlobPart], { type: 'image/webp' }), { headers: { 'content-type': 'image/webp' } }));
+  } catch (err) {
+    if (!(await cache.match(keyOf(name)))) throw err;
+  }
 }
 
 async function has(name: string): Promise<boolean> {
