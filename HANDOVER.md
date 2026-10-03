@@ -141,3 +141,7 @@ pos-system/
   - Giao dịch cũ hơn 10 phút (lấy bù lúc mở app) vẫn xác nhận đơn nhưng không đọc loa.
   - Còn lại: WebSocket; mã đơn có mã máy (nhiều máy POS/shop); cộng dồn nhiều lần chuyển thiếu.
   - Tiếp theo: G — kho thiết bị & bảo hành, hoặc H — đồng bộ cloud.
+- 2026-10-03: Bước G xong — kho thiết bị & bảo hành (chỉ bán đứt).
+  - Backend: migration 006 (`device_models`, `devices`, `device_events`; RLS để cổng chủ shop chỉ thấy máy của mình, máy trong kho chỉ Admin thấy). API `/admin/device-models`, `/admin/devices` (nhập kho hàng loạt, bán kèm hoá đơn `device_sale`, nhận / trả bảo hành, cho mượn máy, phí sửa → hoá đơn `service`, trả nhà phân phối / thanh lý, cảnh báo). Hàm `createInvoice` dùng chung cho hoá đơn tay. Test backend: 68/68.
+  - Web Admin: menu Thiết bị (lọc, cảnh báo sửa quá 7 ngày / hết bảo hành trong 30 ngày, nhập kho quét serial, bán máy), Mẫu máy, chi tiết máy có nhật ký; thẻ Thiết bị ở trang cửa hàng. Menu "Hoá đơn cước" đổi thành "Hoá đơn".
+  - **Tạm dừng tại đây (theo yêu cầu).** Việc còn lại xem ADMIN_PLAN mục 8.1: "Tồn đọng sau F" (mã đơn có số máy POS → cộng dồn chuyển thiếu → toast có key → WebSocket), rồi H (đồng bộ cloud → lưu trữ lạnh → cổng chủ shop → Zalo ZNS → trang giá landing).
