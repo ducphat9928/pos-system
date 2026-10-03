@@ -3,7 +3,8 @@
  * - POST /portal/auth/login, GET /portal/me, POST /portal/password
  * - GET  /portal/overview     gói & hạn, hoá đơn chờ thanh toán (kèm VietQR), máy POS, thiết bị & bảo hành, đồng bộ
  * - GET  /portal/invoices     lịch sử hoá đơn
- * - GET  /portal/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD   doanh thu từ dữ liệu máy POS đã đồng bộ
+ * - GET  /portal/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD   doanh thu từ dữ liệu máy POS đã đồng bộ (tối đa 366 ngày)
+ * - GET  /portal/reports/day?date=YYYY-MM-DD                   một ngày: mặt hàng đã bán + danh sách đơn
  *
  * Admin: GET/POST /admin/tenants/:id/owners, POST /admin/owners/:id/reset-password, POST /admin/owners/:id/active
  */
@@ -190,6 +191,7 @@ portalRouter.get(
     const tid = req.owner!.tenantId;
     const q = z.object({ from: isoDay, to: isoDay }).parse(req.query);
     if (q.from > q.to) throw new HttpError(400, 'Khoảng ngày không hợp lệ');
+    if (Date.parse(q.to) - Date.parse(q.from) > 365 * 86_400_000) throw new HttpError(400, 'Xem tối đa 1 năm mỗi lần');
     const out = await withTenant(tid, async (db) => {
       const VN_DAY = "((o.data->>'created_at')::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
       const PAID = `o.tenant_id = $1 AND o.entity = 'orders' AND o.deleted_at IS NULL AND o.data->>'status' = 'paid'
@@ -216,6 +218,36 @@ portalRouter.get(
       const revenue = days.rows.reduce((s, d) => s + Number(d.revenue), 0);
       const orders = days.rows.reduce((s, d) => s + d.orders, 0);
       return { from: q.from, to: q.to, revenue, orders, days: days.rows, topProducts: top.rows, methods: methods.rows };
+    });
+    res.json(out);
+  }),
+);
+
+portalRouter.get(
+  '/reports/day',
+  route(async (req, res) => {
+    const tid = req.owner!.tenantId;
+    const { date } = z.object({ date: isoDay }).parse(req.query);
+    const out = await withTenant(tid, async (db) => {
+      const VN_DAY = "((o.data->>'created_at')::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+      const PAID = `o.tenant_id = $1 AND o.entity = 'orders' AND o.deleted_at IS NULL AND o.data->>'status' = 'paid' AND ${VN_DAY} = $2::date`;
+      // Mọi mặt hàng đã bán trong ngày (gộp theo tên), nhiều nhất trước
+      const items = await db.query<{ name: string; qty: number; revenue: number }>(
+        `SELECT i.data->>'product_name' AS name, sum((i.data->>'qty')::int)::int AS qty, sum((i.data->>'line_total')::bigint)::bigint AS revenue
+         FROM sync_records i JOIN sync_records o ON o.tenant_id = i.tenant_id AND o.entity = 'orders' AND o.id = i.data->>'order_id'
+         WHERE i.tenant_id = $1 AND i.entity = 'order_items' AND i.deleted_at IS NULL AND ${PAID}
+         GROUP BY 1 ORDER BY revenue DESC, name`,
+        [tid, date],
+      );
+      const orders = await db.query<{ id: string; code: string; createdAt: string; total: number; itemCount: number; method: string | null }>(
+        `SELECT o.id, o.data->>'code' AS code, o.data->>'created_at' AS "createdAt", (o.data->>'total')::bigint AS total,
+                (SELECT count(*)::int FROM sync_records i WHERE i.tenant_id = o.tenant_id AND i.entity = 'order_items' AND i.deleted_at IS NULL AND i.data->>'order_id' = o.id) AS "itemCount",
+                (SELECT p.data->>'method' FROM sync_records p WHERE p.tenant_id = o.tenant_id AND p.entity = 'payments' AND p.deleted_at IS NULL AND p.data->>'order_id' = o.id LIMIT 1) AS method
+         FROM sync_records o WHERE ${PAID} ORDER BY o.data->>'created_at'`,
+        [tid, date],
+      );
+      const revenue = orders.rows.reduce((s, o) => s + Number(o.total), 0);
+      return { date, revenue, orderCount: orders.rowCount ?? 0, items: items.rows, orders: orders.rows };
     });
     res.json(out);
   }),

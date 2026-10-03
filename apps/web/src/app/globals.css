@@ -502,6 +502,44 @@ a.row-link {
   display: flex;
   align-items: flex-end;
 }
+.bars__col:hover .bars__bar,
+.bars__col--active .bars__bar {
+  background: var(--primary-hover);
+}
+.bars__col--active .bars__label {
+  color: var(--primary);
+  font-weight: 700;
+}
+.report-range {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.report-range > :first-child {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.report-range__custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.report-range__custom .ui-input-wrap {
+  width: 160px;
+}
+.report-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.report-row--active td {
+  background: var(--primary-soft);
+}
 .bars__bar {
   width: 100%;
   min-height: 2px;
