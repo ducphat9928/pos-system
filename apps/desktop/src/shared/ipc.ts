@@ -95,6 +95,20 @@ export interface CheckoutInput {
   payment: CheckoutPayment;
 }
 
+export interface PrinterSettings {
+  /** Tên máy in trong Windows; '' = máy in mặc định. */
+  printerName: string;
+  paperWidth: 80 | 58;
+  /** Tự in hoá đơn ngay sau khi thanh toán xong. */
+  autoPrint: boolean;
+  copies: number;
+}
+
+export interface PrinterInfo {
+  name: string;
+  displayName: string;
+}
+
 export interface ShopSettings {
   shopName: string;
   phone: string;
@@ -194,6 +208,14 @@ export interface PosApi {
     get(): Promise<ShopSettings>;
     update(input: ShopSettings): Promise<ShopSettings>;
   };
+  printer: {
+    list(): Promise<PrinterInfo[]>;
+    getSettings(): Promise<PrinterSettings>;
+    updateSettings(input: PrinterSettings): Promise<PrinterSettings>;
+    /** In hoá đơn của đơn hàng; `cash` chỉ truyền khi in ngay sau thanh toán tiền mặt. */
+    printOrder(orderId: ID, opts?: { cash?: { received: VND; change: VND }; reprint?: boolean }): Promise<void>;
+    printTest(): Promise<void>;
+  };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
@@ -207,6 +229,7 @@ export const IPC_CHANNELS = {
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
+  printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 

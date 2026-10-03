@@ -1,0 +1,146 @@
+import type { OrderDetail, ShopSettings } from './ipc';
+
+/**
+ * Mẫu hoá đơn nhiệt (K80 / K58) dạng HTML — hàm thuần, dùng chung cho:
+ * - main process: in thật qua driver Windows (webContents.print)
+ * - renderer: xem trước trong <iframe srcDoc>
+ * In bằng driver (thay vì lệnh ESC/POS thô) để tiếng Việt có dấu luôn đúng trên mọi máy in.
+ */
+
+export type PaperWidth = 80 | 58;
+
+export interface ReceiptOptions {
+  paperWidth: PaperWidth;
+  /** Chỉ có khi in ngay sau thanh toán tiền mặt (DB không lưu tiền khách đưa). */
+  cash?: { received: number; change: number };
+  /** In lại: thêm dòng "BẢN IN LẠI". */
+  reprint?: boolean;
+}
+
+/** Vùng in thực tế: giấy 80mm in được ~72mm, giấy 58mm ~48mm. */
+const PRINTABLE_MM: Record<PaperWidth, number> = { 80: 72, 58: 48 };
+
+const PAYMENT_LABEL: Record<string, string> = { cash: 'Tiền mặt', vietqr: 'Chuyển khoản', card: 'Thẻ' };
+
+const vnd = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const date = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+const dateTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} ${date(d)}`;
+};
+
+function warrantyUntil(fromIso: string, months: number): string {
+  const d = new Date(fromIso);
+  d.setMonth(d.getMonth() + months);
+  return date(d);
+}
+
+/** Tên sản phẩm, tên khách… do người dùng nhập — luôn escape trước khi ghép vào HTML. */
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: ReceiptOptions): string {
+  const { order, items, payments, customer, staffName } = detail;
+  const e = escapeHtml;
+  const width = PRINTABLE_MM[opts.paperWidth];
+  const small = opts.paperWidth === 58;
+  const soldAt = order.paidAt ?? order.createdAt;
+  const confirmed = payments.filter((p) => p.status === 'confirmed');
+  const hasWarranty = items.some((i) => i.warrantyMonths > 0);
+
+  const rows = items
+    .map((i) => {
+      const meta = [
+        i.serialNumber && `S/N: ${e(i.serialNumber)}`,
+        i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
+      ].filter(Boolean);
+      return `
+      <tr><td colspan="3" class="name">${e(i.productName)}</td></tr>
+      ${meta.length ? `<tr><td colspan="3" class="meta">${meta.join('<br>')}</td></tr>` : ''}
+      <tr class="line">
+        <td>${i.qty} x ${vnd(i.unitPrice)}</td>
+        <td class="r">${i.discount ? `-${vnd(i.discount)}` : ''}</td>
+        <td class="r b">${vnd(i.lineTotal)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const statusNote =
+    order.status === 'pending_payment'
+      ? '<div class="stamp">CHƯA THANH TOÁN</div>'
+      : order.status === 'cancelled'
+        ? '<div class="stamp">ĐƠN ĐÃ HUỶ</div>'
+        : '';
+
+  return `<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>${e(order.code)}</title>
+<style>
+  @page { margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 2mm 0 6mm; width: ${width}mm; font-family: Arial, Tahoma, sans-serif;
+         font-size: ${small ? 11 : 12.5}px; line-height: 1.35; color: #000; }
+  .c { text-align: center; } .r { text-align: right; } .b { font-weight: 700; }
+  .shop { font-size: ${small ? 15 : 18}px; font-weight: 700; text-transform: uppercase; }
+  .title { margin: 6px 0 2px; font-size: ${small ? 14 : 16}px; font-weight: 700; }
+  .stamp { margin: 4px 0; padding: 2px; border: 2px solid #000; text-align: center; font-weight: 700; }
+  hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 0; vertical-align: top; }
+  .name { font-weight: 700; padding-top: 4px; }
+  .meta { font-size: 0.88em; }
+  .line td:first-child { white-space: nowrap; }
+  .kv td:last-child { text-align: right; white-space: nowrap; }
+  .total td { font-size: 1.3em; font-weight: 700; padding-top: 3px; }
+  .foot { margin-top: 8px; text-align: center; font-style: italic; }
+</style></head>
+<body>
+  <div class="c">
+    ${shop.shopName ? `<div class="shop">${e(shop.shopName)}</div>` : ''}
+    ${shop.address ? `<div>${e(shop.address)}</div>` : ''}
+    ${shop.phone ? `<div>ĐT: ${e(shop.phone)}</div>` : ''}
+    <div class="title">HOÁ ĐƠN BÁN HÀNG</div>
+    <div class="b">${e(order.code)}</div>
+    ${opts.reprint ? '<div>(Bản in lại)</div>' : ''}
+  </div>
+  ${statusNote}
+  <hr>
+  <table class="kv">
+    <tr><td>Thời gian</td><td>${dateTime(soldAt)}</td></tr>
+    ${staffName ? `<tr><td>Thu ngân</td><td>${e(staffName)}</td></tr>` : ''}
+    <tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>
+    ${customer?.phone ? `<tr><td>SĐT</td><td>${e(customer.phone)}</td></tr>` : ''}
+  </table>
+  <hr>
+  <table>${rows}</table>
+  <hr>
+  <table class="kv">
+    <tr><td>Tạm tính</td><td>${vnd(order.subtotal)}</td></tr>
+    ${order.discount ? `<tr><td>Giảm giá</td><td>-${vnd(order.discount)}</td></tr>` : ''}
+    <tr class="total"><td>TỔNG CỘNG</td><td>${vnd(order.total)} đ</td></tr>
+    ${confirmed.map((p) => `<tr><td>${PAYMENT_LABEL[p.method] ?? p.method}</td><td>${vnd(p.amount)}</td></tr>`).join('')}
+    ${opts.cash ? `<tr><td>Khách đưa</td><td>${vnd(opts.cash.received)}</td></tr><tr><td>Tiền thừa</td><td>${vnd(opts.cash.change)}</td></tr>` : ''}
+  </table>
+  <hr>
+  ${hasWarranty ? '<div class="c">Vui lòng giữ hoá đơn để được bảo hành.<br>Bảo hành theo số serial in trên hoá đơn.</div>' : ''}
+  ${shop.receiptFooter ? `<div class="foot">${e(shop.receiptFooter)}</div>` : ''}
+</body></html>`;
+}
+
+/** Trang in thử: kiểm tra khổ giấy và tiếng Việt có dấu. */
+export function testPageHtml(shop: ShopSettings, paperWidth: PaperWidth, printerName: string): string {
+  const e = escapeHtml;
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
+  @page { margin: 0; } body { margin: 0; padding: 2mm 0 6mm; width: ${PRINTABLE_MM[paperWidth]}mm; font-family: Arial, sans-serif; font-size: 12.5px; }
+  .c { text-align: center; } .ruler { border: 1px solid #000; height: 8px; margin: 6px 0; }
+  </style></head><body><div class="c">
+  <b style="font-size:16px">IN THỬ</b><br>${e(shop.shopName || 'POS Linh kiện')}<br>${e(printerName)} · khổ ${paperWidth}mm
+  <div class="ruler"></div>
+  Tiếng Việt: ăâđêôơư ĂÂĐÊÔƠƯ<br>Hoá đơn · Bảo hành · Cảm ơn quý khách!<br>
+  0123456789 · 1.234.567 đ
+  <div class="ruler"></div>
+  Khung đen phải nằm trọn trong giấy.
+  </div></body></html>`;
+}

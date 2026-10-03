@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { QrCode, XCircle } from 'lucide-react';
+import { Printer, QrCode, XCircle } from 'lucide-react';
 import type { OrderDetail } from '@shared/ipc';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { formatVnd } from '../../lib/money';
 import { Alert, Badge, Button, Modal, Stack, TableWrap, useToast } from '../../ui';
+import { usePrinter } from '../printing/usePrinter';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import './orders.css';
 
@@ -21,6 +22,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const [showQr, setShowQr] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { printing, printOrder } = usePrinter();
 
   const load = useCallback(async () => setDetail(await window.pos.orders.get(orderId)), [orderId]);
 
@@ -73,6 +75,9 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                 </Button>
               ))}
             <span className="spacer" />
+            <Button icon={Printer} loading={printing} onClick={() => void printOrder(order.id, { reprint: true })}>
+              In lại hoá đơn
+            </Button>
             {pending && (
               <Button variant="primary" icon={QrCode} disabled={!hasBankAccount(settings)} onClick={() => setShowQr(true)}>
                 Mở mã QR thanh toán
