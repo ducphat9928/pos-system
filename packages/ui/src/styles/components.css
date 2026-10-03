@@ -785,3 +785,26 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* ===== Bộ lọc khoảng thời gian (RangeSelect) ===== */
+.ui-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.ui-range > .ui-input-wrap:first-child {
+  width: 190px;
+}
+.ui-range__custom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui-range__custom .ui-input-wrap {
+  width: 160px;
+}
+.ui-range__sep {
+  color: var(--muted);
+}

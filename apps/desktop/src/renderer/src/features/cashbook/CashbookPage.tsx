@@ -3,16 +3,17 @@ import { ArrowDownCircle, ArrowUpCircle, BookOpen, Trash2 } from 'lucide-react';
 import type { CashEntry, CashEntryType } from '@pos/shared-types';
 import type { CashbookSummary } from '@shared/ipc';
 import { useHotkeys } from '@pos/ui';
-import { presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
+import { presetDays, presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
 import { formatDateTime } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, Button, EmptyState, IconButton, PageHeader, Row, Segmented, Select, TableWrap, useToast } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, PageHeader, RangeSelect, Row, Select, TableWrap, useToast } from '@pos/ui';
 import { CashEntryModal } from './CashEntryModal';
 import './cashbook.css';
 
 export function CashbookPage() {
   const toast = useToast();
   const [preset, setPreset] = useState<RangePreset>('today');
+  const [custom, setCustom] = useState(presetDays('today'));
   const [type, setType] = useState<CashEntryType | ''>('');
   const [entries, setEntries] = useState<CashEntry[]>([]);
   const [summary, setSummary] = useState<CashbookSummary | null>(null);
@@ -22,7 +23,7 @@ export function CashbookPage() {
   const [loaded, setLoaded] = useState(false);
 
   const reload = useCallback(async () => {
-    const range = presetRange(preset);
+    const range = presetRange(preset, custom);
     try {
       const [list, sum] = await Promise.all([
         window.pos.cashbook.list({ ...range, type: type || undefined }),
@@ -36,7 +37,7 @@ export function CashbookPage() {
     } finally {
       setLoaded(true);
     }
-  }, [preset, type]);
+  }, [preset, custom, type]);
 
   useEffect(() => {
     void reload();
@@ -73,9 +74,15 @@ export function CashbookPage() {
       />
 
       <Row className="mb" gap={12}>
-        <div style={{ width: 430 }}>
-          <Segmented value={preset} onChange={setPreset} items={RANGE_PRESETS} />
-        </div>
+        <RangeSelect
+          value={preset}
+          options={RANGE_PRESETS}
+          customId="custom"
+          from={custom.from}
+          to={custom.to}
+          onChange={setPreset}
+          onCustom={(from, to) => setCustom({ from, to })}
+        />
       </Row>
 
       {summary && (

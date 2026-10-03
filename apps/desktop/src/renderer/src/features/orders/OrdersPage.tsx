@@ -4,10 +4,10 @@ import type { OrderStatus } from '@pos/shared-types';
 import type { OrderListItem } from '@shared/ipc';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
-import { presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
+import { presetDays, presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Row, Segmented, Select, Stat, TableWrap } from '@pos/ui';
+import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Row, RangeSelect, Select, Stat, TableWrap } from '@pos/ui';
 import { OrderDetailModal } from './OrderDetailModal';
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
 
 export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
   const [preset, setPreset] = useState<RangePreset>(initialStatus === 'pending_payment' ? 'all' : 'today');
+  const [custom, setCustom] = useState(presetDays('today'));
   const [status, setStatus] = useState<OrderStatus | ''>(initialStatus);
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState<OrderListItem[]>([]);
@@ -30,14 +31,14 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
 
   const reload = useCallback(async () => {
     try {
-      setOrders(await window.pos.orders.list({ ...presetRange(preset), status: status || undefined, search: q || undefined }));
+      setOrders(await window.pos.orders.list({ ...presetRange(preset, custom), status: status || undefined, search: q || undefined }));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoaded(true);
     }
-  }, [preset, status, q]);
+  }, [preset, custom, status, q]);
 
   useEffect(() => {
     void reload();
@@ -69,9 +70,15 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
       />
 
       <Row className="mb" gap={12}>
-        <div style={{ width: 430, flexShrink: 0 }}>
-          <Segmented value={preset} onChange={setPreset} items={RANGE_PRESETS} />
-        </div>
+        <RangeSelect
+          value={preset}
+          options={RANGE_PRESETS}
+          customId="custom"
+          from={custom.from}
+          to={custom.to}
+          onChange={setPreset}
+          onCustom={(from, to) => setCustom({ from, to })}
+        />
         <div style={{ flex: 1 }}>
           <Input
             ref={searchRef}

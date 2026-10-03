@@ -1,17 +1,5 @@
 .reports__range {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
   margin-bottom: 16px;
-}
-.reports__custom {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.reports__custom .ui-input-wrap {
-  width: 160px;
 }
 .reports__stats {
   display: grid;

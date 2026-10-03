@@ -2,36 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, CalendarDays } from 'lucide-react';
 import type { PaymentMethod } from '@pos/shared-types';
 import type { DayReport, SalesReport } from '@shared/ipc';
-import { Alert, Button, Card, EmptyState, Input, PageHeader, Segmented, Stat, TableWrap, formatVnd } from '@pos/ui';
+import { Alert, Button, Card, EmptyState, PageHeader, RangeSelect, Stat, TableWrap, formatVnd } from '@pos/ui';
+import { presetDays, RANGE_PRESETS, ymd, type RangePreset } from '../../lib/dates';
 import { formatDateTime, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { OrderDetailModal } from '../orders/OrderDetailModal';
 import './reports.css';
 
-type Preset = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom';
-const PRESETS: { id: Preset; label: string }[] = [
-  { id: 'today', label: 'Hôm nay' },
-  { id: '7d', label: '7 ngày' },
-  { id: '30d', label: '30 ngày' },
-  { id: 'month', label: 'Tháng này' },
-  { id: 'lastMonth', label: 'Tháng trước' },
-  { id: 'custom', label: 'Tuỳ chọn' },
-];
+type Preset = Exclude<RangePreset, 'all'>;
+const PRESETS = RANGE_PRESETS.filter((p): p is { id: Preset; label: string } => p.id !== 'all');
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
-/** YYYY-MM-DD theo giờ máy. */
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayLabel = (d: string) => `${WEEKDAY[new Date(`${d}T00:00:00`).getDay()]} ${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const pct = (profit: number, revenue: number) => (revenue > 0 ? `${Math.round((profit / revenue) * 100)}%` : '—');
-
-function presetRange(p: Exclude<Preset, 'custom'>): { from: string; to: string } {
-  const now = new Date();
-  const back = (n: number) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
-  if (p === 'today') return { from: back(0), to: back(0) };
-  if (p === '7d') return { from: back(6), to: back(0) };
-  if (p === '30d') return { from: back(29), to: back(0) };
-  if (p === 'month') return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: back(0) };
-  return { from: ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)) };
-}
 
 /** Đủ các ngày trong khoảng (ngày không bán = 0) để biểu đồ liền mạch. */
 function fillDays(r: SalesReport) {
@@ -46,8 +28,7 @@ function fillDays(r: SalesReport) {
 /** Doanh thu, lãi gộp theo khoảng ngày + xem đã bán gì theo từng ngày (dữ liệu trên máy, gồm máy khác đã đồng bộ). */
 export function ReportsPage() {
   const [preset, setPreset] = useState<Preset>('7d');
-  const [range, setRange] = useState(presetRange('7d'));
-  const [custom, setCustom] = useState(range);
+  const [range, setRange] = useState(presetDays('7d'));
   const [report, setReport] = useState<SalesReport | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [detail, setDetail] = useState<DayReport | null>(null);
@@ -77,7 +58,7 @@ export function ReportsPage() {
 
   const choose = (p: Preset) => {
     setPreset(p);
-    if (p !== 'custom') setRange(presetRange(p));
+    if (p !== 'custom') setRange(presetDays(p));
   };
 
   const days = report ? fillDays(report) : [];
@@ -89,25 +70,16 @@ export function ReportsPage() {
     <div className="page reports">
       <PageHeader title="Báo cáo" subtitle={`${dayLabel(range.from)} → ${dayLabel(range.to)} · đơn đã thanh toán, gồm đơn của máy khác đã đồng bộ`} />
 
-      <div className="reports__range">
-        <Segmented value={preset} onChange={choose} items={PRESETS} />
-        {preset === 'custom' && (
-          <form
-            className="reports__custom"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setRange(custom);
-            }}
-          >
-            <Input type="date" aria-label="Từ ngày" value={custom.from} max={custom.to} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
-            <span className="muted">→</span>
-            <Input type="date" aria-label="Đến ngày" value={custom.to} min={custom.from} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
-            <Button type="submit" variant="primary" disabled={!custom.from || !custom.to || custom.from > custom.to}>
-              Xem
-            </Button>
-          </form>
-        )}
-      </div>
+      <RangeSelect
+        className="reports__range"
+        value={preset}
+        options={PRESETS}
+        customId="custom"
+        from={range.from}
+        to={range.to}
+        onChange={choose}
+        onCustom={(from, to) => setRange({ from, to })}
+      />
 
       {error && <Alert className="mb">{error}</Alert>}
 

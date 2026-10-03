@@ -13,6 +13,7 @@ export { Checkbox, Input, MoneyInput, NumberInput, Select, Textarea } from './In
 export { Kbd } from './Kbd';
 export { Card, PageHeader, Row, Segmented, Stack, Stat, TableWrap, Tabs } from './Layout';
 export { Modal } from './Modal';
+export { RangeSelect, type RangeOption } from './RangeSelect';
 export { formatVnd, parseVnd } from './money';
 export { ToastProvider, useToast } from './Toast';
 export { VietQrImage } from './VietQrImage';
