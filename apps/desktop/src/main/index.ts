@@ -4,6 +4,7 @@ import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
 import { startBankFeed } from './bank-feed';
 import { startRealtime } from './realtime';
+import { startSync } from './sync';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
@@ -63,6 +64,7 @@ if (!app.requestSingleInstanceLock()) {
     startLicenseAutoRefresh();
     startBankFeed();
     startRealtime();
+    startSync();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

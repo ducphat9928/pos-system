@@ -10,6 +10,7 @@ import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
 import { LicenseCard } from '../license/LicenseCard';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { DataExportCard } from './DataExportCard';
+import { SyncCard } from './SyncCard';
 import './settings.css';
 
 const SAMPLE_AMOUNT = 10_000;
@@ -156,6 +157,7 @@ export function SettingsPage() {
       <Stack gap={20} style={{ marginTop: 20 }}>
         <PrinterSettingsCard shop={form} />
         <SpeakerSettingsCard />
+        <SyncCard />
         <DataExportCard />
       </Stack>
     </div>
