@@ -10,6 +10,7 @@ import { Alert, Button, PageHeader, Row, Stat, useToast } from '../../ui';
 import { CartTable } from './CartTable';
 import { CheckoutSuccessModal } from './CheckoutSuccessModal';
 import { CustomerPicker } from './CustomerPicker';
+import { usePrinter } from '../printing/usePrinter';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { PaymentPanel, type PayMethod } from './PaymentPanel';
 import { ProductSearch } from './ProductSearch';
@@ -41,6 +42,20 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [paying, setPaying] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLInputElement>(null);
+  const { printing, printOrder } = usePrinter();
+
+  /** Hiện màn thành công; tự in nếu đã bật trong Cài đặt. */
+  const finish = async (result: CheckoutResult) => {
+    setDone(result);
+    void loadSummary();
+    const printer = await window.pos.printer.getSettings();
+    if (printer.autoPrint) void printDone(result);
+  };
+
+  const printDone = (result: CheckoutResult) => {
+    const isCash = result.payments.some((p) => p.method === 'cash');
+    return printOrder(result.order.id, isCash ? { cash: { received: result.order.total + result.change, change: result.change } } : undefined);
+  };
 
   const discount = Math.min(orderDiscount, cart.subtotal);
   const total = cart.subtotal - discount;
@@ -91,8 +106,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         setPendingQr(res);
         onOrdersChanged();
       } else {
-        setDone(res);
-        void loadSummary();
+        void finish(res);
       }
     } catch (e) {
       toast.error('Không thanh toán được', (e as Error).message);
@@ -197,8 +211,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           settings={settings}
           onPaid={(detail) => {
             setPendingQr(null);
-            setDone({ ...detail, change: 0 });
-            void loadSummary();
+            void finish({ ...detail, change: 0 });
             onOrdersChanged();
           }}
           onCancelled={() => {
@@ -212,7 +225,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         />
       )}
 
-      {done && <CheckoutSuccessModal result={done} onNewOrder={resetOrder} />}
+      {done && <CheckoutSuccessModal result={done} printing={printing} onPrint={() => void printDone(done)} onNewOrder={resetOrder} />}
     </div>
   );
 }

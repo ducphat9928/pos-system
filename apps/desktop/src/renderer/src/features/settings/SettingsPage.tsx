@@ -6,6 +6,7 @@ import { sanitizeDescription, validateVietQr } from '@shared/vietqr';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '../../ui';
+import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
 import { VietQrImage } from '../vietqr/VietQrImage';
 import './settings.css';
 
@@ -147,6 +148,10 @@ export function SettingsPage() {
             </div>
           )}
         </Card>
+      </div>
+
+      <div style={{ marginTop: 20 }}>
+        <PrinterSettingsCard shop={form} />
       </div>
     </div>
   );

@@ -1,0 +1,29 @@
+.receipt-paper {
+  margin: 0 auto;
+  padding: 10px 0 18px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  border-radius: 2px;
+  /* Mép răng cưa giấy in nhiệt */
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+.receipt-paper iframe {
+  display: block;
+  border: 0;
+  margin: 0 auto;
+}
+
+.printer-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 520px) auto;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: start;
+}
+.printer-preview {
+  max-height: 520px;
+  overflow: auto;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-hover);
+}

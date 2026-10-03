@@ -5,10 +5,12 @@ import { Button, Modal } from '../../ui';
 
 interface Props {
   result: CheckoutResult;
+  printing: boolean;
+  onPrint: () => void;
   onNewOrder: () => void;
 }
 
-export function CheckoutSuccessModal({ result, onNewOrder }: Props) {
+export function CheckoutSuccessModal({ result, printing, onPrint, onNewOrder }: Props) {
   const { order, change, customer, payments } = result;
   const isTransfer = payments.some((p) => p.method === 'vietqr');
   return (
@@ -17,9 +19,10 @@ export function CheckoutSuccessModal({ result, onNewOrder }: Props) {
       hideHeader
       size="sm"
       onClose={onNewOrder}
+      hotkeys={{ F8: onPrint }}
       footer={
         <>
-          <Button icon={Printer} disabled title="Có ở bước in bill K80">
+          <Button icon={Printer} shortcut="F8" loading={printing} onClick={onPrint}>
             In hoá đơn
           </Button>
           <span className="spacer" />
