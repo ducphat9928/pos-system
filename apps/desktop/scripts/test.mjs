@@ -16,6 +16,7 @@ const files = readdirSync(join(root, 'src/main'), { recursive: true })
 const r = spawnSync(electron, ['--import', 'tsx', '--test', ...files], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  // tsconfig.node.json có alias @shared/* như lúc build main
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', TSX_TSCONFIG_PATH: join(root, 'tsconfig.node.json') },
 });
 process.exit(r.status ?? 1);

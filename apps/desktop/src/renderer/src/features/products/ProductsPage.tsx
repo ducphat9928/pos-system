@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Package, PackagePlus, Plus, ScanBarcode } from 'lucide-react';
+import { Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, Button, EmptyState, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
 import { ProductFormModal } from './ProductFormModal';
 import { StockModal } from './StockModal';
+import { LabelPrintModal } from '../printing/LabelPrintModal';
 import { ExpiringBatchesAlert } from './ExpiringBatchesAlert';
 
 type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
@@ -18,6 +19,7 @@ export function ProductsPage() {
   const [categoryId, setCategoryId] = useState<string>('');
   const [editing, setEditing] = useState<Editing>(null);
   const [stockFor, setStockFor] = useState<Product | null>(null);
+  const [labelFor, setLabelFor] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -183,6 +185,16 @@ export function ProductsPage() {
                     </td>
                     <td className="num muted">{p.warrantyMonths ? `${p.warrantyMonths} tháng` : '—'}</td>
                     <td className="cell-actions">
+                      <IconButton
+                        size="sm"
+                        variant="ghost"
+                        icon={Tag}
+                        label="In tem mã vạch"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLabelFor(p);
+                        }}
+                      />
                       <Button
                         size="sm"
                         icon={PackagePlus}
@@ -216,6 +228,7 @@ export function ProductsPage() {
       )}
 
       {stockFor && <StockModal product={stockFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
+      {labelFor && <LabelPrintModal product={labelFor} onClose={() => setLabelFor(null)} />}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState,
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
 import { listBatches, listExpiringBatches } from './repos/batches';
 import { dayReport, salesReport } from './repos/reports';
+import { getLabelSettings, previewLabels, printLabels, updateLabelSettings } from './labels';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
@@ -110,6 +111,12 @@ export function registerIpc(dbPath: string): void {
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),
+    },
+    labels: {
+      getSettings: getLabelSettings,
+      updateSettings: updateLabelSettings,
+      preview: previewLabels,
+      print: printLabels,
     },
     reports: {
       sales: (from: string, to: string) => salesReport(from, to),

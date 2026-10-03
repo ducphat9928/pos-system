@@ -46,8 +46,11 @@ export async function listPrinters(): Promise<PrinterInfo[]> {
   return printers.map((p) => ({ name: p.name, displayName: p.displayName || p.name }));
 }
 
-/** Cửa sổ ẩn hiển thị HTML hoá đơn. HTML là nội dung tĩnh, mọi dữ liệu người dùng đã escape (receipt.ts); sandbox, không preload. */
-async function renderReceiptWindow(html: string): Promise<BrowserWindow> {
+/** Khổ trang khi in: cuộn giấy (bill — dài theo nội dung) hoặc cố định (tem nhãn, mỗi tem một trang). */
+export type PageSpec = { roll: 80 | 58 } | { fixedMm: { width: number; height: number } };
+
+/** Cửa sổ ẩn hiển thị HTML cần in. HTML là nội dung tĩnh, mọi dữ liệu người dùng đã escape; sandbox, không preload. */
+async function renderWindow(html: string): Promise<BrowserWindow> {
   const win = new BrowserWindow({
     show: false,
     width: 400,
@@ -59,19 +62,23 @@ async function renderReceiptWindow(html: string): Promise<BrowserWindow> {
   return win;
 }
 
-/** Khổ trang (micron) = bề rộng cuộn giấy × chiều cao nội dung đo được (+ 8mm dư cho dao cắt). */
-async function receiptPageSize(win: BrowserWindow, paperWidth: 80 | 58): Promise<{ width: number; height: number }> {
+/**
+ * Khổ trang (micron). Cuộn giấy: bề rộng cuộn × chiều cao nội dung đo được (+ 8mm dư cho dao cắt) —
+ * driver không đẩy giấy trắng tới hết trang A4 / 297mm. Tem: đúng khổ tem.
+ */
+async function pageSizeFor(win: BrowserWindow, page: PageSpec): Promise<{ width: number; height: number }> {
+  if ('fixedMm' in page) return { width: page.fixedMm.width * 1000, height: page.fixedMm.height * 1000 };
   // Chiều cao thật của nội dung (documentElement luôn ≥ chiều cao cửa sổ ẩn)
   const px = Number(await win.webContents.executeJavaScript('Math.ceil(document.body.getBoundingClientRect().height)')) || 800;
   const mm = Math.ceil((px * 25.4) / 96) + 8;
-  return { width: paperWidth * 1000, height: Math.max(mm, 60) * 1000 };
+  return { width: page.roll * 1000, height: Math.max(mm, 60) * 1000 };
 }
 
-/** Xuất hoá đơn ra PDF đúng khổ giấy in (kiểm thử mẫu in khi chưa có máy in nhiệt). */
-export async function receiptPdf(html: string, paperWidth: 80 | 58): Promise<Buffer> {
-  const win = await renderReceiptWindow(html);
+/** Xuất ra PDF đúng khổ in (kiểm mẫu in khi chưa có máy in thật). */
+export async function htmlToPdf(html: string, page: PageSpec): Promise<Buffer> {
+  const win = await renderWindow(html);
   try {
-    const size = await receiptPageSize(win, paperWidth);
+    const size = await pageSizeFor(win, page);
     return await win.webContents.printToPDF({
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -82,37 +89,34 @@ export async function receiptPdf(html: string, paperWidth: 80 | 58): Promise<Buf
   }
 }
 
-/**
- * In một trang HTML qua driver Windows, không hiện hộp thoại.
- * Dùng cửa sổ ẩn, in đúng khổ cuộn giấy × chiều dài bill.
- */
-async function printHtml(html: string, settings: PrinterSettings): Promise<void> {
+/** In một tài liệu HTML qua driver Windows, không hiện hộp thoại. */
+export async function printHtml(html: string, target: { printerName: string; copies: number; page: PageSpec }): Promise<void> {
   // Kiểm thử tự động: ghi PDF đúng khổ in thay vì gửi ra máy in
   const e2eDir = process.env['POS_E2E_PRINT_DIR'];
   if (e2eDir) {
     const name = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? 'in';
-    writeFileSync(join(e2eDir, `${name}-${settings.paperWidth}mm.pdf`), await receiptPdf(html, settings.paperWidth));
+    const tag = 'roll' in target.page ? `${target.page.roll}mm` : `${target.page.fixedMm.width}x${target.page.fixedMm.height}`;
+    writeFileSync(join(e2eDir, `${name}-${tag}.pdf`), await htmlToPdf(html, target.page));
     return;
   }
-  if (settings.printerName) {
+  if (target.printerName) {
     const printers = await listPrinters();
-    if (!printers.some((p) => p.name === settings.printerName)) {
-      throw new Error(`Không tìm thấy máy in "${settings.printerName}". Kiểm tra máy in đã bật và cắm cáp chưa.`);
+    if (!printers.some((p) => p.name === target.printerName)) {
+      throw new Error(`Không tìm thấy máy in "${target.printerName}". Kiểm tra máy in đã bật và cắm cáp chưa.`);
     }
   }
 
-  const win = await renderReceiptWindow(html);
+  const win = await renderWindow(html);
   try {
-    const pageSize = await receiptPageSize(win, settings.paperWidth);
+    const pageSize = await pageSizeFor(win, target.page);
     await new Promise<void>((resolve, reject) => {
       win.webContents.print(
         {
           silent: true,
           printBackground: true,
-          deviceName: settings.printerName || undefined,
-          copies: settings.copies,
+          deviceName: target.printerName || undefined,
+          copies: target.copies,
           margins: { marginType: 'none' },
-          // Trang đúng khổ cuộn giấy × chiều dài bill: driver không đẩy giấy trắng tới hết trang A4 / 297mm
           pageSize,
         },
         (success, failureReason) => (success ? resolve() : reject(new Error(`In thất bại: ${failureReason || 'không rõ lý do'}`))),
@@ -140,13 +144,18 @@ export async function printOrder(orderId: ID, opts: Omit<ReceiptOptions, 'paperW
     });
     qrDataUrl = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 360 });
   }
-  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl }), settings);
+  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl }), {
+    printerName: settings.printerName,
+    copies: settings.copies,
+    page: { roll: settings.paperWidth },
+  });
 }
 
 export async function printTest(): Promise<void> {
   const settings = getPrinterSettings();
   await printHtml(testPageHtml(getSettings(), settings.paperWidth, settings.printerName || 'Máy in mặc định'), {
-    ...settings,
+    printerName: settings.printerName,
     copies: 1,
+    page: { roll: settings.paperWidth },
   });
 }
