@@ -263,7 +263,7 @@ export async function posRequest<T>(method: 'GET' | 'POST', path: string, body?:
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.status === 403) setSetting(K.revoked, '1');
-  if (!res.ok) throw new Error(String(data['error'] ?? `Lỗi máy chủ (${res.status})`));
+  if (!res.ok) throw Object.assign(new Error(String(data['error'] ?? `Lỗi máy chủ (${res.status})`)), { status: res.status });
   return data as unknown as T;
 }
 

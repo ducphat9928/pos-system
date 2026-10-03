@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { LicenseClaims } from '@pos/shared-types';
 import { withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
+import { notifyTenant } from '../realtime/notify.js';
 import { authPos } from './pos.js';
 
 export const syncRouter = Router();
@@ -94,6 +95,8 @@ syncRouter.post(
          WHERE (excluded.updated_at, excluded.version) > (sync_records.updated_at, sync_records.version)`,
         [claims.tenant.id, b.entity, JSON.stringify(b.rows)],
       );
+      // Máy khác của shop kéo về ngay (máy vừa đẩy tự bỏ qua bản của mình khi kéo).
+      if (r.rowCount) await notifyTenant(db, claims.tenant.id, 'sync');
       return r.rowCount ?? 0;
     });
     // Bản cũ hơn bản trên cloud bị bỏ qua (máy khác đã sửa sau) — vẫn coi như đã đẩy xong.

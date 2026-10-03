@@ -9,6 +9,7 @@ import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
 import { activate, applyUnlock, beginSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
+import { getSyncStatus, syncNow } from './sync';
 import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
@@ -64,6 +65,10 @@ export function registerIpc(dbPath: string): void {
       create: createCashEntry,
       remove: removeCashEntry,
       summary: cashbookSummary,
+    },
+    sync: {
+      status: getSyncStatus,
+      now: syncNow,
     },
     bank: {
       status: getBankFeedStatus,

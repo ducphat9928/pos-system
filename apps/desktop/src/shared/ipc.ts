@@ -297,6 +297,23 @@ export interface PosEvents {
   onLicenseChanged(cb: () => void): () => void;
 }
 
+// ---------- Đồng bộ cloud (bước H) ----------
+
+export interface SyncStatus {
+  /** Máy đã kích hoạt và gói có cloudSync. */
+  enabled: boolean;
+  running: boolean;
+  lastSyncAt: ISODateString | null;
+  /** Lỗi mạng / máy chủ lần gần nhất (null = ổn). */
+  lastError: string | null;
+  /** Máy chủ từ chối (khoá cứng 402 / gói không có đồng bộ 403) — dữ liệu vẫn giữ, gia hạn xong tự đẩy bù. */
+  blocked: string | null;
+  /** Số bản ghi chưa đẩy lên. */
+  pending: number;
+  /** Bản ghi kéo về bị bỏ qua vì trùng (vd cùng SKU tạo ở hai máy) — trong phiên chạy này. */
+  conflicts: number;
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -345,6 +362,10 @@ export interface PosApi {
     /** Xoá mềm phiếu nhập nhầm. */
     remove(id: ID): Promise<void>;
     summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
+  };
+  sync: {
+    status(): Promise<SyncStatus>;
+    now(): Promise<SyncStatus>;
   };
   bank: {
     status(): Promise<BankFeedStatus>;
@@ -401,6 +422,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
+  sync: ['status', 'now'],
   bank: ['status', 'poke'],
   license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],

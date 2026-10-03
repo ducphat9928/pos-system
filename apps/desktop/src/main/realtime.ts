@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron';
 import { LICENSE_CHANGED_CHANNEL } from '@shared/ipc';
 import { pokeBankFeed } from './bank-feed';
 import { posConnection, refreshLicense } from './license';
+import { pokeSync } from './sync';
 
 /**
  * Kết nối WebSocket tới backend (/pos/stream) để được đánh thức ngay khi:
@@ -57,10 +58,14 @@ function connect(): void {
       retryMs = MIN_RETRY_MS;
       void pokeBankFeed(); // bù phần lỡ trong lúc mất kết nối
     } else if (msg.type === 'bank') void pokeBankFeed();
+    else if (msg.type === 'sync') pokeSync(); // máy khác của shop vừa đẩy dữ liệu
     else if (msg.type === 'license') {
       void refreshLicense()
         .catch(() => undefined) // bị thu hồi → refreshLicense đã ghi trạng thái
-        .finally(broadcastLicenseChanged);
+        .finally(() => {
+          broadcastLicenseChanged();
+          pokeSync(); // vừa gia hạn → đẩy bù dữ liệu bị giữ lúc khoá
+        });
     }
   };
   sock.onclose = (ev) => {
