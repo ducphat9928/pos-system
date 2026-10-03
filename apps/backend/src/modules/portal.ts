@@ -1,0 +1,306 @@
+/**
+ * Cổng chủ shop (bước H) — đăng nhập bằng tài khoản tenant_users, chỉ thấy dữ liệu shop mình (withTenant + lọc tenant_id).
+ * - POST /portal/auth/login, GET /portal/me, POST /portal/password
+ * - GET  /portal/overview     gói & hạn, hoá đơn chờ thanh toán (kèm VietQR), máy POS, thiết bị & bảo hành, đồng bộ
+ * - GET  /portal/invoices     lịch sử hoá đơn
+ * - GET  /portal/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD   doanh thu từ dữ liệu máy POS đã đồng bộ
+ *
+ * Admin: GET/POST /admin/tenants/:id/owners, POST /admin/owners/:id/reset-password, POST /admin/owners/:id/active
+ */
+import { randomBytes } from 'node:crypto';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { signOwnerToken, verifyOwnerToken, type OwnerClaims } from '../auth/jwt.js';
+import { hashPassword, verifyPassword } from '../auth/password.js';
+import { paymentInfo } from '../billing/service.js';
+import { pool, withAdmin, withTenant } from '../db/pool.js';
+import { requireAdmin } from '../http/auth.js';
+import { HttpError, notFound, route } from '../http/errors.js';
+import { audit } from './audit.js';
+
+export const portalRouter = Router();
+export const ownerAdminRouter = Router();
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      owner?: OwnerClaims;
+    }
+  }
+}
+
+// ---------- Đăng nhập ----------
+
+const failures = new Map<string, { count: number; until: number }>();
+const MAX_FAILS = 10;
+const WINDOW_MS = 15 * 60_000;
+
+portalRouter.post(
+  '/auth/login',
+  route(async (req, res) => {
+    const { email, password } = z.object({ email: z.email('Email không hợp lệ'), password: z.string().min(1).max(200) }).parse(req.body);
+    const key = email.toLowerCase();
+    const f = failures.get(key);
+    if (f && f.count >= MAX_FAILS && f.until > Date.now()) throw new HttpError(429, 'Sai mật khẩu quá nhiều lần, thử lại sau 15 phút');
+    // tenant_users không bật RLS: tra theo email trước khi biết shop.
+    const r = await pool.query<{ id: string; tenant_id: string; email: string; name: string; password_hash: string; is_active: boolean; must_change_password: boolean }>(
+      'SELECT id, tenant_id, email, name, password_hash, is_active, must_change_password FROM tenant_users WHERE lower(email) = $1',
+      [key],
+    );
+    const u = r.rows[0];
+    if (!u || !u.is_active || !(await verifyPassword(password, u.password_hash))) {
+      const cur = f && f.until > Date.now() ? f.count : 0;
+      failures.set(key, { count: cur + 1, until: Date.now() + WINDOW_MS });
+      throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
+    }
+    failures.delete(key);
+    await pool.query('UPDATE tenant_users SET last_login_at = now() WHERE id = $1', [u.id]);
+    const token = await signOwnerToken({ sub: u.id, tenantId: u.tenant_id, email: u.email });
+    res.json({ token, user: { id: u.id, email: u.email, name: u.name, mustChangePassword: u.must_change_password } });
+  }),
+);
+
+async function requireOwner(req: Request, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return next(new HttpError(401, 'Chưa đăng nhập'));
+  try {
+    req.owner = await verifyOwnerToken(token);
+  } catch {
+    return next(new HttpError(401, 'Phiên đăng nhập hết hạn hoặc không hợp lệ'));
+  }
+  // Tài khoản bị khoá sau khi đã cấp token → chặn ngay
+  const r = await pool.query<{ is_active: boolean }>('SELECT is_active FROM tenant_users WHERE id = $1 AND tenant_id = $2', [req.owner.sub, req.owner.tenantId]);
+  if (!r.rows[0]?.is_active) return next(new HttpError(401, 'Tài khoản đã bị khoá'));
+  next();
+}
+
+portalRouter.use((req, res, next) => (req.path === '/auth/login' ? next() : void requireOwner(req, res, next).catch(next)));
+
+portalRouter.get(
+  '/me',
+  route(async (req, res) => {
+    const o = req.owner!;
+    const r = await pool.query(
+      `SELECT u.id, u.email, u.name, u.phone, u.must_change_password AS "mustChangePassword", t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
+       FROM tenant_users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1`,
+      [o.sub],
+    );
+    res.json(r.rows[0]);
+  }),
+);
+
+portalRouter.post(
+  '/password',
+  route(async (req, res) => {
+    const o = req.owner!;
+    const b = z.object({ current: z.string().min(1), next: z.string().min(8, 'Mật khẩu mới tối thiểu 8 ký tự').max(200) }).parse(req.body);
+    const r = await pool.query<{ password_hash: string }>('SELECT password_hash FROM tenant_users WHERE id = $1', [o.sub]);
+    if (!r.rows[0] || !(await verifyPassword(b.current, r.rows[0].password_hash))) throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
+    await pool.query('UPDATE tenant_users SET password_hash = $2, must_change_password = false WHERE id = $1', [o.sub, await hashPassword(b.next)]);
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- Dữ liệu shop ----------
+
+portalRouter.get(
+  '/overview',
+  route(async (req, res) => {
+    const tid = req.owner!.tenantId;
+    const out = await withTenant(tid, async (db) => {
+      const t = (
+        await db.query(
+          `SELECT t.name, t.code, t.status, p.name AS "planName", s.billing_cycle AS "billingCycle", s.status AS "subStatus",
+                  s.current_period_end AS "periodEnd"
+           FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id AND s.status <> 'cancelled' LEFT JOIN plans p ON p.id = s.plan_id
+           WHERE t.id = $1`,
+          [tid],
+        )
+      ).rows[0];
+      // invoices không bật RLS → luôn lọc tenant_id
+      const inv = await db.query<{ id: string; code: string; total: number; paid_amount: number; status: string; due_date: Date; created_at: Date }>(
+        "SELECT id, code, total, paid_amount, status, due_date, created_at FROM invoices WHERE tenant_id = $1 AND status = 'open' ORDER BY created_at",
+        [tid],
+      );
+      const openInvoices = [];
+      for (const i of inv.rows) {
+        const items = await db.query('SELECT type, description, amount FROM invoice_items WHERE invoice_id = $1', [i.id]);
+        openInvoices.push({
+          id: i.id,
+          code: i.code,
+          total: i.total,
+          paidAmount: i.paid_amount,
+          dueDate: i.due_date,
+          items: items.rows,
+          payment: paymentInfo(i),
+        });
+      }
+      const pos = await db.query(
+        `SELECT terminal_no AS "terminalNo", machine_name AS "machineName", app_version AS "appVersion", last_seen_at AS "lastSeenAt"
+         FROM pos_installations WHERE tenant_id = $1 AND revoked_at IS NULL ORDER BY terminal_no`,
+        [tid],
+      );
+      const devices = await db.query(
+        `SELECT d.serial, d.status, d.ownership, d.warranty_until AS "warrantyUntil", d.sold_at AS "soldAt", m.type, m.brand, m.model
+         FROM devices d JOIN device_models m ON m.id = d.model_id WHERE d.tenant_id = $1 ORDER BY d.sold_at DESC NULLS LAST`,
+        [tid],
+      );
+      const sync = await db.query<{ n: number; last: Date | null }>(
+        'SELECT count(*)::int AS n, max(received_at) AS last FROM sync_records WHERE tenant_id = $1',
+        [tid],
+      );
+      return {
+        tenant: t,
+        openInvoices,
+        posInstallations: pos.rows,
+        devices: devices.rows,
+        sync: { records: sync.rows[0]!.n, lastReceivedAt: sync.rows[0]!.last },
+      };
+    });
+    res.json(out);
+  }),
+);
+
+portalRouter.get(
+  '/invoices',
+  route(async (req, res) => {
+    const tid = req.owner!.tenantId;
+    const rows = await withTenant(tid, async (db) => {
+      const r = await db.query<{ id: string; code: string; total: number; paid_amount: number; status: string; due_date: Date; paid_at: Date | null; created_at: Date }>(
+        "SELECT id, code, total, paid_amount, status, due_date, paid_at, created_at FROM invoices WHERE tenant_id = $1 AND status <> 'void' ORDER BY created_at DESC LIMIT 100",
+        [tid],
+      );
+      return r.rows.map((i) => ({ id: i.id, code: i.code, total: i.total, paidAmount: i.paid_amount, status: i.status, dueDate: i.due_date, paidAt: i.paid_at, createdAt: i.created_at }));
+    });
+    res.json(rows);
+  }),
+);
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD');
+
+/**
+ * Báo cáo bán hàng từ sync_records (dữ liệu máy POS đã đồng bộ). Ngày tính theo giờ Việt Nam.
+ * Chỉ tính đơn đã thanh toán, chưa xoá.
+ */
+portalRouter.get(
+  '/reports/sales',
+  route(async (req, res) => {
+    const tid = req.owner!.tenantId;
+    const q = z.object({ from: isoDay, to: isoDay }).parse(req.query);
+    if (q.from > q.to) throw new HttpError(400, 'Khoảng ngày không hợp lệ');
+    const out = await withTenant(tid, async (db) => {
+      const VN_DAY = "((o.data->>'created_at')::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
+      const PAID = `o.tenant_id = $1 AND o.entity = 'orders' AND o.deleted_at IS NULL AND o.data->>'status' = 'paid'
+                    AND ${VN_DAY} BETWEEN $2::date AND $3::date`;
+      const days = await db.query<{ day: string; orders: number; revenue: number }>(
+        `SELECT to_char(${VN_DAY}, 'YYYY-MM-DD') AS day, count(*)::int AS orders, COALESCE(sum((o.data->>'total')::bigint), 0)::bigint AS revenue
+         FROM sync_records o WHERE ${PAID} GROUP BY 1 ORDER BY 1`,
+        [tid, q.from, q.to],
+      );
+      const top = await db.query<{ name: string; qty: number; revenue: number }>(
+        `SELECT i.data->>'product_name' AS name, sum((i.data->>'qty')::int)::int AS qty, sum((i.data->>'line_total')::bigint)::bigint AS revenue
+         FROM sync_records i JOIN sync_records o ON o.tenant_id = i.tenant_id AND o.entity = 'orders' AND o.id = i.data->>'order_id'
+         WHERE i.tenant_id = $1 AND i.entity = 'order_items' AND i.deleted_at IS NULL AND ${PAID}
+         GROUP BY 1 ORDER BY revenue DESC LIMIT 10`,
+        [tid, q.from, q.to],
+      );
+      const methods = await db.query<{ method: string; amount: number }>(
+        `SELECT p.data->>'method' AS method, sum((p.data->>'amount')::bigint)::bigint AS amount
+         FROM sync_records p JOIN sync_records o ON o.tenant_id = p.tenant_id AND o.entity = 'orders' AND o.id = p.data->>'order_id'
+         WHERE p.tenant_id = $1 AND p.entity = 'payments' AND p.deleted_at IS NULL AND p.data->>'status' = 'confirmed' AND ${PAID}
+         GROUP BY 1 ORDER BY 2 DESC`,
+        [tid, q.from, q.to],
+      );
+      const revenue = days.rows.reduce((s, d) => s + Number(d.revenue), 0);
+      const orders = days.rows.reduce((s, d) => s + d.orders, 0);
+      return { from: q.from, to: q.to, revenue, orders, days: days.rows, topProducts: top.rows, methods: methods.rows };
+    });
+    res.json(out);
+  }),
+);
+
+// ---------- Admin quản lý tài khoản chủ shop ----------
+
+ownerAdminRouter.use(requireAdmin());
+
+/** Mật khẩu tạm 10 ký tự dễ đọc (bỏ 0/O/1/l/I). */
+function tempPassword(): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(randomBytes(10), (b) => chars[b % chars.length]).join('');
+}
+
+ownerAdminRouter.get(
+  '/tenants/:id/owners',
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const r = await withAdmin((db) =>
+      db.query(
+        `SELECT id, email, name, phone, is_active AS "isActive", must_change_password AS "mustChangePassword", last_login_at AS "lastLoginAt", created_at AS "createdAt"
+         FROM tenant_users WHERE tenant_id = $1 ORDER BY created_at`,
+        [id],
+      ),
+    );
+    res.json(r.rows);
+  }),
+);
+
+ownerAdminRouter.post(
+  '/tenants/:id/owners',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const b = z
+      .object({
+        email: z.email('Email không hợp lệ'),
+        name: z.string().trim().min(1, 'Nhập tên').max(120),
+        phone: z.string().trim().max(20).nullish(),
+      })
+      .parse(req.body);
+    const password = tempPassword();
+    const out = await withAdmin(async (db) => {
+      const t = await db.query('SELECT 1 FROM tenants WHERE id = $1', [id]);
+      if (!t.rowCount) throw notFound('Không tìm thấy cửa hàng');
+      const dup = await db.query('SELECT 1 FROM tenant_users WHERE lower(email) = lower($1)', [b.email]);
+      if (dup.rowCount) throw new HttpError(409, 'Email đã có tài khoản');
+      const r = await db.query<{ id: string }>(
+        'INSERT INTO tenant_users (tenant_id, email, name, phone, password_hash, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+        [id, b.email.toLowerCase(), b.name, b.phone ?? null, await hashPassword(password), req.admin!.sub],
+      );
+      await audit(db, req.admin!.sub, 'owner.create', 'tenant_user', r.rows[0]!.id, { tenantId: id, email: b.email });
+      return { id: r.rows[0]!.id, email: b.email.toLowerCase(), password };
+    });
+    res.status(201).json(out);
+  }),
+);
+
+ownerAdminRouter.post(
+  '/owners/:id/reset-password',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const password = tempPassword();
+    await withAdmin(async (db) => {
+      const r = await db.query('UPDATE tenant_users SET password_hash = $2, must_change_password = true WHERE id = $1', [id, await hashPassword(password)]);
+      if (!r.rowCount) throw notFound('Không tìm thấy tài khoản');
+      await audit(db, req.admin!.sub, 'owner.reset_password', 'tenant_user', id);
+    });
+    res.json({ password });
+  }),
+);
+
+ownerAdminRouter.post(
+  '/owners/:id/active',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const { active } = z.object({ active: z.boolean() }).parse(req.body);
+    await withAdmin(async (db) => {
+      const r = await db.query('UPDATE tenant_users SET is_active = $2 WHERE id = $1', [id, active]);
+      if (!r.rowCount) throw notFound('Không tìm thấy tài khoản');
+      await audit(db, req.admin!.sub, active ? 'owner.enable' : 'owner.disable', 'tenant_user', id);
+    });
+    res.json({ ok: true });
+  }),
+);

@@ -1206,3 +1206,135 @@ describe('Lưu trữ lạnh dữ liệu cloud (H+180)', () => {
     assert.equal((await api('POST', `/admin/tenants/${other}/cloud-archive`)).status, 409);
   });
 });
+
+describe('Cổng chủ shop /portal', () => {
+  let tenantId = '';
+  let otherTenantId = '';
+  let owner = { id: '', email: '', password: '', token: '' };
+  let otherToken = '';
+
+  const portal = (t: string, method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const login = (email: string, password: string) => portal('', 'POST', '/portal/auth/login', { email, password });
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTOWN', name: 'Shop Chủ' })).body.id;
+    otherTenantId = (await api('POST', '/admin/tenants', { code: 'ZZTOWN2', name: 'Shop Hàng Xóm' })).body.id;
+    // Dữ liệu bán hàng đồng bộ từ máy POS: 2 đơn hôm 1/10 (giờ VN), 1 đơn 2/10, 1 đơn huỷ
+    const act = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const device = randomUUID();
+    const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+    const push = (entity: string, rows: any[]) =>
+      fetch(base + '/sync/push', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${license}`, 'x-device-id': device },
+        body: JSON.stringify({ entity, rows }),
+      });
+    const meta = (id: string, at: string) => ({ id, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: device });
+    // 2026-09-30T17:30Z = 00:30 ngày 1/10 giờ VN
+    await push('orders', [
+      { ...meta('o1', '2026-09-30T17:30:00.000Z'), code: 'HD261001010001', status: 'paid', total: 300000 },
+      { ...meta('o2', '2026-10-01T09:00:00.000Z'), code: 'HD261001010002', status: 'paid', total: 200000 },
+      { ...meta('o3', '2026-10-02T03:00:00.000Z'), code: 'HD261002010001', status: 'paid', total: 150000 },
+      { ...meta('o4', '2026-10-02T04:00:00.000Z'), code: 'HD261002010002', status: 'cancelled', total: 999000 },
+    ]);
+    await push('order_items', [
+      { ...meta('i1', '2026-09-30T17:30:00.000Z'), order_id: 'o1', product_name: 'RAM 16GB', qty: 2, line_total: 300000 },
+      { ...meta('i2', '2026-10-01T09:00:00.000Z'), order_id: 'o2', product_name: 'Cáp HDMI', qty: 4, line_total: 200000 },
+      { ...meta('i3', '2026-10-02T03:00:00.000Z'), order_id: 'o3', product_name: 'RAM 16GB', qty: 1, line_total: 150000 },
+      { ...meta('i4', '2026-10-02T04:00:00.000Z'), order_id: 'o4', product_name: 'VGA', qty: 1, line_total: 999000 },
+    ]);
+    await push('payments', [
+      { ...meta('p1', '2026-09-30T17:30:00.000Z'), order_id: 'o1', method: 'cash', amount: 300000, status: 'confirmed' },
+      { ...meta('p2', '2026-10-01T09:00:00.000Z'), order_id: 'o2', method: 'vietqr', amount: 200000, status: 'confirmed' },
+      { ...meta('p3', '2026-10-02T03:00:00.000Z'), order_id: 'o3', method: 'vietqr', amount: 150000, status: 'confirmed' },
+    ]);
+  });
+
+  test('Admin tạo tài khoản chủ shop → mật khẩu tạm hiện một lần; trùng email → 409', async () => {
+    const email = `zzt-owner-${Date.now()}@example.com`;
+    const r = await api('POST', `/admin/tenants/${tenantId}/owners`, { email, name: 'Anh Minh' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.match(r.body.password, /^[A-Za-z0-9]{10}$/);
+    owner = { id: r.body.id, email, password: r.body.password, token: '' };
+    assert.equal((await api('POST', `/admin/tenants/${otherTenantId}/owners`, { email: email.toUpperCase(), name: 'X' })).status, 409);
+    const list = (await api('GET', `/admin/tenants/${tenantId}/owners`)).body;
+    assert.equal(list[0].mustChangePassword, true);
+    assert.equal(list[0].password_hash, undefined);
+    const o2 = await api('POST', `/admin/tenants/${otherTenantId}/owners`, { email: `zzt-neighbor-${Date.now()}@example.com`, name: 'Chị Lan' });
+    otherToken = (await login(o2.body.email, o2.body.password)).body.token;
+  });
+
+  test('đăng nhập: sai mật khẩu 401; đúng → phải đổi mật khẩu lần đầu', async () => {
+    assert.equal((await login(owner.email, 'sai-mat-khau')).status, 401);
+    const r = await login(owner.email.toUpperCase(), owner.password);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.user.mustChangePassword, true);
+    owner.token = r.body.token;
+    assert.equal((await portal(owner.token, 'POST', '/portal/password', { current: 'sai', next: 'MatKhauMoi123' })).status, 400);
+    assert.equal((await portal(owner.token, 'POST', '/portal/password', { current: owner.password, next: 'MatKhauMoi123' })).status, 200);
+    assert.equal((await portal(owner.token, 'GET', '/portal/me')).body.mustChangePassword, false);
+    assert.equal((await login(owner.email, 'MatKhauMoi123')).status, 200);
+  });
+
+  test('token chủ shop không dùng được cho Admin; token Admin không dùng được cho cổng', async () => {
+    assert.equal((await portal(owner.token, 'GET', '/admin/tenants')).status, 401);
+    assert.equal((await portal(token, 'GET', '/portal/me')).status, 401);
+    assert.equal((await portal('', 'GET', '/portal/overview')).status, 401);
+  });
+
+  test('tổng quan: gói, máy POS, hoá đơn chờ kèm QR — chỉ của shop mình', async () => {
+    const plans = (await api('GET', '/admin/plans')).body;
+    await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans.find((p: any) => p.code === 'retail_basic').id, billingCycle: 'yearly' });
+    const r = await portal(owner.token, 'GET', '/portal/overview');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.tenant.name, 'Shop Chủ');
+    assert.equal(r.body.posInstallations.length, 1);
+    assert.equal(r.body.posInstallations[0].terminalNo, 1);
+    assert.equal(r.body.openInvoices.length, 1);
+    assert.equal(r.body.openInvoices[0].payment.description, r.body.openInvoices[0].code);
+    assert.equal(r.body.sync.records, 11);
+    const n = (await portal(otherToken, 'GET', '/portal/overview')).body;
+    assert.deepEqual([n.openInvoices.length, n.posInstallations.length, n.sync.records], [0, 0, 0]);
+    assert.equal((await portal(otherToken, 'GET', '/portal/invoices')).body.length, 0);
+  });
+
+  test('báo cáo bán hàng theo ngày giờ VN, bỏ đơn huỷ; top sản phẩm và phương thức thanh toán', async () => {
+    const r = await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.revenue, 650000);
+    assert.equal(r.body.orders, 3);
+    assert.deepEqual(
+      r.body.days.map((d: any) => [d.day, d.orders, d.revenue]),
+      [
+        ['2026-10-01', 2, 500000],
+        ['2026-10-02', 1, 150000],
+      ],
+    );
+    assert.deepEqual(r.body.topProducts[0], { name: 'RAM 16GB', qty: 3, revenue: 450000 });
+    assert.deepEqual(
+      r.body.methods.map((m: any) => [m.method, m.amount]),
+      [
+        ['vietqr', 350000],
+        ['cash', 300000],
+      ],
+    );
+    assert.equal((await portal(otherToken, 'GET', '/portal/reports/sales?from=2026-10-01&to=2026-10-02')).body.revenue, 0);
+    assert.equal((await portal(owner.token, 'GET', '/portal/reports/sales?from=2026-10-05&to=2026-10-01')).status, 400);
+  });
+
+  test('Admin khoá tài khoản → token đang dùng bị chặn ngay; cấp lại mật khẩu', async () => {
+    assert.equal((await api('POST', `/admin/owners/${owner.id}/active`, { active: false })).status, 200);
+    assert.equal((await portal(owner.token, 'GET', '/portal/me')).status, 401);
+    assert.equal((await login(owner.email, 'MatKhauMoi123')).status, 401);
+    await api('POST', `/admin/owners/${owner.id}/active`, { active: true });
+    const reset = (await api('POST', `/admin/owners/${owner.id}/reset-password`)).body.password;
+    const r = await login(owner.email, reset);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.user.mustChangePassword, true);
+  });
+});

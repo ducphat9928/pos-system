@@ -315,6 +315,22 @@ export async function restoreCloudData(tenantId: string) {
   return devCall(`/admin/tenants/${encodeURIComponent(tenantId)}/cloud-restore`, 'POST', {}, [`/admin/tenants/${tenantId}`]);
 }
 
+// ---------- Tài khoản chủ shop ----------
+
+export async function createOwnerAccount(tenantId: string, email: string, name: string, phone: string) {
+  return devCall<{ email: string; password: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/owners`, 'POST', { email, name, phone: phone || null }, [
+    `/admin/tenants/${tenantId}`,
+  ]);
+}
+
+export async function resetOwnerPassword(tenantId: string, id: string) {
+  return devCall<{ password: string }>(`/admin/owners/${encodeURIComponent(id)}/reset-password`, 'POST', {}, [`/admin/tenants/${tenantId}`]);
+}
+
+export async function setOwnerActive(tenantId: string, id: string, active: boolean) {
+  return devCall(`/admin/owners/${encodeURIComponent(id)}/active`, 'POST', { active }, [`/admin/tenants/${tenantId}`]);
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {

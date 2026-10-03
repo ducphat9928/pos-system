@@ -30,3 +30,30 @@ export async function verifyAdminToken(token: string): Promise<AdminClaims> {
   if (typeof payload.sub !== 'string' || (role !== 'super_admin' && role !== 'technician')) throw new Error('Token không hợp lệ');
   return { sub: payload.sub, role, email: String(payload['email'] ?? '') };
 }
+
+// ---------- Chủ shop (cổng /portal) — audience riêng: token chủ shop không dùng được cho Admin và ngược lại ----------
+
+const OWNER_AUDIENCE = 'pos-owner';
+
+export interface OwnerClaims {
+  sub: string;
+  tenantId: string;
+  email: string;
+}
+
+export function signOwnerToken(claims: OwnerClaims): Promise<string> {
+  return new SignJWT({ tenantId: claims.tenantId, email: claims.email })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(claims.sub)
+    .setIssuer(ISSUER)
+    .setAudience(OWNER_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('12h')
+    .sign(secret);
+}
+
+export async function verifyOwnerToken(token: string): Promise<OwnerClaims> {
+  const { payload } = await jwtVerify(token, secret, { issuer: ISSUER, audience: OWNER_AUDIENCE, algorithms: ['HS256'] });
+  if (typeof payload.sub !== 'string' || typeof payload['tenantId'] !== 'string') throw new Error('Token không hợp lệ');
+  return { sub: payload.sub, tenantId: payload['tenantId'], email: String(payload['email'] ?? '') };
+}
