@@ -7,6 +7,8 @@ import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
+import { KitchenPrinterCard } from '../tables/KitchenPrinterCard';
+import { useFeature } from '../../hooks/useLicense';
 import { LabelSettingsCard } from '../printing/LabelSettingsCard';
 import { LicenseCard } from '../license/LicenseCard';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
@@ -21,6 +23,7 @@ const SAMPLE_AMOUNT = 10_000;
 export function SettingsPage() {
   const toast = useToast();
   const { settings, save } = useShopSettings();
+  const kitchenPrint = useFeature('kitchenPrint');
   const [form, setForm] = useState<ShopSettings | null>(settings);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -159,6 +162,7 @@ export function SettingsPage() {
 
       <Stack gap={20} style={{ marginTop: 20 }}>
         <PrinterSettingsCard shop={form} />
+        {kitchenPrint && <KitchenPrinterCard />}
         <LabelSettingsCard />
         <SpeakerSettingsCard />
         <SyncCard />

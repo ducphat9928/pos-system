@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRightLeft, ChefHat, Minus, Plus, Printer, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
+import type { Product } from '@pos/shared-types';
+import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView } from '@shared/ipc';
+import { Alert, Badge, Button, EmptyState, formatVnd, IconButton, Modal, useHotkeys, useToast } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
+import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
+import { usePrinter } from '../printing/usePrinter';
+import { CheckoutSuccessModal } from '../sales/CheckoutSuccessModal';
+import { ProductSearch } from '../sales/ProductSearch';
+import { QuickPick } from '../sales/QuickPick';
+import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
+import { MoveTableModal } from './MoveTableModal';
+import { NoteModal } from './NoteModal';
+import { TablePayModal } from './TablePayModal';
+import { minutesSince } from './time';
+
+const NO_SERIALS = new Set<string>();
+const POLL_MS = 5_000;
+
+interface Props {
+  table: TableView;
+  tables: TableView[];
+  active: boolean;
+  onBack: () => void;
+  onMoved: (toTableId: string) => void;
+  onOrdersChanged: () => void;
+  onOpenSettings: () => void;
+}
+
+/** Gọi món / gửi bếp / thanh toán cho một bàn. */
+export function TableOrderView({ table, tables, active, onBack, onMoved, onOrdersChanged, onOpenSettings }: Props) {
+  const toast = useToast();
+  const kitchen = useFeature('kitchenPrint');
+  const { settings } = useShopSettings();
+  const { printing, printOrder } = usePrinter();
+  const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [noteFor, setNoteFor] = useState<OrderItemDetail | null>(null);
+  const [removeSent, setRemoveSent] = useState<OrderItemDetail | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [pendingQr, setPendingQr] = useState<OrderDetail | null>(null);
+  const [done, setDone] = useState<CheckoutResult | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(() => window.pos.tables.order(table.id).then(setDetail), [table.id]);
+
+  // Máy khác của quán có thể vừa gọi thêm món cho bàn này
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const run = async <T,>(fn: () => Promise<T>, errorTitle: string): Promise<T | undefined> => {
+    setBusy(true);
+    try {
+      return await fn();
+    } catch (e) {
+      toast.error(errorTitle, (e as Error).message);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = async (product: Product) => {
+    if (product.trackingMode === 'serial') return toast.error('Hàng quản lý theo serial', 'Bán ở màn Bán hàng.');
+    const d = await run(() => window.pos.tables.addItems(table.id, [{ productId: product.id, qty: 1 }]), 'Không thêm được món');
+    if (d) {
+      setDetail(d);
+      onOrdersChanged();
+    }
+    setTimeout(() => searchRef.current?.focus(), 0);
+  };
+
+  const update = async (item: OrderItemDetail, patch: { qty?: number; note?: string | null }) => {
+    const d = await run(() => window.pos.tables.updateItem(item.id, patch), 'Không sửa được món');
+    if (d !== undefined) setDetail(d);
+  };
+
+  const sendKitchen = async () => {
+    if (!detail) return;
+    const r = await run(() => window.pos.tables.sendToKitchen(detail.order.id), 'Không in được phiếu bếp');
+    if (!r) return;
+    if (r.sent === 0) toast.show({ tone: 'info', title: 'Không có món mới cần gửi bếp' });
+    else toast.success(r.printed ? `Đã gửi bếp ${r.sent} món` : `Đã đánh dấu gửi bếp ${r.sent} món`, r.printed ? undefined : 'Chưa bật máy in bếp ở Cài đặt.');
+    void load();
+  };
+
+  const finish = async (result: CheckoutResult) => {
+    setDone(result);
+    onOrdersChanged();
+    const printer = await window.pos.printer.getSettings();
+    if (printer.autoPrint) void printDone(result);
+  };
+
+  const printDone = (result: CheckoutResult) => {
+    const isCash = result.payments.some((p) => p.method === 'cash');
+    return printOrder(result.order.id, isCash ? { cash: { received: result.order.total + result.change, change: result.change } } : undefined);
+  };
+
+  const order = detail?.order;
+  const isDraft = order?.status === 'draft';
+  const items = detail?.items ?? [];
+  const unsent = items.filter((i) => i.kitchenSentAt === null).length;
+  const modalOpen = !!(noteFor || removeSent || moving || cancelling || paying || pendingQr || done);
+
+  useHotkeys(
+    {
+      F2: () => searchRef.current?.focus(),
+      F8: () => kitchen && isDraft && void sendKitchen(),
+      F9: () => isDraft && items.length > 0 && setPaying(true),
+      Escape: () => !modalOpen && onBack(),
+    },
+    { enabled: active && !modalOpen },
+  );
+
+  return (
+    <div className="table-order">
+      <section className="table-order__main">
+        <div className="table-order__head">
+          <Button variant="ghost" icon={ArrowLeft} onClick={onBack}>
+            Sơ đồ bàn
+          </Button>
+          <h1 className="table-order__title">{table.name}</h1>
+          {table.area && <span className="muted">{table.area}</span>}
+          {order && (
+            <span className="muted">
+              · {order.code} · {minutesSince(order.createdAt)}
+            </span>
+          )}
+        </div>
+        {order?.status === 'pending_payment' && (
+          <Alert tone="warning">Bàn đang chờ chuyển khoản. Huỷ mã QR (ở màn Đơn hàng hoặc mở lại thanh toán) để gọi thêm / sửa món.</Alert>
+        )}
+        <ProductSearch ref={searchRef} serialIdsInCart={NO_SERIALS} onAdd={(p) => void add(p)} onError={(m) => toast.error(m)} />
+        <QuickPick active={active} onAdd={(p) => void add(p)} />
+      </section>
+
+      <aside className="table-order__side">
+        <div className="table-order__items">
+          {items.length === 0 ? (
+            <EmptyState icon={ChefHat} title="Chưa gọi món" description="Tìm món ở ô bên trái hoặc bấm ô Chọn nhanh." />
+          ) : (
+            items.map((i) => {
+              const sent = i.kitchenSentAt !== null;
+              return (
+                <div key={i.id} className="order-line">
+                  <div className="order-line__info">
+                    <div className="order-line__name">{i.productName}</div>
+                    {i.note && <div className="order-line__note">* {i.note}</div>}
+                    <div className="order-line__sub">
+                      {formatVnd(i.unitPrice)} ₫
+                      {kitchen && (sent ? <Badge tone="success">Đã gửi bếp</Badge> : <Badge tone="warning">Chưa gửi</Badge>)}
+                    </div>
+                  </div>
+                  {isDraft && (
+                    <div className="order-line__qty">
+                      <IconButton
+                        size="sm"
+                        variant="secondary"
+                        icon={Minus}
+                        label="Bớt"
+                        disabled={busy}
+                        onClick={() => (i.qty === 1 && sent ? setRemoveSent(i) : void update(i, { qty: i.qty - 1 }))}
+                      />
+                      <span className="order-line__count">{i.qty}</span>
+                      <IconButton size="sm" variant="secondary" icon={Plus} label="Thêm" disabled={busy} onClick={() => void update(i, { qty: i.qty + 1 })} />
+                    </div>
+                  )}
+                  {!isDraft && <span className="order-line__count">×{i.qty}</span>}
+                  <div className="order-line__total">{formatVnd(i.lineTotal)}</div>
+                  {isDraft && (
+                    <div className="order-line__actions">
+                      {!sent && <IconButton size="sm" variant="ghost" icon={StickyNote} label="Ghi chú món" onClick={() => setNoteFor(i)} />}
+                      <IconButton
+                        size="sm"
+                        variant="danger-ghost"
+                        icon={Trash2}
+                        label="Bỏ món"
+                        disabled={busy}
+                        onClick={() => (sent ? setRemoveSent(i) : void update(i, { qty: 0 }))}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="table-order__foot">
+          <div className="table-order__sum">
+            <span>Tạm tính · {items.reduce((n, i) => n + i.qty, 0)} món</span>
+            <b>{formatVnd(order?.total ?? 0)} ₫</b>
+          </div>
+          {isDraft && (
+            <>
+              <div className="table-order__buttons">
+                {kitchen && (
+                  <Button icon={ChefHat} shortcut="F8" disabled={busy || unsent === 0} onClick={() => void sendKitchen()}>
+                    Gửi bếp{unsent ? ` (${unsent})` : ''}
+                  </Button>
+                )}
+                <Button icon={Printer} loading={printing} onClick={() => detail && void printOrder(detail.order.id)}>
+                  In tạm tính
+                </Button>
+                <Button icon={ArrowRightLeft} onClick={() => setMoving(true)}>
+                  Chuyển / gộp bàn
+                </Button>
+                <Button variant="danger-ghost" icon={XCircle} onClick={() => setCancelling(true)}>
+                  Huỷ bàn
+                </Button>
+              </div>
+              <Button variant="primary" size="lg" block icon={Wallet} shortcut="F9" disabled={items.length === 0} onClick={() => setPaying(true)}>
+                Thanh toán
+              </Button>
+            </>
+          )}
+          {order?.status === 'pending_payment' && hasBankAccount(settings) && (
+            <Button variant="primary" size="lg" block icon={Wallet} onClick={() => setPendingQr(detail)}>
+              Mở lại mã chuyển khoản
+            </Button>
+          )}
+        </div>
+      </aside>
+
+      {noteFor && (
+        <NoteModal
+          item={noteFor}
+          onClose={() => setNoteFor(null)}
+          onSave={async (note) => {
+            await update(noteFor, { note });
+            setNoteFor(null);
+          }}
+        />
+      )}
+
+      {removeSent && (
+        <Modal
+          title="Bỏ món đã gửi bếp?"
+          size="sm"
+          onClose={() => setRemoveSent(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRemoveSent(null)}>
+                Giữ lại
+              </Button>
+              <Button
+                variant="danger"
+                icon={Trash2}
+                loading={busy}
+                onClick={async () => {
+                  await update(removeSent, { qty: removeSent.qty - 1 });
+                  setRemoveSent(null);
+                }}
+              >
+                Bỏ 1 món
+              </Button>
+              {removeSent.qty > 1 && (
+                <Button
+                  variant="danger"
+                  loading={busy}
+                  onClick={async () => {
+                    await update(removeSent, { qty: 0 });
+                    setRemoveSent(null);
+                  }}
+                >
+                  Bỏ cả {removeSent.qty}
+                </Button>
+              )}
+            </>
+          }
+        >
+          <p>
+            <b>{removeSent.productName}</b> đã gửi bếp. {kitchen ? 'Máy sẽ in phiếu HUỶ MÓN cho bếp.' : 'Nhớ báo bếp huỷ món.'}
+          </p>
+        </Modal>
+      )}
+
+      {moving && (
+        <MoveTableModal
+          from={table}
+          tables={tables}
+          onClose={() => setMoving(false)}
+          onMove={async (to) => {
+            const d = await run(() => window.pos.tables.move(table.id, to.id), 'Không chuyển được bàn');
+            if (!d) return;
+            setMoving(false);
+            toast.success(to.order ? `Đã gộp vào ${to.name}` : `Đã chuyển sang ${to.name}`);
+            onMoved(to.id);
+          }}
+        />
+      )}
+
+      {cancelling && (
+        <Modal
+          title={`Huỷ đơn ${table.name}?`}
+          size="sm"
+          onClose={() => setCancelling(false)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setCancelling(false)}>
+                Không
+              </Button>
+              <Button
+                variant="danger"
+                icon={XCircle}
+                loading={busy}
+                onClick={async () => {
+                  const ok = await run(() => window.pos.tables.cancel(table.id, 'Huỷ tại bàn').then(() => true), 'Không huỷ được');
+                  if (!ok) return;
+                  setCancelling(false);
+                  onOrdersChanged();
+                  toast.show({ tone: 'info', title: `Đã huỷ đơn ${table.name}` });
+                  onBack();
+                }}
+              >
+                Huỷ đơn
+              </Button>
+            </>
+          }
+        >
+          <p>Toàn bộ món của bàn sẽ bị huỷ (không tính doanh thu, không trừ kho).{kitchen && ' Món đã gửi bếp sẽ in phiếu HUỶ MÓN.'}</p>
+        </Modal>
+      )}
+
+      {paying && detail && (
+        <TablePayModal
+          detail={detail}
+          bankReady={hasBankAccount(settings)}
+          onOpenSettings={onOpenSettings}
+          onClose={() => setPaying(false)}
+          onPaid={(res) => {
+            setPaying(false);
+            if (res.order.status === 'pending_payment') {
+              setDetail(res);
+              setPendingQr(res);
+              onOrdersChanged();
+            } else void finish(res);
+          }}
+        />
+      )}
+
+      {pendingQr && hasBankAccount(settings) && (
+        <VietQrPaymentModal
+          detail={pendingQr}
+          settings={settings}
+          onPaid={(d) => {
+            setPendingQr(null);
+            void finish({ ...d, change: 0 });
+          }}
+          onCancelled={() => {
+            setPendingQr(null);
+            onOrdersChanged();
+            toast.show({ tone: 'info', title: 'Đã huỷ mã chuyển khoản', description: `${table.name} quay lại đang phục vụ.` });
+            void load();
+          }}
+          onError={(m) => toast.error('Lỗi', m)}
+        />
+      )}
+
+      {done && <CheckoutSuccessModal result={done} printing={printing} onPrint={() => void printDone(done)} onNewOrder={onBack} />}
+    </div>
+  );
+}

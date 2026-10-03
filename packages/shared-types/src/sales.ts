@@ -14,6 +14,8 @@ export interface Order extends SyncMeta {
   paidAmount: VND;
   note: string | null;
   paidAt: ISODateString | null;
+  /** Bàn / phòng của đơn gọi tại bàn (đơn draft = bàn đang phục vụ). */
+  tableId: ID | null;
 }
 
 export interface OrderItem extends SyncMeta {
@@ -27,6 +29,18 @@ export interface OrderItem extends SyncMeta {
   discount: VND;
   lineTotal: VND;
   warrantyMonths: number;
+  /** Ghi chú món (vd "ít đá") — in trên phiếu bếp. */
+  note: string | null;
+  /** Lúc đã gửi bếp; null = món gọi tại bàn chưa gửi bếp. */
+  kitchenSentAt: ISODateString | null;
+}
+
+/** Bàn / phòng / ghế (F&B, spa, nail). */
+export interface DiningTable extends SyncMeta {
+  name: string;
+  /** Khu vực, vd "Tầng 1", "Sân vườn" — null = không chia khu. */
+  area: string | null;
+  sortOrder: number;
 }
 
 export type PaymentMethod = 'cash' | 'vietqr' | 'card';

@@ -1,13 +1,38 @@
 import { app, ipcMain } from 'electron';
-import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
+import { IPC_CHANNELS, type IpcResult, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
 import { createCustomer, searchCustomers } from './repos/customers';
-import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from './repos/orders';
+import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from './repos/orders';
+import {
+  addTableItems,
+  cancelTableOrder,
+  createTables,
+  getTableOrder,
+  hasOpenOrder,
+  listTables,
+  moveTable,
+  removeTable,
+  saveTable,
+  updateTableItem,
+} from './repos/tables';
+import { getKitchenPrinter, printKitchenTest, printKitchenTicket, sendToKitchen, updateKitchenPrinter } from './kitchen';
 import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
-import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
+import {
+  activate,
+  applyUnlock,
+  assertCanSell,
+  beginSale,
+  endSale,
+  getBilling,
+  getLicenseState,
+  refreshLicense,
+  renew,
+  requireFeature,
+  useSoftLockToday,
+} from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
 import { listBatches, listExpiringBatches } from './repos/batches';
 import { setProductImage } from './product-images';
@@ -65,6 +90,49 @@ export function registerIpc(dbPath: string): void {
       summary: salesSummary,
       confirmPayment,
       cancel: cancelOrder,
+    },
+    tables: {
+      list: listTables,
+      save: (id: string | null, input: TableInput) => {
+        requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+        return saveTable(id, input);
+      },
+      createMany: (names: string[], area: string | null) => {
+        requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+        return createTables(names, area);
+      },
+      remove: removeTable,
+      order: getTableOrder,
+      addItems: (tableId: string, items: TableItemInput[]) => {
+        // Bàn trống = mở đơn mới → kiểm gói như bắt đầu đơn ở quầy; bàn đang phục vụ thì luôn cho gọi thêm
+        if (!hasOpenOrder(tableId)) {
+          requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+          assertCanSell();
+        }
+        return addTableItems(tableId, items);
+      },
+      updateItem: async (itemId: string, patch: TableItemUpdate) => {
+        const { detail, cancelled } = updateTableItem(itemId, patch);
+        if (cancelled.length) {
+          const code = detail?.order.code ?? '';
+          await printKitchenTicket({ kind: 'cancel', tableName: detail?.tableName ?? null, orderCode: code, lines: cancelled }).catch((e: Error) =>
+            console.warn('[kitchen] không in được phiếu huỷ', e.message),
+          );
+        }
+        return detail;
+      },
+      sendToKitchen: (orderId: string) => sendToKitchen(orderId),
+      move: moveTable,
+      cancel: async (tableId: string, reason?: string | null) => {
+        const r = cancelTableOrder(tableId, reason ?? null);
+        await printKitchenTicket({ kind: 'cancel', tableName: r.tableName, orderCode: r.code, lines: r.cancelled }).catch((e: Error) =>
+          console.warn('[kitchen] không in được phiếu huỷ', e.message),
+        );
+      },
+      pay: payDraft,
+      getKitchenPrinter,
+      updateKitchenPrinter,
+      printKitchenTest,
     },
     settings: {
       get: getSettings,

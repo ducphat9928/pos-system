@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Armchair, Clock, Settings2 } from 'lucide-react';
+import type { TableView } from '@shared/ipc';
+import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
+import { TableManageModal } from './TableManageModal';
+import { TableOrderView } from './TableOrderView';
+import { minutesSince } from './time';
+import './tables.css';
+
+const POLL_MS = 5_000;
+
+interface Props {
+  active: boolean;
+  onOrdersChanged: () => void;
+  onOpenSettings: () => void;
+}
+
+/** Sơ đồ bàn (bước I1): bấm bàn để gọi món / thanh toán. Dữ liệu lấy lại định kỳ (máy khác có thể vừa gọi món). */
+export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
+  const [tables, setTables] = useState<TableView[] | null>(null);
+  const [area, setArea] = useState<string>('__all');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [, setTick] = useState(0);
+
+  const load = useCallback(() => void window.pos.tables.list().then(setTables), []);
+
+  useEffect(() => {
+    if (!active || openId) return;
+    load();
+    const t = setInterval(() => {
+      load();
+      setTick((n) => n + 1); // cập nhật số phút đang ngồi
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [active, openId, load]);
+
+  const areas = useMemo(() => [...new Set((tables ?? []).map((t) => t.area ?? ''))].filter(Boolean), [tables]);
+  const opened = tables?.find((t) => t.id === openId);
+
+  if (opened) {
+    return (
+      <TableOrderView
+        key={opened.id}
+        table={opened}
+        tables={tables ?? []}
+        active={active}
+        onBack={() => {
+          setOpenId(null);
+          load();
+        }}
+        onMoved={(toId) => {
+          load();
+          setOpenId(toId);
+        }}
+        onOrdersChanged={onOrdersChanged}
+        onOpenSettings={onOpenSettings}
+      />
+    );
+  }
+
+  const shown = (tables ?? []).filter((t) => area === '__all' || (t.area ?? '') === area);
+  const busy = (tables ?? []).filter((t) => t.order).length;
+
+  return (
+    <div className="page tables-page">
+      <PageHeader
+        title="Sơ đồ bàn"
+        actions={
+          <Row gap={8}>
+            {tables && tables.length > 0 && <Stat label="Đang phục vụ" value={`${busy}/${tables.length}`} />}
+            <Button icon={Settings2} onClick={() => setManaging(true)}>
+              Quản lý bàn
+            </Button>
+          </Row>
+        }
+      />
+
+      {tables && tables.length === 0 ? (
+        <EmptyState
+          icon={Armchair}
+          title="Chưa có bàn nào"
+          description="Thêm bàn / phòng / ghế để gọi món tại bàn, gửi phiếu bếp và thanh toán theo bàn."
+          action={
+            <Button variant="primary" icon={Settings2} onClick={() => setManaging(true)}>
+              Thêm bàn
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {areas.length > 0 && (
+            <div className="table-areas">
+              {[{ id: '__all', label: 'Tất cả' }, ...areas.map((a) => ({ id: a, label: a }))].map((a) => (
+                <button key={a.id} type="button" className={cx('table-area', area === a.id && 'table-area--active')} onClick={() => setArea(a.id)}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="table-grid">
+            {shown.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={cx('table-card', t.order && 'table-card--busy', t.order?.status === 'pending_payment' && 'table-card--pending')}
+                onClick={() => setOpenId(t.id)}
+              >
+                <span className="table-card__name">{t.name}</span>
+                {t.order ? (
+                  <>
+                    <span className="table-card__total">{formatVnd(t.order.total)} ₫</span>
+                    <span className="table-card__meta">
+                      <Clock size={13} /> {minutesSince(t.order.openedAt)} · {t.order.itemCount} món
+                    </span>
+                    {t.order.status === 'pending_payment' ? (
+                      <span className="table-card__tag table-card__tag--warn">Chờ chuyển khoản</span>
+                    ) : (
+                      t.order.unsentCount > 0 && <span className="table-card__tag">{t.order.unsentCount} món chưa gửi bếp</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="table-card__free">Trống</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {managing && tables && (
+        <TableManageModal
+          tables={tables}
+          onChanged={load}
+          onClose={() => {
+            setManaging(false);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

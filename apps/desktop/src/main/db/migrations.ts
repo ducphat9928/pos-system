@@ -208,4 +208,20 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX order_return_items_return_idx ON order_return_items(return_id);
   `,
+
+  // 9 — bàn / phòng + đơn mở tại bàn (bước I1): đơn draft có table_id = bàn đang phục vụ, trừ kho khi thanh toán
+  `
+  CREATE TABLE dining_tables (${SYNC_COLUMNS},
+    name       TEXT NOT NULL,
+    area       TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE UNIQUE INDEX dining_tables_name_uq ON dining_tables(name) WHERE deleted_at IS NULL;
+
+  ALTER TABLE orders ADD COLUMN table_id TEXT REFERENCES dining_tables(id);
+  CREATE INDEX orders_table_open_idx ON orders(table_id) WHERE table_id IS NOT NULL AND status IN ('draft', 'pending_payment');
+
+  ALTER TABLE order_items ADD COLUMN note TEXT;
+  ALTER TABLE order_items ADD COLUMN kitchen_sent_at TEXT;
+  `,
 ];

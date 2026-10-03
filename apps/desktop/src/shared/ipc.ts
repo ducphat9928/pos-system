@@ -4,6 +4,7 @@ import type {
   CashMethod,
   Category,
   Customer,
+  DiningTable,
   ID,
   ISODateString,
   LicenseClaims,
@@ -248,6 +249,8 @@ export interface OrderDetail {
   payments: Payment[];
   customer: Customer | null;
   staffName: string | null;
+  /** Tên bàn của đơn gọi tại bàn. */
+  tableName: string | null;
 }
 
 /** Một dòng trong danh sách đơn (đã join sẵn thông tin hiển thị). */
@@ -468,6 +471,65 @@ export interface OrderReturn {
   items: { productName: string; qty: number; refundAmount: VND }[];
 }
 
+// ---------- Bàn / order tại bàn (bước I1) ----------
+
+export interface TableInput {
+  name: string;
+  area: string | null;
+}
+
+/** Bàn kèm đơn đang mở (draft = đang phục vụ, pending_payment = chờ chuyển khoản). */
+export interface TableView extends DiningTable {
+  order: {
+    id: ID;
+    code: string;
+    status: 'draft' | 'pending_payment';
+    total: VND;
+    itemCount: number;
+    /** Số món chưa gửi bếp. */
+    unsentCount: number;
+    openedAt: ISODateString;
+  } | null;
+}
+
+export interface TableItemInput {
+  productId: ID;
+  qty: number;
+  note?: string | null;
+}
+
+/** Sửa một dòng món. qty = 0 → bỏ món. Món đã gửi bếp: giảm = in phiếu huỷ, tăng = thêm dòng mới chưa gửi. */
+export interface TableItemUpdate {
+  qty?: number;
+  note?: string | null;
+  unitPrice?: VND;
+  discount?: VND;
+}
+
+export interface PayDraftInput {
+  orderId: ID;
+  customerId: ID | null;
+  discount: VND;
+  note?: string | null;
+  payment: CheckoutPayment;
+}
+
+/** Máy in bếp / bar — theo từng máy POS (không đồng bộ). */
+export interface KitchenPrinterSettings {
+  enabled: boolean;
+  /** Tên máy in trong Windows (máy in LAN cũng cài như máy in thường); '' = máy in mặc định. */
+  printerName: string;
+  paperWidth: 80 | 58;
+  copies: number;
+}
+
+export interface KitchenSendResult {
+  /** Số dòng món vừa gửi. */
+  sent: number;
+  /** false = chưa bật máy in bếp, chỉ đánh dấu đã gửi. */
+  printed: boolean;
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -509,8 +571,32 @@ export interface PosApi {
     summary(from: ISODateString, to: ISODateString): Promise<SalesSummary>;
     /** Xác nhận đã nhận tiền cho đơn chờ chuyển khoản. */
     confirmPayment(orderId: ID, bankTxnId?: string | null): Promise<OrderDetail>;
-    /** Huỷ đơn chờ thanh toán: trả hàng về kho, serial về trạng thái trong kho. */
+    /** Huỷ đơn chờ thanh toán: trả hàng về kho, serial về trạng thái trong kho (đơn tại bàn → quay lại đang phục vụ). */
     cancel(orderId: ID, reason?: string | null): Promise<OrderDetail>;
+  };
+  tables: {
+    list(): Promise<TableView[]>;
+    /** id = null → thêm bàn mới. */
+    save(id: ID | null, input: TableInput): Promise<DiningTable>;
+    /** Tạo nhanh nhiều bàn (bỏ qua tên đã có), trả về số bàn đã tạo. */
+    createMany(names: string[], area: string | null): Promise<number>;
+    remove(id: ID): Promise<void>;
+    /** Đơn đang mở của bàn (draft / chờ chuyển khoản). */
+    order(tableId: ID): Promise<OrderDetail | null>;
+    /** Gọi thêm món; bàn trống thì mở đơn mới. */
+    addItems(tableId: ID, items: TableItemInput[]): Promise<OrderDetail>;
+    /** null = đã bỏ hết món, bàn trống lại. */
+    updateItem(itemId: ID, patch: TableItemUpdate): Promise<OrderDetail | null>;
+    /** In phiếu bếp các món chưa gửi. */
+    sendToKitchen(orderId: ID): Promise<KitchenSendResult>;
+    /** Chuyển bàn; bàn đích đang có khách thì gộp món vào đơn của bàn đích. */
+    move(fromTableId: ID, toTableId: ID): Promise<OrderDetail>;
+    /** Huỷ cả đơn của bàn (khách về, gọi nhầm bàn). */
+    cancel(tableId: ID, reason?: string | null): Promise<void>;
+    pay(input: PayDraftInput): Promise<CheckoutResult>;
+    getKitchenPrinter(): Promise<KitchenPrinterSettings>;
+    updateKitchenPrinter(input: KitchenPrinterSettings): Promise<KitchenPrinterSettings>;
+    printKitchenTest(): Promise<void>;
   };
   settings: {
     get(): Promise<ShopSettings>;
@@ -615,6 +701,7 @@ export const IPC_CHANNELS = {
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
+  tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
   sync: ['status', 'now'],
