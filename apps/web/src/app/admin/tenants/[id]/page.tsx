@@ -13,8 +13,11 @@ import {
   type Invoice,
   type Plan,
   type PosInstallation,
+  type ShopBankEvent,
+  type ShopBankWebhook,
   type Tenant,
 } from '@/lib/types';
+import { BankWebhookCard } from './BankWebhookCard';
 import { EditTenantForm } from './EditTenantForm';
 import { EmergencyUnlockButton } from './EmergencyUnlockButton';
 import { PosDevicesCard } from './PosDevicesCard';
@@ -40,11 +43,13 @@ export default async function TenantDetailPage({
     if (err instanceof BackendError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [installations, codes, plans, invoices] = await Promise.all([
+  const [installations, codes, plans, invoices, bankWebhook, bankEvents] = await Promise.all([
     backend<PosInstallation[]>(`/admin/tenants/${tenant.id}/installations`),
     backend<ActivationCodeInfo[]>(`/admin/tenants/${tenant.id}/activation-codes`),
     backend<Plan[]>('/admin/plans'),
     backend<Invoice[]>(`/admin/invoices?tenantId=${tenant.id}&limit=5`),
+    backend<ShopBankWebhook>(`/admin/tenants/${tenant.id}/bank-webhook`),
+    backend<ShopBankEvent[]>(`/admin/tenants/${tenant.id}/bank-events`),
   ]);
   const plan = plans.find((p) => p.code === tenant.planCode);
   const status = TENANT_STATUS[tenant.status];
@@ -118,6 +123,7 @@ export default async function TenantDetailPage({
             )}
           </Card>
           <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />
+          <BankWebhookCard tenantId={tenant.id} webhook={bankWebhook} events={bankEvents} />
           <Card title="Hệ thống">
             <dl className="kv">
               <dt>Tạo lúc</dt>

@@ -162,3 +162,20 @@ export const INVOICE_SOURCE = { admin: 'Admin tạo', auto: 'Tự động gia h�
 export const PAYMENT_METHOD = { vietqr: 'Chuyển khoản (tự động)', cash: 'Tiền mặt', bank_manual: 'Chuyển khoản (ghi tay)' } as const;
 
 export const CYCLE_LABEL = { monthly: 'Tháng', semiannual: '6 tháng', yearly: 'Năm' } as const;
+
+/** Webhook ngân hàng của shop (bước F) — key chỉ thấy một lần lúc cấp. */
+export interface ShopBankWebhook {
+  configured: boolean;
+  provider: string | null;
+  keyHint: string | null;
+  createdAt: string | null;
+  lastEventAt: string | null;
+}
+
+export interface ShopBankEvent {
+  id: number;
+  amount: number;
+  description: string;
+  orderCode: string | null;
+  transactedAt: string;
+}

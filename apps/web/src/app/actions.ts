@@ -217,6 +217,32 @@ export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true
   }
 }
 
+// ---------- Webhook ngân hàng của shop ----------
+
+/** Địa chỉ backend mà SePay gọi tới (tên miền public khi lên VPS). */
+const PUBLIC_BACKEND_URL = (process.env['PUBLIC_BACKEND_URL'] || process.env['BACKEND_URL'] || 'http://localhost:4000').replace(/\/+$/, '');
+
+export async function issueShopBankWebhook(tenantId: string): Promise<{ ok: true; apiKey: string; url: string } | { ok: false; error: string }> {
+  try {
+    const r = await backend<{ apiKey: string; path: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook`, { method: 'POST' });
+    revalidatePath(`/admin/tenants/${tenantId}`);
+    return { ok: true, apiKey: r.apiKey, url: PUBLIC_BACKEND_URL + r.path };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
+export async function disableShopBankWebhook(tenantId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook`, { method: 'DELETE' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã tắt webhook ngân hàng' };
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {
