@@ -9,8 +9,9 @@ WORKDIR /app
 FROM base AS build
 COPY . .
 # Chỉ cài phụ thuộc của backend + web (bỏ qua Electron của desktop).
-RUN pnpm install --frozen-lockfile --filter @pos/backend... --filter @pos/web...
-RUN pnpm build:types && pnpm --filter @pos/backend build && pnpm --filter @pos/web build
+RUN pnpm install --frozen-lockfile --filter @pos/backend... --filter @pos/web... --filter @pos/mobile...
+# App bán hàng mobile build vào apps/web/public/app → web phục vụ tại /app/
+RUN pnpm build:types && pnpm --filter @pos/backend build && pnpm --filter @pos/mobile build && pnpm --filter @pos/web build
 
 FROM build AS backend
 ENV NODE_ENV=production

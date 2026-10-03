@@ -1,0 +1,138 @@
+/**
+ * Worker = "main process" của app mobile: mở SQLite (OPFS) và chạy nguyên các hàm main của desktop.
+ * Giao diện gọi qua postMessage (src/api.ts); kết quả / lỗi trả về theo id.
+ */
+import { initSqlite, exportDatabaseFile } from './shims/sqlite';
+import { getDeviceId, openDatabase } from '../../../desktop/src/main/db/database';
+import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from '../../../desktop/src/main/repos/cashbook';
+import { createCategory, listCategories } from '../../../desktop/src/main/repos/categories';
+import { createCustomer, searchCustomers } from '../../../desktop/src/main/repos/customers';
+import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
+import { getSettings, updateSettings } from '../../../desktop/src/main/repos/settings';
+import { listBatches, listExpiringBatches } from '../../../desktop/src/main/repos/batches';
+import { dayReport, salesReport } from '../../../desktop/src/main/repos/reports';
+import { createReturn, listReturns, returnableItems } from '../../../desktop/src/main/repos/returns';
+import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from '../../../desktop/src/main/repos/products';
+import { receiveStock } from '../../../desktop/src/main/repos/receiving';
+import { findSerial, listSerials, listStockHistory } from '../../../desktop/src/main/repos/stock';
+import { ensureDefaultStaff } from '../../../desktop/src/main/repos/staff';
+import {
+  applyUnlock,
+  beginSale,
+  currentUser,
+  endSale,
+  getBilling,
+  getLicenseState,
+  login,
+  logout,
+  refreshLicense,
+  renew,
+  startLicenseAutoRefresh,
+  useSoftLockToday,
+} from '../../../desktop/src/main/license';
+import { getSyncStatus, pokeSync, startSync, syncNow } from '../../../desktop/src/main/sync';
+import { getBankFeedStatus, pokeBankFeed, startBankFeed } from '../../../desktop/src/main/bank-feed';
+import { startRealtime } from '../../../desktop/src/main/realtime';
+import { setProductImage } from './product-images';
+import type { MobileApi, WorkerMessage, WorkerRequest } from '../rpc';
+
+
+const DB_PATH = '/pos.sqlite3';
+
+type Handlers = {
+  [G in keyof MobileApi]: {
+    [F in keyof MobileApi[G]]: MobileApi[G][F] extends (...args: infer A) => Promise<infer R> ? (...args: A) => R | Promise<R> : never;
+  };
+};
+
+const handlers: Handlers = {
+  products: {
+    list: listProducts,
+    get: getProduct,
+    create: createProduct,
+    update: updateProduct,
+    remove: removeProduct,
+    setImage: (id: string, webp: Uint8Array | null) => setProductImage(id, webp),
+  },
+  categories: { list: listCategories, create: createCategory },
+  stock: {
+    receive: receiveStock,
+    listSerials,
+    findSerial,
+    history: listStockHistory,
+    listBatches: (productId: string) => listBatches(productId),
+    expiringBatches: (days?: number) => listExpiringBatches(days),
+  },
+  customers: { search: searchCustomers, create: createCustomer },
+  orders: {
+    checkout,
+    get: getOrder,
+    list: listOrders,
+    countPending: countPendingOrders,
+    summary: salesSummary,
+    confirmPayment,
+    cancel: cancelOrder,
+  },
+  settings: { get: getSettings, update: updateSettings },
+  cashbook: { list: listCashEntries, create: createCashEntry, remove: removeCashEntry, summary: cashbookSummary },
+  sync: { status: getSyncStatus, now: syncNow },
+  bank: { status: getBankFeedStatus, poke: pokeBankFeed },
+  reports: { sales: (from: string, to: string) => salesReport(from, to), day: (date: string) => dayReport(date) },
+  returns: {
+    returnable: (orderId: string) => returnableItems(orderId),
+    list: (orderId: string) => listReturns(orderId),
+    create: createReturn,
+  },
+  license: {
+    get: getLicenseState,
+    login: async (email: string, password: string, serverUrl?: string) => {
+      const s = await login(email, password, serverUrl);
+      pokeSync(); // đăng nhập xong → kéo dữ liệu của shop về ngay
+      return s;
+    },
+    logout,
+    user: currentUser,
+    refresh: refreshLicense,
+    billing: getBilling,
+    renew,
+    applyUnlock,
+    useSoftLockToday,
+    beginSale,
+    endSale,
+  },
+  app: {
+    info: () => ({ version: __APP_VERSION__, deviceId: getDeviceId() }),
+    exportDb: () => exportDatabaseFile(DB_PATH),
+  },
+};
+
+const post = (m: WorkerMessage) => (self as unknown as { postMessage(m: unknown): void }).postMessage(m);
+
+const ready = (async () => {
+  await initSqlite();
+  openDatabase(DB_PATH);
+  ensureDefaultStaff();
+  startLicenseAutoRefresh();
+  startBankFeed();
+  startRealtime();
+  startSync();
+})();
+
+ready.then(
+  () => post({ type: 'ready' }),
+  (err: unknown) => post({ type: 'fatal', error: err instanceof Error ? err.message : String(err) }),
+);
+
+self.addEventListener('message', (ev: MessageEvent<WorkerRequest>) => {
+  const { id, group, fn, args } = ev.data;
+  void ready
+    .then(async () => {
+      const handler = (handlers as unknown as Record<string, Record<string, ((...a: unknown[]) => unknown) | undefined>>)[group]?.[fn];
+      if (!handler) throw new Error(`Không có hàm ${group}.${fn}`);
+      post({ type: 'result', id, ok: true, data: await handler(...args) });
+    })
+    .catch((err: unknown) => {
+      console.error(`[worker] ${group}.${fn} lỗi`, err);
+      post({ type: 'result', id, ok: false, error: err instanceof Error ? err.message : String(err) });
+    });
+});
