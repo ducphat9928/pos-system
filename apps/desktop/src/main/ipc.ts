@@ -9,6 +9,7 @@ import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
 import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
+import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
 import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
@@ -105,6 +106,12 @@ export function registerIpc(dbPath: string): void {
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),
+    },
+    ops: {
+      backupStatus: getAutoBackupStatus,
+      backupNow,
+      openBackupFolder,
+      exportLogs,
     },
   };
 

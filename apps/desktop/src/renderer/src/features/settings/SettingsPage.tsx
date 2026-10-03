@@ -11,6 +11,7 @@ import { LicenseCard } from '../license/LicenseCard';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { DataExportCard } from './DataExportCard';
 import { SyncCard } from './SyncCard';
+import { OpsCard } from './OpsCard';
 import { UpdateCard } from '../updates/UpdateCard';
 import './settings.css';
 
@@ -160,6 +161,7 @@ export function SettingsPage() {
         <SpeakerSettingsCard />
         <SyncCard />
         <DataExportCard />
+        <OpsCard />
         <UpdateCard />
       </Stack>
     </div>

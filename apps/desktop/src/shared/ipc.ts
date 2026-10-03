@@ -340,6 +340,19 @@ export interface SyncStatus {
   conflicts: number;
 }
 
+// ---------- Vận hành: sao lưu tự động + log lỗi (bước K4) ----------
+
+export interface AutoBackupStatus {
+  /** Thư mục sao lưu tự động (%APPDATA%/<app>/backups). */
+  dir: string;
+  /** Số bản giữ lại. */
+  keep: number;
+  count: number;
+  lastAt: ISODateString | null;
+  lastSize: number | null;
+  lastError: string | null;
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -446,6 +459,14 @@ export interface PosApi {
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
+  ops: {
+    backupStatus(): Promise<AutoBackupStatus>;
+    /** Sao lưu ngay bản của hôm nay (ghi đè bản cùng ngày). */
+    backupNow(): Promise<AutoBackupStatus>;
+    openBackupFolder(): Promise<void>;
+    /** Lưu log lỗi + thông tin máy ra file .txt để gửi hỗ trợ. */
+    exportLogs(): Promise<ExportResult>;
+  };
 }
 
 /** Tên kênh IPC dạng "nhóm:hàm", sinh từ PosApi để không gõ tay sai. */
@@ -464,6 +485,7 @@ export const IPC_CHANNELS = {
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
+  ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 
 // Lỗi biên dịch ở đây nghĩa là PosApi có hàm chưa được liệt kê trong IPC_CHANNELS.

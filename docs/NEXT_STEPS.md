@@ -30,7 +30,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1, K2, K3. Backend 98/98 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4. Backend 98/98 test.
 
 | Khối | Có gì |
 |---|---|
@@ -55,7 +55,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 1 | ~~**K1** Bản cài Windows (electron-builder NSIS)~~ ✅ | `feat/desktop-installer` | xong |
 | 2 | ~~**K2** Tự cập nhật app (electron-updater)~~ ✅ | `feat/desktop-auto-update` | xong |
 | 3 | ~~**K3** Triển khai backend + web + sao lưu Postgres~~ ✅ | `feat/deploy` | xong |
-| 4 | **K4** Log lỗi & sao lưu SQLite tự động trên desktop | `feat/desktop-ops` | nhỏ |
+| 4 | ~~**K4** Log lỗi & sao lưu SQLite tự động trên desktop~~ ✅ | `feat/desktop-ops` | xong |
 | 5 | **L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn) | `feat/web-admin-dashboard` | nhỏ |
 | 6 | **M** Gộp dữ liệu trùng khoá khi đồng bộ | `fix/sync-unique-merge` | vừa |
 | 7 | **N** SMS dự phòng khi không gửi được Zalo | `feat/notify-sms` | nhỏ (chờ chọn nhà mạng) |
@@ -91,7 +91,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Sao lưu Postgres hằng ngày (`pg_dump` nén, giữ 30 bản, chép ra ngoài máy chủ) — rủi ro ghi ở ADMIN_PLAN §9.
 - Webhook SePay trỏ về `https://<tên miền>/webhooks/sepay` và `/webhooks/sepay/shop`.
 
-### K4 — Vận hành desktop
+### K4 — Vận hành desktop ✅ (xong)
 - Tự sao lưu `pos.sqlite` hằng ngày (giữ 7 bản) bằng `VACUUM INTO`, kèm nút "Mở thư mục sao lưu".
 - Ghi log lỗi main process ra file xoay vòng (`%APPDATA%/<app>/logs`), nút "Xuất log gửi hỗ trợ" trong Cài đặt.
 
@@ -136,4 +136,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — K1–K3 đã xong, tiếp theo **K4**.
+5. Bước tiếp theo bắt đầu từ đâu — K đã xong, tiếp theo **L**.
