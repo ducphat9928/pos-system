@@ -9,6 +9,7 @@ import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
 import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
+import { listBatches, listExpiringBatches } from './repos/batches';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
@@ -44,6 +45,8 @@ export function registerIpc(dbPath: string): void {
       listSerials,
       findSerial,
       history: listStockHistory,
+      listBatches: (productId: string) => listBatches(productId),
+      expiringBatches: (days?: number) => listExpiringBatches(days),
     },
     customers: {
       search: searchCustomers,

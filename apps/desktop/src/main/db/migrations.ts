@@ -156,4 +156,21 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX sync_aliases_merged_idx ON sync_aliases(merged_at);
   `,
+
+  // 5 — lô / hạn dùng (bước J): số lượng mỗi lô = tổng stock_movements.batch_id
+  `
+  ALTER TABLE products ADD COLUMN track_batches INTEGER NOT NULL DEFAULT 0;
+
+  CREATE TABLE product_batches (${SYNC_COLUMNS},
+    product_id  TEXT NOT NULL REFERENCES products(id),
+    batch_no    TEXT,
+    expiry_date TEXT NOT NULL,
+    cost_price  INTEGER NOT NULL DEFAULT 0,
+    received_at TEXT NOT NULL
+  );
+  CREATE INDEX product_batches_product_idx ON product_batches(product_id, expiry_date);
+
+  ALTER TABLE stock_movements ADD COLUMN batch_id TEXT REFERENCES product_batches(id);
+  CREATE INDEX stock_movements_batch_idx ON stock_movements(batch_id) WHERE batch_id IS NOT NULL;
+  `,
 ];

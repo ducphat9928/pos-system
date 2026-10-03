@@ -16,6 +16,7 @@ export const ENTITIES = [
   'categories',
   'products',
   'product_serials',
+  'product_batches',
   'staff',
   'customers',
   'orders',
@@ -31,7 +32,8 @@ const FOREIGN_KEYS: Partial<Record<Entity, Record<string, Entity>>> = {
   categories: { parent_id: 'categories' },
   products: { category_id: 'categories' },
   product_serials: { product_id: 'products' },
-  stock_movements: { product_id: 'products', serial_id: 'product_serials' },
+  product_batches: { product_id: 'products' },
+  stock_movements: { product_id: 'products', serial_id: 'product_serials', batch_id: 'product_batches' },
   order_items: { product_id: 'products', serial_id: 'product_serials' },
   orders: { customer_id: 'customers', staff_id: 'staff' },
   cash_entries: { staff_id: 'staff' },
@@ -42,11 +44,19 @@ const MERGE_KEYS: Partial<Record<Entity, { cols: string[]; nullable?: string[] }
   categories: [{ cols: ['name', 'parent_id'], nullable: ['parent_id'] }],
   products: [{ cols: ['sku'] }, { cols: ['barcode'] }],
   product_serials: [{ cols: ['product_id', 'serial'] }],
+  // Cùng sản phẩm + số lô + hạn dùng nhập ở hai máy = một lô
+  product_batches: [{ cols: ['product_id', 'batch_no', 'expiry_date'], nullable: ['batch_no'] }],
   customers: [{ cols: ['phone'] }],
 };
 
 /** Cột hiển thị trong danh sách "đã gộp". */
-const LABEL: Partial<Record<Entity, string>> = { categories: 'name', products: "sku || ' · ' || name", product_serials: 'serial', customers: "name || ' · ' || phone" };
+const LABEL: Partial<Record<Entity, string>> = {
+  categories: 'name',
+  products: "sku || ' · ' || name",
+  product_serials: 'serial',
+  product_batches: "COALESCE(batch_no, 'không số') || ' · HSD ' || expiry_date",
+  customers: "name || ' · ' || phone",
+};
 
 /** Bảng con tham chiếu tới từng bảng (suy ra từ FOREIGN_KEYS). */
 const CHILDREN = new Map<Entity, { entity: Entity; col: string }[]>();

@@ -1,6 +1,7 @@
 import type { StockReceiveInput, StockReceiveResult } from '@shared/ipc';
 import { getDb, getDeviceId, nowIso, transaction } from '../db/database';
 import { getProduct } from './products';
+import { findOrCreateBatch, normalizeExpiry } from './batches';
 import { createStockMovement, insertSerial, normalizeSerial } from './stock';
 
 const MAX_QTY = 100_000;
@@ -18,7 +19,11 @@ export function receiveStock(input: StockReceiveInput): StockReceiveResult {
     if (product.trackingMode === 'quantity') {
       const qty = input.qty ?? 0;
       if (!Number.isInteger(qty) || qty <= 0 || qty > MAX_QTY) throw new Error('Số lượng nhập phải là số nguyên dương');
-      createStockMovement({ productId: product.id, type: 'purchase', qtyChange: qty, unitCost: input.unitCost, note });
+      // Sản phẩm theo lô: phiếu nhập gắn lô (cùng số lô + hạn dùng thì cộng vào lô cũ)
+      const batchId = product.trackBatches
+        ? findOrCreateBatch(product.id, input.batchNo?.trim().toUpperCase() || null, normalizeExpiry(input.expiryDate), input.unitCost)
+        : null;
+      createStockMovement({ productId: product.id, batchId, type: 'purchase', qtyChange: qty, unitCost: input.unitCost, note });
       receivedQty = qty;
     } else {
       const serials = (input.serials ?? []).map(normalizeSerial).filter(Boolean);

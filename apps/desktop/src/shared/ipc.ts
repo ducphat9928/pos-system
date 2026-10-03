@@ -13,6 +13,7 @@ import type {
   Payment,
   PaymentMethod,
   Product,
+  ProductBatch,
   ProductSerial,
   SerialStatus,
   StockMovement,
@@ -36,6 +37,8 @@ export interface ProductInput {
   minStockQty: number;
   isActive: boolean;
   specs: Record<string, string>;
+  /** Quản lý theo lô / hạn dùng (gói có batchExpiry, chỉ kiểu 'quantity'). */
+  trackBatches?: boolean;
 }
 
 export interface ProductQuery {
@@ -59,6 +62,28 @@ export interface StockReceiveInput {
   note?: string | null;
   /** Cập nhật giá nhập của sản phẩm thành unitCost. */
   updateCostPrice?: boolean;
+  /** Sản phẩm quản lý theo lô: số lô (không bắt buộc) + hạn dùng YYYY-MM-DD (bắt buộc). */
+  batchNo?: string | null;
+  expiryDate?: string | null;
+}
+
+/** Lô hàng kèm số lượng còn. */
+export interface BatchStock extends ProductBatch {
+  remaining: number;
+  expired: boolean;
+}
+
+/** Lô còn hàng đã / sắp hết hạn (cảnh báo ở màn Sản phẩm). */
+export interface ExpiringBatch {
+  batchId: ID;
+  productId: ID;
+  productName: string;
+  sku: string;
+  unit: string;
+  batchNo: string | null;
+  expiryDate: string;
+  remaining: number;
+  expired: boolean;
 }
 
 export interface StockReceiveResult {
@@ -375,6 +400,10 @@ export interface PosApi {
     /** Tìm serial chính xác (quét mã serial khi bán / bảo hành). */
     findSerial(serial: string): Promise<ProductSerial | null>;
     history(productId: ID, limit?: number): Promise<StockMovement[]>;
+    /** Các lô còn hàng của sản phẩm (hết hạn sớm nhất trước). */
+    listBatches(productId: ID): Promise<BatchStock[]>;
+    /** Lô còn hàng đã hết hạn hoặc hết hạn trong `days` ngày (mặc định 30). */
+    expiringBatches(days?: number): Promise<ExpiringBatch[]>;
   };
   customers: {
     /** Tìm theo SĐT (ưu tiên khớp chính xác) hoặc tên. */
@@ -476,7 +505,7 @@ export interface PosApi {
 export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove'],
   categories: ['list', 'create'],
-  stock: ['receive', 'listSerials', 'findSerial', 'history'],
+  stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],

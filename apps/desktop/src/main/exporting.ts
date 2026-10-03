@@ -130,13 +130,37 @@ export async function exportExcel(): Promise<ExportResult> {
        WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`,
     ).map((r) => ({
       ...r,
-      tracking: r.tracking_mode === 'serial' ? 'Serial' : 'Số lượng',
+      tracking: r.tracking_mode === 'serial' ? 'Serial' : r['track_batches'] ? 'Lô / hạn dùng' : 'Số lượng',
       active: r.is_active ? 'Có' : 'Không',
       specs: Object.entries(JSON.parse(r.specs) as Record<string, string>)
         .map(([k, v]) => `${k}: ${v}`)
         .join('; '),
     })),
   );
+
+  // Chỉ thêm sheet khi shop có dùng quản lý lô
+  const batchRows = all<Record<string, unknown>>(
+    `SELECT p.sku, p.name, b.batch_no, b.expiry_date, b.cost_price, b.received_at,
+            COALESCE((SELECT SUM(m.qty_change) FROM stock_movements m WHERE m.batch_id = b.id AND m.deleted_at IS NULL), 0) AS remaining
+     FROM product_batches b JOIN products p ON p.id = b.product_id
+     WHERE b.deleted_at IS NULL AND p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE, b.expiry_date`,
+  );
+  if (batchRows.length) {
+    counts['Lô hàng'] = addSheet(
+      wb,
+      'Lô hàng',
+      [
+        { header: 'SKU', key: 'sku', width: 16 },
+        { header: 'Tên sản phẩm', key: 'name', width: 40 },
+        { header: 'Số lô', key: 'batch_no', width: 16 },
+        { header: 'Hạn dùng', key: 'expiry', width: 12, style: { numFmt: 'dd/mm/yyyy' } },
+        { header: 'Còn', key: 'remaining', width: 10 },
+        { header: 'Giá vốn', key: 'cost_price', width: 14, style: MONEY },
+        { header: 'Ngày nhập', key: 'received', width: 18, style: DATETIME },
+      ],
+      batchRows.map((r) => ({ ...r, expiry: new Date(`${String(r['expiry_date'])}T00:00:00`), received: excelDate(r['received_at'] as string) })),
+    );
+  }
 
   counts['Serial'] = addSheet(
     wb,

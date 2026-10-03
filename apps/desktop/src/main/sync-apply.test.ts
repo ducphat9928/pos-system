@@ -186,6 +186,20 @@ describe('Gộp dữ liệu trùng khoá khi đồng bộ', () => {
     }
   });
 
+  test('lô hàng trùng (cùng sản phẩm + số lô + hạn dùng) ở hai máy → một lô, tồn lô cộng dồn', () => {
+    product(a, 'pA', 'MILK', T1, { track_batches: 1 });
+    product(b, 'pB', 'MILK', T2, { track_batches: 1 });
+    a.use().insert('product_batches', { id: 'bA', product_id: 'pA', batch_no: 'L01', expiry_date: '2027-01-01', received_at: T1 }, T1);
+    b.use().insert('product_batches', { id: 'bB', product_id: 'pB', batch_no: 'L01', expiry_date: '2027-01-01', received_at: T2 }, T2);
+    a.use().insert('stock_movements', { id: randomUUID(), product_id: 'pA', batch_id: 'bA', type: 'purchase', qty_change: 6 }, T1);
+    b.use().insert('stock_movements', { id: randomUUID(), product_id: 'pB', batch_id: 'bB', type: 'purchase', qty_change: 4 }, T2);
+    settle(server, a, b);
+    for (const m of [a, b]) {
+      assert.deepEqual(m.q("SELECT id FROM product_batches WHERE deleted_at IS NULL"), [{ id: 'bA' }], `máy ${m.name}`);
+      assert.deepEqual(m.q("SELECT SUM(qty_change) AS n FROM stock_movements WHERE batch_id = 'bA'"), [{ n: 10 }], `máy ${m.name}`);
+    }
+  });
+
   test('trùng mã đơn (không gộp được) → bỏ qua, đếm conflicts, không làm hỏng lượt đồng bộ', () => {
     a.use().insert('orders', { id: 'oA', code: 'HD2610010001', staff_id: 'staff-A', status: 'paid', subtotal: 1, total: 1, paid_amount: 1 }, T1);
     b.use().insert('orders', { id: 'oB', code: 'HD2610010001', staff_id: 'staff-B', status: 'paid', subtotal: 2, total: 2, paid_amount: 2 }, T2);

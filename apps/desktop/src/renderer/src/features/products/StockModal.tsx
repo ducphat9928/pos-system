@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { History, PackagePlus } from 'lucide-react';
 import type { Product, ProductSerial, SerialStatus, StockMovement } from '@pos/shared-types';
+import type { BatchStock } from '@shared/ipc';
 import { formatDateTime, MOVEMENT_LABEL, SERIAL_STATUS_LABEL } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
 import {
@@ -30,7 +31,22 @@ interface Props {
   onChanged: () => void;
 }
 
-type Tab = 'history' | 'serials';
+type Tab = 'history' | 'serials' | 'batches';
+
+/** YYYY-MM-DD → dd/mm/yyyy */
+export const formatExpiry = (d: string) => d.split('-').reverse().join('/');
+/** Số ngày từ hôm nay tới hạn dùng (âm = đã hết hạn). */
+export function daysToExpiry(d: string): number {
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((Date.parse(`${d}T00:00:00Z`) - today) / 86_400_000);
+}
+export function expiryBadge(d: string): { tone: Tone; label: string } {
+  const n = daysToExpiry(d);
+  if (n < 0) return { tone: 'danger', label: `Hết hạn ${-n} ngày` };
+  if (n <= 30) return { tone: 'warning', label: n === 0 ? 'Hết hạn hôm nay' : `Còn ${n} ngày` };
+  return { tone: 'success', label: `Còn ${n} ngày` };
+}
 
 const SERIAL_TONE: Record<SerialStatus, Tone> = {
   in_stock: 'success',
@@ -51,12 +67,16 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
   const toast = useToast();
   const [product, setProduct] = useState(initial);
   const isSerial = product.trackingMode === 'serial';
+  const isBatch = product.trackBatches;
+  const [batchNo, setBatchNo] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [batches, setBatches] = useState<BatchStock[]>([]);
   const [qty, setQty] = useState(1);
   const [serialText, setSerialText] = useState('');
   const [unitCost, setUnitCost] = useState(product.costPrice);
   const [updateCost, setUpdateCost] = useState(false);
   const [note, setNote] = useState('');
-  const [tab, setTab] = useState<Tab>(isSerial ? 'serials' : 'history');
+  const [tab, setTab] = useState<Tab>(isSerial ? 'serials' : product.trackBatches ? 'batches' : 'history');
   const [history, setHistory] = useState<StockMovement[]>([]);
   const [serials, setSerials] = useState<ProductSerial[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -67,13 +87,15 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
   const inStock = serials.filter((s) => s.status === 'in_stock').length;
 
   const loadLists = useCallback(async () => {
-    const [h, s] = await Promise.all([
+    const [h, s, b] = await Promise.all([
       window.pos.stock.history(product.id, 50),
       isSerial ? window.pos.stock.listSerials(product.id) : Promise.resolve([]),
+      isBatch ? window.pos.stock.listBatches(product.id) : Promise.resolve([]),
     ]);
     setHistory(h);
     setSerials(s);
-  }, [product.id, isSerial]);
+    setBatches(b);
+  }, [product.id, isSerial, isBatch]);
 
   useEffect(() => {
     void loadLists();
@@ -91,12 +113,16 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
         unitCost,
         note,
         updateCostPrice: updateCost,
+        batchNo: isBatch ? batchNo : undefined,
+        expiryDate: isBatch ? expiry : undefined,
       });
       setProduct(res.product);
       toast.success(`Đã nhập ${res.receivedQty} ${product.unit}`, `${product.name} · tồn kho ${res.product.stockQty}`);
       setQty(1);
       setSerialText('');
       setNote('');
+      setBatchNo('');
+      setExpiry('');
       setUpdateCost(false);
       onChanged();
       await loadLists();
@@ -125,7 +151,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
           <Button variant="ghost" onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" variant="primary" icon={PackagePlus} loading={saving} disabled={receiveCount <= 0}>
+          <Button type="submit" variant="primary" icon={PackagePlus} loading={saving} disabled={receiveCount <= 0 || (isBatch && !expiry)}>
             Nhập {receiveCount > 0 ? `${receiveCount} ${product.unit}` : 'kho'}
           </Button>
         </>
@@ -156,6 +182,16 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
           <Field label={`Giá nhập / ${product.unit}`}>
             <MoneyInput value={unitCost} onChange={setUnitCost} />
           </Field>
+          {isBatch && (
+            <>
+              <Field label="Hạn dùng" required hint={expiry ? expiryBadge(expiry).label : 'In trên bao bì'}>
+                <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+              </Field>
+              <Field label="Số lô" hint="Không bắt buộc — cùng số lô + hạn dùng thì cộng vào lô cũ">
+                <Input className="mono" value={batchNo} onChange={(e) => setBatchNo(e.target.value.toUpperCase())} />
+              </Field>
+            </>
+          )}
           <Field label="Ghi chú" hint="Nhà cung cấp, số hoá đơn…" full={!isSerial}>
             <Input value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
@@ -181,11 +217,46 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
             onChange={setTab}
             items={[
               ...(isSerial ? [{ id: 'serials' as const, label: 'Serial trong kho', count: inStock }] : []),
+              ...(isBatch ? [{ id: 'batches' as const, label: 'Lô còn hàng', count: batches.length }] : []),
               { id: 'history' as const, label: 'Lịch sử kho' },
             ]}
           />
           <TableWrap maxHeight={260} className="flat-top">
-            {tab === 'history' ? (
+            {tab === 'batches' ? (
+              batches.length === 0 ? (
+                <EmptyState icon={PackagePlus} title="Chưa có lô nào còn hàng" description="Nhập kho kèm hạn dùng ở phía trên." />
+              ) : (
+                <table className="ui-table ui-table--compact">
+                  <thead>
+                    <tr>
+                      <th>Hạn dùng</th>
+                      <th>Số lô</th>
+                      <th className="num">Còn</th>
+                      <th className="num">Giá vốn</th>
+                      <th>Ngày nhập</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batches.map((b) => {
+                      const badge = expiryBadge(b.expiryDate);
+                      return (
+                        <tr key={b.id}>
+                          <td className="nowrap">
+                            {formatExpiry(b.expiryDate)} <Badge tone={badge.tone}>{badge.label}</Badge>
+                          </td>
+                          <td className="mono">{b.batchNo ?? '—'}</td>
+                          <td className="num" style={{ fontWeight: 600 }}>
+                            {b.remaining}
+                          </td>
+                          <td className="num">{formatVnd(b.costPrice)}</td>
+                          <td>{formatDateTime(b.receivedAt)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )
+            ) : tab === 'history' ? (
               history.length === 0 ? (
                 <EmptyState icon={History} title="Chưa có lịch sử nhập xuất" />
               ) : (

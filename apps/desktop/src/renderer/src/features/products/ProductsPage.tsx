@@ -7,6 +7,7 @@ import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, EmptyState, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
 import { ProductFormModal } from './ProductFormModal';
 import { StockModal } from './StockModal';
+import { ExpiringBatchesAlert } from './ExpiringBatchesAlert';
 
 type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
 
@@ -112,6 +113,10 @@ export function ProductsPage() {
       </Row>
 
       {error && <Alert className="mb">{error}</Alert>}
+      <ExpiringBatchesAlert
+        reloadKey={products}
+        onOpenProduct={(id) => void window.pos.products.get(id).then((p) => p && setStockFor(p))}
+      />
 
       <TableWrap>
         {products.length === 0 && loaded ? (
@@ -155,6 +160,7 @@ export function ProductsPage() {
                       <Row gap={6}>
                         <span style={{ fontWeight: 500 }}>{p.name}</span>
                         {p.trackingMode === 'serial' && <Badge tone="primary">Serial</Badge>}
+                        {p.trackBatches && <Badge tone="primary">Theo lô</Badge>}
                         {!p.isActive && <Badge>Ngừng bán</Badge>}
                       </Row>
                       <div className="cell-sub mono">

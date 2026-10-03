@@ -4,6 +4,7 @@ import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, 
 export interface StockMovementInput {
   productId: ID;
   serialId?: ID | null;
+  batchId?: ID | null;
   type: StockMovementType;
   /** Dương = nhập, âm = xuất. */
   qtyChange: number;
@@ -22,11 +23,11 @@ export function createStockMovement(input: StockMovementInput): void {
   const meta = newSyncMeta();
   db.prepare(
     `INSERT INTO stock_movements (id, created_at, updated_at, deleted_at, version, device_id,
-      product_id, serial_id, type, qty_change, unit_cost, ref_id, note)
-     VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note)
+     VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
-    input.productId, input.serialId ?? null, input.type, input.qtyChange, input.unitCost,
+    input.productId, input.serialId ?? null, input.batchId ?? null, input.type, input.qtyChange, input.unitCost,
     input.refId ?? null, input.note ?? null,
   );
   db.prepare(
@@ -38,6 +39,7 @@ export function createStockMovement(input: StockMovementInput): void {
 interface MovementRow extends SyncRow {
   product_id: string;
   serial_id: string | null;
+  batch_id: string | null;
   type: StockMovementType;
   qty_change: number;
   unit_cost: number;
@@ -48,7 +50,7 @@ interface MovementRow extends SyncRow {
 export function listStockHistory(productId: ID, limit = 100): StockMovement[] {
   const rows = getDb()
     .prepare(
-      `SELECT ${SYNC_SELECT}, product_id, serial_id, type, qty_change, unit_cost, ref_id, note
+      `SELECT ${SYNC_SELECT}, product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note
        FROM stock_movements WHERE product_id = ? AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT ?`,
     )
@@ -57,6 +59,7 @@ export function listStockHistory(productId: ID, limit = 100): StockMovement[] {
     ...syncMetaFromRow(r),
     productId: r.product_id,
     serialId: r.serial_id,
+    batchId: r.batch_id,
     type: r.type,
     qtyChange: r.qty_change,
     unitCost: r.unit_cost,

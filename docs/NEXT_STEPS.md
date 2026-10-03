@@ -11,8 +11,8 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 108/108 pass (cần Postgres + apps/backend/.env)
-pnpm test:desktop               # kỳ vọng 7/7 — chạy bằng Node của Electron (node:sqlite)
+pnpm test:backend               # kỳ vọng 109/109 pass (cần Postgres + apps/backend/.env)
+pnpm test:desktop               # kỳ vọng 13/13 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N. Backend 108/108 test, desktop 7/7.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 109/109 test, desktop 13/13.
 
 | Khối | Có gì |
 |---|---|
@@ -63,7 +63,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
 | 8 | ~~**G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động~~ ✅ | `feat/devices-photos`, `feat/web-tech-mobile` | xong |
 | 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
-| 10 | **J** Lô / hạn dùng, Zalo OA | nhiều nhánh | vừa |
+| 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
 
 Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).
 
@@ -126,7 +126,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Desktop: sơ đồ bàn/phòng, order tại bàn (đơn mở nhiều lần thêm món), in phiếu bếp/bar qua máy in LAN, KDS, định lượng nguyên liệu trừ kho, hoa hồng thợ/KTV.
 - Nên tách thành I1 (bàn + order + phiếu bếp) → I2 (định lượng) → I3 (KDS, hoa hồng).
 
-### J — Lô / hạn dùng, Zalo OA
+### J — Lô / hạn dùng ✅ (xong), Zalo OA (chưa làm)
 - `batchExpiry`: bảng lô trên desktop, nhập kho theo lô + hạn, xuất FEFO, cảnh báo sắp hết hạn.
 - `zaloOa`: shop gửi tin cho **khách của shop** (khác ZNS tới chủ shop) — cần thiết kế riêng.
 
@@ -138,4 +138,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. ~~N: nhà cung cấp SMS nào?~~ → eSMS.vn (đã chốt 2026-10-03)
 4. ~~G+: lưu ảnh ở đâu?~~ → ổ đĩa VPS (đã chốt 2026-10-03)
-5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N, G+ đã xong. Tiếp theo I (F&B) — ❓ chủ dự án xác nhận làm ngay hay đợi bản Bán lẻ có khách trả tiền ổn định.
+5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N, G+, J (lô / hạn dùng) đã xong. Còn: I (F&B — đợi chủ dự án quyết thời điểm), Zalo OA tới khách của shop (cần thiết kế).
