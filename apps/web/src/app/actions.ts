@@ -331,6 +331,12 @@ export async function setOwnerActive(tenantId: string, id: string, active: boole
   return devCall(`/admin/owners/${encodeURIComponent(id)}/active`, 'POST', { active }, [`/admin/tenants/${tenantId}`]);
 }
 
+// ---------- Tin nhắn ----------
+
+export async function retryNotification(id: string) {
+  return devCall(`/admin/notifications/${encodeURIComponent(id)}/retry`, 'POST', {}, ['/admin/notifications']);
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {

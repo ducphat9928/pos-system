@@ -22,6 +22,15 @@ const schema = z.object({
   BILLING_ACCOUNT_NAME: z.string().default(''),
   // API key webhook SePay (đặt trong my.sepay.vn → Webhook → "Xác thực: API Key"). Bỏ trống = tắt webhook.
   SEPAY_API_KEY: z.string().default(''),
+  // Zalo ZNS (tin nhắn nhắc gia hạn / cảm ơn / quá hạn tới SĐT chủ shop). Bỏ trống = chỉ ghi vào hàng đợi, không gửi.
+  // Cần Zalo OA đã xác thực + ứng dụng Zalo for Developers + mẫu ZNS đã được duyệt.
+  ZALO_APP_ID: z.string().default(''),
+  ZALO_APP_SECRET: z.string().default(''),
+  /** Refresh token lần đầu lấy từ trang cấp quyền OA; sau đó hệ thống tự xoay vòng và lưu trong DB. */
+  ZALO_REFRESH_TOKEN: z.string().default(''),
+  ZNS_TEMPLATE_RENEWAL: z.string().default(''),
+  ZNS_TEMPLATE_PAID: z.string().default(''),
+  ZNS_TEMPLATE_OVERDUE: z.string().default(''),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });
