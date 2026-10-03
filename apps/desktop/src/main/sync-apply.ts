@@ -22,6 +22,8 @@ export const ENTITIES = [
   'orders',
   'order_items',
   'payments',
+  'order_returns',
+  'order_return_items',
   'stock_movements',
   'cash_entries',
 ] as const;
@@ -37,6 +39,8 @@ const FOREIGN_KEYS: Partial<Record<Entity, Record<string, Entity>>> = {
   order_items: { product_id: 'products', serial_id: 'product_serials' },
   orders: { customer_id: 'customers', staff_id: 'staff' },
   cash_entries: { staff_id: 'staff' },
+  order_returns: { order_id: 'orders', staff_id: 'staff' },
+  order_return_items: { return_id: 'order_returns', product_id: 'products' },
 };
 
 /** Khoá dùng để nhận ra "cùng một thứ" (khớp unique index ở migrations, riêng categories theo tên). */

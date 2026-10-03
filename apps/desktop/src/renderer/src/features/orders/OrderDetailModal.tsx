@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Printer, QrCode, XCircle } from 'lucide-react';
-import type { OrderDetail } from '@shared/ipc';
+import { Printer, QrCode, XCircle, Undo2 } from 'lucide-react';
+import type { OrderDetail, OrderReturn } from '@shared/ipc';
+import { ReturnModal } from './ReturnModal';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
@@ -22,9 +23,14 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const [showQr, setShowQr] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [returns, setReturns] = useState<OrderReturn[]>([]);
   const { printing, printOrder } = usePrinter();
 
-  const load = useCallback(async () => setDetail(await window.pos.orders.get(orderId)), [orderId]);
+  const load = useCallback(async () => {
+    setDetail(await window.pos.orders.get(orderId));
+    setReturns(await window.pos.returns.list(orderId));
+  }, [orderId]);
 
   useEffect(() => {
     void load();
@@ -74,6 +80,11 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                   Huỷ đơn
                 </Button>
               ))}
+            {order.status === 'paid' && (
+              <Button icon={Undo2} onClick={() => setReturning(true)}>
+                Trả hàng
+              </Button>
+            )}
             <span className="spacer" />
             <Button icon={Printer} loading={printing} onClick={() => void printOrder(order.id, { reprint: true })}>
               In lại hoá đơn
@@ -171,9 +182,36 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
               <span>{formatVnd(order.total)} ₫</span>
             </div>
           </div>
+
+          {returns.length > 0 && (
+            <Alert tone="warning">
+              <Stack gap={4}>
+                <b>Đã trả hàng ({returns.length} phiếu · hoàn {formatVnd(returns.reduce((s, r) => s + r.refundAmount, 0))} ₫)</b>
+                {returns.map((r) => (
+                  <span key={r.id}>
+                    <span className="mono">{r.code}</span> · {formatDateTime(r.createdAt)} · {r.items.map((i) => `${i.productName} × ${i.qty}`).join(', ')}
+                    {r.refundAmount > 0 ? ` · hoàn ${formatVnd(r.refundAmount)} ₫ (${r.refundMethod === 'bank' ? 'chuyển khoản' : 'tiền mặt'})` : ' · không hoàn tiền'}
+                    {!r.restock && ' · hàng lỗi, không nhập kho'}
+                    {r.reason && ` · ${r.reason}`}
+                  </span>
+                ))}
+              </Stack>
+            </Alert>
+          )}
         </Stack>
       </Modal>
 
+      {returning && (
+        <ReturnModal
+          detail={detail}
+          onClose={() => setReturning(false)}
+          onDone={async () => {
+            setReturning(false);
+            onChanged();
+            await load();
+          }}
+        />
+      )}
       {showQr && hasBankAccount(settings) && (
         <VietQrPaymentModal
           detail={detail}

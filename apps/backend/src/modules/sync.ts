@@ -35,6 +35,8 @@ export const SYNC_ENTITIES = [
   'orders',
   'order_items',
   'payments',
+  'order_returns',
+  'order_return_items',
   'cash_entries',
 ] as const;
 
