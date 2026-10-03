@@ -35,7 +35,7 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 | M2 ✅ | App mobile lõi: Vite + React + PWA, Worker chạy module desktop trên sqlite-wasm, đăng nhập, đồng bộ lần đầu | `feat/mobile-core` |
 | M3 ✅ | Màn Bán hàng mobile (tìm / quét camera, chọn nhanh, giỏ, tiền mặt / VietQR, in bill), Đơn hàng, Báo cáo | `feat/mobile-sales` |
 | M3b | Mobile: thêm / sửa sản phẩm + chụp ảnh, chọn khách hàng, trả hàng; đồng bộ thông tin cửa hàng (tên, tài khoản ngân hàng) giữa các máy thay vì cài riêng từng máy | `feat/mobile-products` |
-| Z1 | Backend Zalo: cấu hình trong Admin, liên kết tài khoản, đăng nhập cho từng ứng dụng | `feat/zalo-login` |
+| Z1 ✅ | Backend Zalo: cấu hình trong Admin, liên kết tài khoản, đăng nhập cho từng ứng dụng | `feat/zalo-login` |
 | Z2 | Web: nút "Đăng nhập bằng Zalo" + "Liên kết Zalo" ở Admin / Cổng chủ shop / Kỹ thuật viên; App mobile đăng nhập Zalo | `feat/zalo-login-ui` |
 | M4 | APK (Capacitor) + máy in gắn sẵn Sunmi; in Bluetooth ESC/POS trực tiếp | sau |
 

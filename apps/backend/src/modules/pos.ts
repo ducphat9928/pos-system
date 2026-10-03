@@ -25,7 +25,7 @@ const deviceInfo = {
   os: z.string().trim().max(60).optional(),
 };
 const activateSchema = z.object({ code: z.string().trim().min(5).max(40), ...deviceInfo });
-const refreshSchema = z.object(deviceInfo);
+export const refreshSchema = z.object(deviceInfo);
 
 // Chống dò mã: tối đa 20 lần nhập SAI / 15 phút / địa chỉ IP (bộ nhớ trong — đủ cho 1 server).
 // Chỉ đếm lần sai: kỹ thuật viên cài nhiều máy cho nhiều shop cùng một mạng không bị chặn nhầm.
