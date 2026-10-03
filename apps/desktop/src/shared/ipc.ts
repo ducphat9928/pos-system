@@ -19,7 +19,7 @@ import type {
   TrackingMode,
   VND,
 } from '@pos/shared-types';
-import type { LicensePhase } from './license-phase';
+import type { LicensePhase } from '@pos/shared-types';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {

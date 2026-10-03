@@ -1,5 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { LicenseClaims, PlanFeatures, PlanLimits, TenantStatus } from '@pos/shared-types';
+import { computeLockFrom, loadHolidays } from '../billing/expiration.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 
@@ -99,6 +100,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
         ? { code: row.plan_code, name: row.plan_name, billingCycle: row.billing_cycle, isTrial: row.sub_status === 'trial' }
         : null,
     periodEnd: row.period_end ? row.period_end.toISOString() : null,
+    lockFrom: row.period_end ? computeLockFrom(row.period_end, await loadHolidays(db)).toISOString() : null,
     features: { ...NO_FEATURES, ...(row.features ?? {}) },
     limits: row.limits ?? { maxPosDevices: 1, maxStaff: 1, maxProducts: 20 },
   };

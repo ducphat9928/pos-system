@@ -4,10 +4,11 @@
  */
 import './testing/env.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
+import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
@@ -40,6 +41,7 @@ async function cleanup() {
     await db.query(`DELETE FROM pos_installations WHERE tenant_id IN ${zz}`);
     await db.query(`DELETE FROM subscriptions WHERE tenant_id IN ${zz}`);
     await db.query("DELETE FROM tenants WHERE code LIKE 'ZZT%'");
+    await db.query("DELETE FROM holiday_windows WHERE name LIKE '%thử%'");
   } finally {
     await db.end();
   }
@@ -504,6 +506,95 @@ describe('Webhook ngân hàng (SePay) tự gạch nợ', () => {
     assert.equal((await api('POST', `/admin/bank-transactions/${t.id}/match`, { invoiceId: inv.id })).status, 200);
     assert.equal((await api('GET', `/admin/invoices/${inv.id}`)).body.status, 'paid');
     assert.equal((await api('POST', `/admin/bank-transactions/${t.id}/match`, { ignore: true })).status, 409);
+  });
+});
+
+describe('Hết hạn: trạng thái tự động, kỳ nghỉ, mã mở khoá khẩn cấp', () => {
+  const DAY = 86_400_000;
+  let tenantId = '';
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.end();
+    }
+  };
+  const setEnd = (msFromNow: number, subStatus = 'active') =>
+    su(
+      `UPDATE subscriptions SET status = $3, current_period_start = $2::timestamptz - interval '30 days', current_period_end = $2
+       WHERE tenant_id = $1 AND status <> 'cancelled'`,
+      [tenantId, new Date(Date.now() + msFromNow), subStatus],
+    );
+  const statusNow = async () => {
+    await withAdmin((db) => updateTenantStatuses(db));
+    return (await api('GET', `/admin/tenants/${tenantId}`)).body.status;
+  };
+
+  test('computeLockFrom: không nghỉ → giữ nguyên; Tết rơi vào khoảng khoá → lùi đúng số ngày nghỉ', () => {
+    const end = new Date('2027-02-05T10:00:00+07:00');
+    assert.equal(computeLockFrom(end, []).toISOString(), end.toISOString());
+    assert.equal(computeLockFrom(end, [{ starts_on: '2027-01-01', ends_on: '2027-01-03' }]).toISOString(), end.toISOString(), 'nghỉ trước hạn không ảnh hưởng');
+    const tet = computeLockFrom(end, [{ starts_on: '2027-02-06', ends_on: '2027-02-12' }]);
+    assert.equal((tet.getTime() - end.getTime()) / DAY, 7, 'Tết 7 ngày → lùi 7 ngày');
+    const partial = computeLockFrom(end, [{ starts_on: '2027-02-04', ends_on: '2027-02-07' }]);
+    assert.equal(partial.toISOString(), new Date('2027-02-08T00:00:00+07:00').toISOString(), 'chỉ tính phần nghỉ sau hạn');
+  });
+
+  test('job đổi trạng thái theo mốc: dùng thử → ân hạn → khoá mềm → khoá cứng → lưu trữ', async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTEXP', name: 'Shop Hết Hạn' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    await api('POST', '/pos/activate', { code, deviceId: randomUUID() }, false); // tạo dùng thử 14 ngày
+    assert.equal(await statusNow(), 'trial');
+    await setEnd(10 * DAY);
+    assert.equal(await statusNow(), 'active');
+    await setEnd(-1 * DAY);
+    assert.equal(await statusNow(), 'overdue_grace');
+    await setEnd(-5 * DAY);
+    assert.equal(await statusNow(), 'soft_locked');
+    await setEnd(-9 * DAY);
+    assert.equal(await statusNow(), 'suspended');
+    await setEnd(-200 * DAY);
+    assert.equal(await statusNow(), 'archived');
+  });
+
+  test('thêm kỳ nghỉ phủ lên mốc → shop đang khoá cứng quay về ân hạn; xoá kỳ nghỉ → khoá lại', async () => {
+    await setEnd(-9 * DAY);
+    assert.equal(await statusNow(), 'suspended');
+    const d = (ms: number) => new Date(Date.now() + ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const h = await api('POST', '/admin/holidays', { name: 'Tết thử', startsOn: d(-9 * DAY), endsOn: d(-2 * DAY) });
+    assert.equal(h.status, 201, JSON.stringify(h.body));
+    assert.equal((await api('GET', `/admin/tenants/${tenantId}`)).body.status, 'overdue_grace', 'tạo kỳ nghỉ áp ngay');
+    assert.equal((await api('DELETE', `/admin/holidays/${h.body.id}`)).status, 200);
+    assert.equal((await api('GET', `/admin/tenants/${tenantId}`)).body.status, 'suspended');
+  });
+
+  test('kỳ nghỉ sai (kết thúc trước bắt đầu) → 400', async () => {
+    assert.equal((await api('POST', '/admin/holidays', { name: 'Sai', startsOn: '2027-02-10', endsOn: '2027-02-01' })).status, 400);
+  });
+
+  test('license mang lockFrom (đã lùi theo kỳ nghỉ)', async () => {
+    const dev = randomUUID();
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const r = await api('POST', '/pos/activate', { code, deviceId: dev }, false);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.claims.lockFrom, r.body.claims.periodEnd, 'không có kỳ nghỉ → trùng hạn');
+  });
+
+  test('mã mở khoá khẩn cấp: ký EdDSA, typ pos-unlock, đúng shop, hết hạn sau 72 giờ', async () => {
+    const r = await api('POST', `/admin/tenants/${tenantId}/emergency-unlock`);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const [h, p, s] = r.body.token.split('.');
+    const header = JSON.parse(Buffer.from(h, 'base64url').toString());
+    const payload = JSON.parse(Buffer.from(p, 'base64url').toString());
+    assert.equal(header.alg, 'EdDSA');
+    assert.equal(header.typ, 'pos-unlock');
+    assert.equal(payload.tenantId, tenantId);
+    const hours = (payload.exp * 1000 - Date.now()) / 3_600_000;
+    assert.ok(hours > 71.9 && hours <= 72, `${hours} giờ`);
+    const pub = createPublicKey(createPrivateKey(Buffer.from(process.env['LICENSE_PRIVATE_KEY'] ?? '', 'base64').toString()));
+    assert.ok(cryptoVerify(null, Buffer.from(`${h}.${p}`), pub, Buffer.from(s, 'base64url')), 'chữ ký hợp lệ');
   });
 });
 
