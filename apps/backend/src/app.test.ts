@@ -33,6 +33,11 @@ async function cleanup() {
   try {
     const zz = "(SELECT id FROM tenants WHERE code LIKE 'ZZT%')";
     const inv = `(SELECT id FROM invoices WHERE tenant_id IN ${zz})`;
+    const zzDev = "(SELECT d.id FROM devices d JOIN device_models m ON m.id = d.model_id WHERE m.brand LIKE 'ZZT%')";
+    await db.query(`DELETE FROM device_events WHERE device_id IN ${zzDev}`);
+    await db.query(`UPDATE devices SET loan_for_id = NULL WHERE id IN ${zzDev}`);
+    await db.query(`DELETE FROM devices WHERE id IN ${zzDev}`);
+    await db.query("DELETE FROM device_models WHERE brand LIKE 'ZZT%'");
     await db.query(`DELETE FROM billing_payments WHERE invoice_id IN ${inv}`);
     await db.query(`DELETE FROM invoice_items WHERE invoice_id IN ${inv}`);
     await db.query(`DELETE FROM invoices WHERE tenant_id IN ${zz}`);
@@ -770,5 +775,120 @@ describe('Webhook ngân hàng của shop → máy POS (bước F)', () => {
     assert.equal((await api('DELETE', `/admin/tenants/${a.id}/bank-webhook`)).status, 200);
     assert.equal((await shopHook(a.key, 'HD2610030011', 1000)).status, 401);
     assert.equal((await events(a)).body.configured, false);
+  });
+});
+
+describe('Kho thiết bị & bảo hành (bước G)', () => {
+  let tenantId = '';
+  let otherTenantId = '';
+  let modelId = '';
+  let ids: string[] = [];
+  const sn = () => `ZZ${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTDEV', name: 'Shop Thiết Bị' })).body.id;
+    otherTenantId = (await api('POST', '/admin/tenants', { code: 'ZZTDEV2', name: 'Shop Khác' })).body.id;
+  });
+
+  test('tạo mẫu máy; trùng hãng + mẫu → 409', async () => {
+    const m = { type: 'printer_k80', brand: 'ZZT Xprinter', model: 'XP-K200L', costPrice: 900000, salePrice: 1350000, warrantyMonths: 12 };
+    const r = await api('POST', '/admin/device-models', m);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    modelId = r.body.id;
+    assert.equal(r.body.inStock, 0);
+    assert.equal((await api('POST', '/admin/device-models', m)).status, 409);
+  });
+
+  test('nhập kho hàng loạt: serial viết hoa, trùng serial → 409 không nhập gì', async () => {
+    const serials = [sn(), sn(), sn()];
+    const r = await api('POST', '/admin/devices/bulk', { modelId, serials: serials.map((s) => s.toLowerCase()) });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.created, 3);
+    ids = r.body.ids;
+    const dup = await api('POST', '/admin/devices/bulk', { modelId, serials: [sn(), serials[0]] });
+    assert.equal(dup.status, 409);
+    const models = (await api('GET', '/admin/device-models')).body;
+    assert.equal(models.find((m: any) => m.id === modelId).inStock, 3);
+    const d = (await api('GET', `/admin/devices/${ids[0]}`)).body;
+    assert.equal(d.serial, serials[0]);
+    assert.equal(d.events[0].type, 'stocked');
+  });
+
+  test('bán 2 máy → hoá đơn device_sale, bảo hành 12 tháng, máy đã bán không bán lại được', async () => {
+    const r = await api('POST', '/admin/devices/sell', { tenantId, items: [{ deviceId: ids[0] }, { deviceId: ids[1], price: 1200000 }] });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.invoice.total, 1350000 + 1200000);
+    const inv = (await api('GET', `/admin/invoices/${r.body.invoice.id}`)).body;
+    assert.deepEqual(
+      inv.items.map((i: any) => i.type),
+      ['device_sale', 'device_sale'],
+    );
+    const d = (await api('GET', `/admin/devices/${ids[0]}`)).body;
+    assert.equal(d.status, 'installed');
+    assert.equal(d.ownership, 'sold');
+    assert.equal(d.tenantId, tenantId);
+    const months = (Date.parse(d.warrantyUntil) - Date.now()) / (30.4 * 86400000);
+    assert.ok(months > 11.5 && months < 12.5, String(months));
+    assert.equal((await api('POST', '/admin/devices/sell', { tenantId: otherTenantId, items: [{ deviceId: ids[0] }] })).status, 409);
+    const list = (await api('GET', `/admin/devices?tenantId=${tenantId}`)).body;
+    assert.equal(list.length, 2);
+  });
+
+  test('thu tiền hoá đơn bán máy không đụng tới gói cước', async () => {
+    const d = (await api('GET', `/admin/devices/${ids[0]}`)).body;
+    const r = await api('POST', `/admin/invoices/${d.invoiceId}/payments`, { amount: 2550000, method: 'cash' });
+    assert.ok(r.status === 200 || r.status === 201, JSON.stringify(r.body));
+    const t = (await api('GET', `/admin/tenants/${tenantId}`)).body;
+    assert.equal(t.subscriptionId, null);
+  });
+
+  test('bảo hành: nhận máy + cho mượn máy kho → trả máy thu phí sửa, máy mượn về kho', async () => {
+    const r = await api('POST', `/admin/devices/${ids[0]}/warranty-in`, { note: 'Kẹt giấy, không cắt', loanDeviceId: ids[2] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.status, 'repairing');
+    assert.equal(r.body.loanDeviceId, ids[2]);
+    const loan = (await api('GET', `/admin/devices/${ids[2]}`)).body;
+    assert.deepEqual([loan.status, loan.ownership, loan.tenantId, loan.loanForId], ['installed', 'loan', tenantId, ids[0]]);
+    // Máy đang cho mượn không bán được; đang sửa thì không nhận bảo hành lần nữa
+    assert.equal((await api('POST', '/admin/devices/sell', { tenantId, items: [{ deviceId: ids[2] }] })).status, 409);
+    assert.equal((await api('POST', `/admin/devices/${ids[0]}/warranty-in`, {})).status, 409);
+
+    const out = await api('POST', `/admin/devices/${ids[0]}/warranty-out`, { note: 'Thay dao cắt — lỗi người dùng', repairFee: 250000 });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal(out.body.status, 'installed');
+    assert.equal(out.body.invoice.total, 250000);
+    const back = (await api('GET', `/admin/devices/${ids[2]}`)).body;
+    assert.deepEqual([back.status, back.ownership, back.tenantId], ['in_stock', 'stock', null]);
+    const ev = (await api('GET', `/admin/devices/${ids[0]}`)).body.events.map((e: any) => e.type);
+    assert.deepEqual(ev.slice(0, 3), ['warranty_out', 'warranty_in', 'sold']);
+  });
+
+  test('máy sửa quá 7 ngày và sắp hết bảo hành → cảnh báo', async () => {
+    await api('POST', `/admin/devices/${ids[1]}/warranty-in`, {});
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("UPDATE devices SET repair_since = now() - interval '9 days' WHERE id = $1", [ids[1]]);
+      await db.query("UPDATE devices SET warranty_until = now() + interval '10 days' WHERE id = $1", [ids[0]]);
+    } finally {
+      await db.end();
+    }
+    const a = (await api('GET', '/admin/devices/alerts')).body;
+    assert.ok(a.longRepairs.some((d: any) => d.id === ids[1]));
+    assert.ok(a.warrantyEnding.some((d: any) => d.id === ids[0]));
+  });
+
+  test('trả nhà phân phối chỉ với máy trong kho', async () => {
+    assert.equal((await api('POST', `/admin/devices/${ids[0]}/dispose`, { to: 'returned' })).status, 409);
+    const r = await api('POST', `/admin/devices/${ids[2]}/dispose`, { to: 'returned', note: 'Lỗi in mờ từ đầu' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.status, 'returned');
+  });
+
+  test('RLS: shop chỉ thấy máy của mình, không thấy máy trong kho', async () => {
+    const mine = await withTenant(tenantId, async (db) => (await db.query<{ id: string }>('SELECT id FROM devices')).rows.map((r) => r.id).sort());
+    assert.deepEqual(mine, [ids[0]!, ids[1]!].sort());
+    const other = await withTenant(otherTenantId, async (db) => (await db.query('SELECT count(*)::int AS n FROM devices')).rows[0].n);
+    assert.equal(other, 0);
   });
 });

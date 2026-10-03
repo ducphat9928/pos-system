@@ -141,6 +141,41 @@ export async function createSubscriptionInvoice(
   return id;
 }
 
+export interface InvoiceLine {
+  type: 'device_sale' | 'service' | 'other';
+  description: string;
+  qty: number;
+  unitPrice: number;
+}
+
+/** Hoá đơn tay (bán thiết bị, phí sửa chữa / lắp đặt) — thu qua VietQR / tiền mặt như hoá đơn cước. */
+export async function createInvoice(
+  db: Db,
+  opts: { tenantId: string; lines: InvoiceLine[]; dueDays?: number; note?: string | null; createdBy?: string | null },
+): Promise<{ id: string; code: string; total: number }> {
+  if (!opts.lines.length) throw new HttpError(400, 'Hoá đơn phải có ít nhất một dòng');
+  const total = opts.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const code = await nextInvoiceCode(db);
+  const inv = await db.query<{ id: string }>(
+    `INSERT INTO invoices (code, tenant_id, source, subtotal, discount, total, due_date, note, created_by)
+     VALUES ($1, $2, 'admin', $3, 0, $3, now() + make_interval(days => $4), $5, $6) RETURNING id`,
+    [code, opts.tenantId, total, opts.dueDays ?? NEW_INVOICE_DUE_DAYS, opts.note ?? null, opts.createdBy ?? null],
+  );
+  const id = inv.rows[0]!.id;
+  for (const l of opts.lines) {
+    await db.query('INSERT INTO invoice_items (invoice_id, type, description, qty, unit_price, amount) VALUES ($1, $2, $3, $4, $5, $6)', [
+      id,
+      l.type,
+      l.description,
+      l.qty,
+      l.unitPrice,
+      l.qty * l.unitPrice,
+    ]);
+  }
+  if (total === 0) await db.query("UPDATE invoices SET status = 'paid', paid_at = now() WHERE id = $1", [id]); // tặng máy
+  return { id, code, total };
+}
+
 /** Áp gói khi hoá đơn đã thu đủ. */
 async function applySubscription(db: Db, tenantId: string, planId: string, cycle: BillingCycle, price: number): Promise<void> {
   const live = await liveSubscription(db, tenantId, true);

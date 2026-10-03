@@ -6,6 +6,7 @@ import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
 import { bankWebhooksRouter } from './modules/bank-webhooks.js';
 import { billingRouter } from './modules/billing.js';
+import { devicesRouter } from './modules/devices.js';
 import { expirationRouter } from './modules/expiration.js';
 import { posRouter } from './modules/pos.js';
 import { webhooksRouter } from './modules/webhooks.js';
@@ -34,6 +35,7 @@ export function createApp() {
   app.use('/admin', billingRouter);
   app.use('/admin', expirationRouter);
   app.use('/admin', bankWebhooksRouter);
+  app.use('/admin', devicesRouter);
   app.use('/pos', posRouter);
   app.use('/webhooks', webhooksRouter);
 
