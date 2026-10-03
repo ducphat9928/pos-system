@@ -160,3 +160,4 @@ pos-system/
   - **Fix kèm:** gói không có `bankWebhook` / `tts` (Bình dân) không còn được tự xác nhận đơn / đọc loa; giới hạn chống dò mã kích hoạt chỉ đếm lần nhập sai.
   - Test backend: 97/97. E2E: đồng bộ 2 máy (tồn kho 10 → 8 → 7 khớp cả hai máy), cổng chủ shop, trang giá.
   - Còn lại: gộp dữ liệu trùng khoá khi đồng bộ; Dashboard Tổng quan Admin (MRR); ảnh lắp đặt / giao diện kỹ thuật viên di động (G); video hướng dẫn; tự cập nhật app (electron-updater); I (F&B); J.
+- 2026-10-03: Viết `docs/NEXT_STEPS.md` — điểm xuất phát cho phiên mới: lệnh chạy, quy tắc, trạng thái, thứ tự đề xuất (K1 bản cài → K2 tự cập nhật → K3 triển khai → K4 log/sao lưu → L Dashboard → M gộp trùng khoá → N SMS → G+ → I → J) và câu hỏi cần chủ dự án quyết.
