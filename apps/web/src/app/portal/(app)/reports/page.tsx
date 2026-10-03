@@ -11,6 +11,8 @@ interface Report {
   from: string;
   to: string;
   revenue: number;
+  /** Tiền hoàn trả hàng trong khoảng (đã trừ vào revenue). */
+  refunds?: number;
   orders: number;
   days: { day: string; orders: number; revenue: number }[];
   topProducts: { name: string; qty: number; revenue: number }[];
@@ -97,7 +99,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       />
       <RangePicker value={key} from={from} to={to} />
       <div className="portal-grid">
-        <Stat label="Doanh thu" value={`${formatVnd(r.revenue)}đ`} />
+        <Stat label="Doanh thu" value={`${formatVnd(r.revenue)}đ`} hint={r.refunds ? `đã trừ trả hàng ${formatVnd(r.refunds)}đ` : undefined} />
         <Stat label="Số đơn" value={r.orders.toLocaleString('vi-VN')} />
         <Stat label="Trung bình / đơn" value={`${formatVnd(r.orders ? Math.round(r.revenue / r.orders) : 0)}đ`} />
       </div>

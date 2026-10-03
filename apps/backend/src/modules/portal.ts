@@ -180,6 +180,8 @@ portalRouter.get(
 );
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD');
+/** Ngày (giờ VN) của phiếu trả hàng đồng bộ từ máy POS. */
+const RETURN_DAY = "((r.data->>'created_at')::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
 
 /**
  * Báo cáo bán hàng từ sync_records (dữ liệu máy POS đã đồng bộ). Ngày tính theo giờ Việt Nam.
@@ -215,9 +217,25 @@ portalRouter.get(
          GROUP BY 1 ORDER BY 2 DESC`,
         [tid, q.from, q.to],
       );
-      const revenue = days.rows.reduce((s, d) => s + Number(d.revenue), 0);
-      const orders = days.rows.reduce((s, d) => s + d.orders, 0);
-      return { from: q.from, to: q.to, revenue, orders, days: days.rows, topProducts: top.rows, methods: methods.rows };
+      // Trả hàng (phiếu order_returns từ máy POS) trừ vào doanh thu ngày trả
+      const ret = await db.query<{ day: string; refunds: number }>(
+        `SELECT to_char(${RETURN_DAY}, 'YYYY-MM-DD') AS day, COALESCE(sum((r.data->>'refund_amount')::bigint), 0)::bigint AS refunds
+         FROM sync_records r WHERE r.tenant_id = $1 AND r.entity = 'order_returns' AND r.deleted_at IS NULL AND ${RETURN_DAY} BETWEEN $2::date AND $3::date
+         GROUP BY 1`,
+        [tid, q.from, q.to],
+      );
+      const byDay = new Map(days.rows.map((d) => [d.day, { ...d, revenue: Number(d.revenue), refunds: 0 }]));
+      for (const r of ret.rows) {
+        const d = byDay.get(r.day) ?? { day: r.day, orders: 0, revenue: 0, refunds: 0 };
+        d.revenue -= Number(r.refunds);
+        d.refunds += Number(r.refunds);
+        byDay.set(r.day, d);
+      }
+      const merged = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+      const revenue = merged.reduce((s, d) => s + d.revenue, 0);
+      const refunds = merged.reduce((s, d) => s + d.refunds, 0);
+      const orders = merged.reduce((s, d) => s + d.orders, 0);
+      return { from: q.from, to: q.to, revenue, refunds, orders, days: merged, topProducts: top.rows, methods: methods.rows };
     });
     res.json(out);
   }),
@@ -246,8 +264,14 @@ portalRouter.get(
          FROM sync_records o WHERE ${PAID} ORDER BY o.data->>'created_at'`,
         [tid, date],
       );
-      const revenue = orders.rows.reduce((s, o) => s + Number(o.total), 0);
-      return { date, revenue, orderCount: orders.rowCount ?? 0, items: items.rows, orders: orders.rows };
+      const ret = await db.query<{ refunds: number }>(
+        `SELECT COALESCE(sum((r.data->>'refund_amount')::bigint), 0)::bigint AS refunds FROM sync_records r
+         WHERE r.tenant_id = $1 AND r.entity = 'order_returns' AND r.deleted_at IS NULL AND ${RETURN_DAY} = $2::date`,
+        [tid, date],
+      );
+      const refunds = Number(ret.rows[0]?.refunds ?? 0);
+      const revenue = orders.rows.reduce((s, o) => s + Number(o.total), 0) - refunds;
+      return { date, revenue, refunds, orderCount: orders.rowCount ?? 0, items: items.rows, orders: orders.rows };
     });
     res.json(out);
   }),
