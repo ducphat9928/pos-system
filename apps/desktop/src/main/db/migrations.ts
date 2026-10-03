@@ -70,4 +70,63 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX stock_movements_product_idx ON stock_movements(product_id);
   `,
+
+  // 2 — nhân viên, khách hàng, đơn hàng, thanh toán
+  `
+  CREATE TABLE staff (${SYNC_COLUMNS},
+    name      TEXT NOT NULL,
+    username  TEXT NOT NULL,
+    role      TEXT NOT NULL CHECK (role IN ('owner', 'manager', 'cashier', 'technician')),
+    is_active INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE UNIQUE INDEX staff_username_uq ON staff(username) WHERE deleted_at IS NULL;
+
+  CREATE TABLE customers (${SYNC_COLUMNS},
+    name    TEXT NOT NULL,
+    phone   TEXT,
+    email   TEXT,
+    address TEXT,
+    note    TEXT
+  );
+  CREATE UNIQUE INDEX customers_phone_uq ON customers(phone) WHERE deleted_at IS NULL AND phone IS NOT NULL;
+
+  CREATE TABLE orders (${SYNC_COLUMNS},
+    code        TEXT NOT NULL,
+    customer_id TEXT REFERENCES customers(id),
+    staff_id    TEXT NOT NULL REFERENCES staff(id),
+    status      TEXT NOT NULL CHECK (status IN ('draft', 'pending_payment', 'paid', 'cancelled', 'refunded')),
+    subtotal    INTEGER NOT NULL,
+    discount    INTEGER NOT NULL DEFAULT 0,
+    total       INTEGER NOT NULL,
+    paid_amount INTEGER NOT NULL DEFAULT 0,
+    note        TEXT,
+    paid_at     TEXT
+  );
+  CREATE UNIQUE INDEX orders_code_uq ON orders(code);
+  CREATE INDEX orders_created_idx ON orders(created_at);
+  CREATE INDEX orders_customer_idx ON orders(customer_id);
+
+  CREATE TABLE order_items (${SYNC_COLUMNS},
+    order_id        TEXT NOT NULL REFERENCES orders(id),
+    product_id      TEXT NOT NULL REFERENCES products(id),
+    product_name    TEXT NOT NULL,
+    serial_id       TEXT REFERENCES product_serials(id),
+    qty             INTEGER NOT NULL,
+    unit_price      INTEGER NOT NULL,
+    discount        INTEGER NOT NULL DEFAULT 0,
+    line_total      INTEGER NOT NULL,
+    warranty_months INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX order_items_order_idx ON order_items(order_id);
+
+  CREATE TABLE payments (${SYNC_COLUMNS},
+    order_id     TEXT NOT NULL REFERENCES orders(id),
+    method       TEXT NOT NULL CHECK (method IN ('cash', 'vietqr', 'card')),
+    amount       INTEGER NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'failed')),
+    bank_txn_id  TEXT,
+    confirmed_at TEXT
+  );
+  CREATE INDEX payments_order_idx ON payments(order_id);
+  `,
 ];

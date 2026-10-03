@@ -66,4 +66,10 @@ pos-system/
   - Mọi thay đổi tồn kho đi qua `createStockMovement()` (`src/main/repos/stock.ts`). Xoá = xoá mềm. Cột `dirty` đánh dấu bản ghi chưa đồng bộ.
   - Màn Sản phẩm & Kho: tìm/quét mã vạch (F2), thêm (F3), sửa (nhấp đúp), xoá, danh mục, thông số kỹ thuật. Đã smoke test qua CDP.
   - Lưu ý: nếu chạy Electron từ tiến trình con của VS Code, biến `ELECTRON_RUN_AS_NODE=1` bị kế thừa → app chạy như Node và crash; bỏ biến này khi chạy.
-  - Tiếp theo: bước 3 — migration đơn hàng/khách hàng + màn hình Bán hàng (giỏ hàng, thanh toán tiền mặt), nhập kho theo serial.
+- 2026-10-03: Giai đoạn 2 bước 3 xong.
+  - Nhập kho (`stock.receive`): theo số lượng hoặc danh sách serial; serial lưu IN HOA; lỗi → rollback cả phiếu.
+  - Migration 2: `staff`, `customers`, `orders`, `order_items`, `payments`. Chưa có đăng nhập → mọi đơn ghi cho nhân viên mặc định "Chủ cửa hàng" (`repos/staff.ts`).
+  - Bán hàng (`orders.checkout`): kiểm tra lại giá/tồn/serial ở main process, trừ kho + đánh dấu serial `sold` trong một transaction. Mã đơn `HD` + yyMMdd + STT 4 số (TODO: thêm mã máy khi có nhiều máy POS).
+  - Màn Bán hàng: quét mã vạch/serial (F2), chọn khách theo SĐT hoặc tạo mới (F4), giảm giá dòng/đơn, gợi ý tiền khách đưa, thanh toán tiền mặt (F9). Trang luôn mounted nên chuyển sang xem kho không mất giỏ.
+  - Cấu hình cửa hàng (tên, địa chỉ, tài khoản ngân hàng) sẽ lưu trong bảng `settings` + màn Cài đặt, không dùng `.env` cho desktop. `.env` dành cho backend.
+  - Tiếp theo: bước 4 — màn Cài đặt (thông tin cửa hàng + ngân hàng) và VietQR.
