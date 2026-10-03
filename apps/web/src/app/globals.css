@@ -149,6 +149,23 @@ a.row-link {
   font-weight: 500;
 }
 
+/* Mã kích hoạt */
+.activation-code {
+  padding: 18px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-hover);
+  border: 2px dashed var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  user-select: all;
+}
+.mt-sm {
+  margin-top: 8px;
+}
+
 /* Gói cước */
 .plan-grid {
   display: grid;
