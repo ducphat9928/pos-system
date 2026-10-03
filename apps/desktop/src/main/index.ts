@@ -1,0 +1,64 @@
+import { join } from 'node:path';
+import { app, BrowserWindow, shell } from 'electron';
+import { openDatabase } from './db/database';
+import { registerIpc } from './ipc';
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1024,
+    minHeight: 640,
+    show: false,
+    autoHideMenuBar: true,
+    title: 'POS Linh kiện PC',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  win.once('ready-to-show', () => win.show());
+
+  // Link ngoài mở bằng trình duyệt mặc định, không mở trong app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) {
+    void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'));
+  }
+}
+
+// Chỉ cho chạy một cửa sổ app: mở lần hai thì focus cửa sổ cũ (tránh hai tiến trình cùng ghi SQLite).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+
+  void app.whenReady().then(() => {
+    const dbPath = join(app.getPath('userData'), 'pos.sqlite');
+    openDatabase(dbPath);
+    registerIpc(dbPath);
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
