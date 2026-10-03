@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
 import { classifyDescription } from './bank/match.js';
+import { runArchiveJob } from './billing/archive.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
@@ -1130,5 +1131,78 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     assert.equal((await call(a, 'GET', '/sync/pull')).status, 402);
     await setStatus('trial');
     assert.equal((await call(a, 'POST', '/sync/push', { entity: 'orders', rows: [row(a, 'o2', { code: 'HD261003010002' })] })).status, 200);
+  });
+});
+
+describe('Lưu trữ lạnh dữ liệu cloud (H+180)', () => {
+  let tenantId = '';
+  let d: { license: string; device: string };
+  const call = (method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.license}`, 'x-device-id': d.device },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTCOLD', name: 'Shop Lưu Trữ' })).body.id;
+    const act = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const device = randomUUID();
+    d = { device, license: (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token };
+    const at = new Date().toISOString();
+    const rows = Array.from({ length: 120 }, (_, i) => ({
+      id: `o${i}`,
+      created_at: at,
+      updated_at: at,
+      deleted_at: null,
+      version: 1,
+      device_id: device,
+      code: `HD2610030100${String(i).padStart(2, '0')}`,
+      total: 100000 + i,
+      status: 'paid',
+    }));
+    assert.equal((await call('POST', '/sync/push', { entity: 'orders', rows })).status, 200);
+  });
+
+  test('shop sang archived → job nén dữ liệu cloud, bảng nóng trống, máy POS nhận 402', async () => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("UPDATE tenants SET status = 'archived' WHERE id = $1", [tenantId]);
+    } finally {
+      await db.end();
+    }
+    const r = await withAdmin((db) => runArchiveJob(db));
+    assert.ok(r.archived >= 1);
+    const s = (await api('GET', `/admin/tenants/${tenantId}/cloud-data`)).body;
+    assert.equal(s.total, 0);
+    assert.equal(s.archives.length, 1);
+    assert.equal(s.archives[0].rowCount, 120);
+    assert.ok(s.archives[0].gzBytes < s.archives[0].rawBytes / 3, `nén ${s.archives[0].gzBytes}/${s.archives[0].rawBytes}`);
+    assert.equal(s.archives[0].restoredAt, null);
+    assert.equal((await call('GET', '/sync/pull')).status, 402);
+  });
+
+  test('gia hạn (thu đủ hoá đơn gói) → tự khôi phục, máy POS kéo lại được', async () => {
+    const plans = (await api('GET', '/admin/plans')).body;
+    const inv = (await api('POST', `/admin/tenants/${tenantId}/subscription`, { planId: plans.find((p: any) => p.code === 'retail_pro').id, billingCycle: 'monthly' }))
+      .body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    const s = (await api('GET', `/admin/tenants/${tenantId}/cloud-data`)).body;
+    assert.equal(s.total, 120);
+    assert.ok(s.archives[0].restoredAt);
+    // Máy khác (hoặc máy cài lại) kéo được toàn bộ; máy ghi gốc thì bỏ qua bản của chính mình
+    const act = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const device = randomUUID();
+    const actRes = await api('POST', '/pos/activate', { code: act, deviceId: device }, false);
+    assert.equal(actRes.status, 200, JSON.stringify(actRes.body));
+    const license = actRes.body.token;
+    const p = await fetch(`${base}/sync/pull?after=0&limit=500`, { headers: { authorization: `Bearer ${license}`, 'x-device-id': device } }).then((r) => r.json() as any);
+    assert.equal(p.rows?.length, 120, JSON.stringify(p).slice(0, 300));
+  });
+
+  test('lưu trữ tay khi không có dữ liệu → 409', async () => {
+    const other = (await api('POST', '/admin/tenants', { code: 'ZZTCOLD2', name: 'Shop Trống' })).body.id;
+    assert.equal((await api('POST', `/admin/tenants/${other}/cloud-archive`)).status, 409);
   });
 });

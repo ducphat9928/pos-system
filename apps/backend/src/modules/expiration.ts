@@ -3,6 +3,7 @@
  */
 import { Router } from 'express';
 import { z } from 'zod';
+import { archiveTenant, cloudDataSummary, restoreTenant } from '../billing/archive.js';
 import { updateTenantStatuses } from '../billing/expiration.js';
 import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
@@ -82,5 +83,47 @@ expirationRouter.post(
       return unlock;
     });
     res.status(201).json(out);
+  }),
+);
+
+// ---------- Dữ liệu cloud & lưu trữ lạnh ----------
+
+const tenantParam = (raw: unknown) => z.uuid('Mã cửa hàng không hợp lệ').parse(raw);
+
+expirationRouter.get(
+  '/tenants/:id/cloud-data',
+  route(async (req, res) => {
+    const id = tenantParam(req.params['id']);
+    res.json(await withAdmin((db) => cloudDataSummary(db, id)));
+  }),
+);
+
+/** Lưu trữ tay (vd shop xin nghỉ hẳn) — bình thường job tự làm khi shop sang `archived`. */
+expirationRouter.post(
+  '/tenants/:id/cloud-archive',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = tenantParam(req.params['id']);
+    const out = await withAdmin(async (db) => {
+      const r = await archiveTenant(db, id);
+      if (!r) throw new HttpError(409, 'Shop không có dữ liệu cloud để lưu trữ');
+      await audit(db, req.admin!.sub, 'tenant.cloud_archive_manual', 'tenant', id, r);
+      return r;
+    });
+    res.json(out);
+  }),
+);
+
+expirationRouter.post(
+  '/tenants/:id/cloud-restore',
+  requireAdmin('super_admin'),
+  route(async (req, res) => {
+    const id = tenantParam(req.params['id']);
+    const rows = await withAdmin(async (db) => {
+      const n = await restoreTenant(db, id);
+      await audit(db, req.admin!.sub, 'tenant.cloud_restore_manual', 'tenant', id, { rows: n });
+      return n;
+    });
+    res.json({ rows });
   }),
 );

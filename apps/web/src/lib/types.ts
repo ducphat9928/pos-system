@@ -271,3 +271,11 @@ export interface DeviceEvent {
 export interface DeviceDetail extends Device {
   events: DeviceEvent[];
 }
+
+/** Dữ liệu máy POS đồng bộ lên cloud + lưu trữ lạnh (bước H). */
+export interface CloudData {
+  entities: { entity: string; count: number }[];
+  total: number;
+  lastReceivedAt: string | null;
+  archives: { id: string; rowCount: number; rawBytes: number; gzBytes: number; createdAt: string; expiresAt: string; restoredAt: string | null }[];
+}
