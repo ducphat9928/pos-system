@@ -331,6 +331,11 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
   - [x] Trang giá trên web landing (2 tab ngành, combo phần cứng) — `feat/web-landing-pricing`
   - [ ] Video / tài liệu hướng dẫn cài đặt 3 phút — khi đóng gói bản cài
+- [ ] **K** Đóng gói & phát hành (xem NEXT_STEPS.md mục 3):
+  - [x] K1 Bản cài Windows (electron-builder NSIS, dữ liệu `%APPDATA%PosLinhKien`, hướng dẫn `docs/INSTALL_WINDOWS.md`) — `feat/desktop-installer`
+  - [ ] K2 Tự cập nhật app (electron-updater, generic provider)
+  - [ ] K3 Triển khai backend + web + sao lưu Postgres
+  - [ ] K4 Log lỗi & sao lưu SQLite tự động trên desktop
 - [ ] **I** Ngành F&B / Spa: sơ đồ bàn, order tại bàn, phiếu bếp, KDS, định lượng, hoa hồng thợ — sau khi bản Bán lẻ có khách trả tiền ổn định
 - [ ] **J** Lô / hạn dùng, Zalo OA
 

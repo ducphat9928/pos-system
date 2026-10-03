@@ -8,21 +8,24 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "dist": "electron-vite build && electron-builder --win",
+    "dist:dir": "electron-vite build && electron-builder --win --dir"
   },
   "dependencies": {
-    "@pos/shared-types": "workspace:*",
-    "@pos/ui": "workspace:*",
     "exceljs": "^4.4.0"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",
+    "@pos/shared-types": "workspace:*",
+    "@pos/ui": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^44.5.1",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "lucide-react": "^1.50.0",
     "qrcode": "^1.5.4",
@@ -30,5 +33,7 @@
     "react-dom": "^19.3.0",
     "typescript": "^5.6.3",
     "vite": "^7.3.6"
-  }
+  },
+  "productName": "POS Linh kiện",
+  "author": "POS Linh kiện"
 }
