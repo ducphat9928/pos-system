@@ -1,0 +1,69 @@
+# 🚀 POS Monorepo Project Handover & Context Document
+
+## 1. TỔNG QUAN DỰ ÁN & MỤC TIÊU (Project Intent)
+- **Chủ dự án:** Lập trình viên chuẩn bị chuyển đổi mô hình kinh doanh về quê mở Cửa hàng Linh kiện PC & Dịch vụ kỹ thuật IT / IoT.
+- **Mục tiêu:** Tự phát triển hệ thống POS thương mại chuyên sâu cho ngành PC với tiêu chí **Local-First (Offline-First)**, tự động cập nhật UI ngầm (**Auto-Update**), tích hợp **VietQR**, **In bill nhiệt K80** và **Loa đọc tiền chuyển khoản (TTS)**.
+- **Kiến trúc Monorepo (pnpm Workspaces):** Tách bạch 3 dự án độc lập nhưng chia sẻ chung TypeScript Types để tối ưu vận hành và bảo trì.
+
+---
+
+## 2. CẤU TRÚC MONOREPO & CHẾ ĐỘ HOẠT ĐỘNG
+```text
+pos-system/
+├── pnpm-workspace.yaml
+├── package.json               # Quản lý scripts dev/build tập trung
+├── packages/
+│   └── shared-types/          # Package TypeScript Models dùng chung (@pos/shared-types)
+└── apps/
+    ├── desktop/               # [App 1] Electron + React + SQLite (POS Bán hàng Offline)
+    ├── backend/               # [App 2] Node.js Express (Sync API + Webhook Ngân hàng)
+    └── web/                   # [App 3] Next.js (Landing Page PR + Web Admin Dashboard)
+```
+
+> **Quy trình Git:** làm việc trên nhánh `feat/…`, `fix/…` rồi merge vào `master`; commit theo Conventional Commits. Chi tiết: [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
+
+---
+
+## 3. LỘ TRÌNH (Roadmap)
+
+### Giai đoạn 0 — Khung monorepo
+- `package.json` gốc (scripts `dev:*`, `build`, `typecheck`), `tsconfig.base.json`, `.gitignore`, `.npmrc`, `git init`.
+
+### Giai đoạn 1 — `@pos/shared-types`
+- Models: `Product` (SKU, serial/IMEI, bảo hành tháng, giá nhập/bán), `Category`, `Customer`, `Order`/`OrderItem`, `Payment` (cash / VietQR), `WarrantyTicket`, `ServiceTicket` (sửa chữa), `StockMovement`.
+- Sync: mọi bản ghi có `id` (UUID tạo ở client), `updatedAt`, `deletedAt`, `version`; type `SyncPushRequest`, `SyncPullResponse`.
+- Event webhook: `BankTransferEvent`.
+
+### Giai đoạn 2 — Desktop (Electron + React + SQLite) — ưu tiên cao nhất
+1. Scaffold electron-vite + React + TS; SQLite dùng `node:sqlite` có sẵn trong Electron (không cần build native), IPC typed qua preload.
+2. Migrations SQLite; CRUD sản phẩm/kho, quét mã vạch.
+3. Màn hình bán hàng: giỏ hàng, chiết khấu, thanh toán tiền mặt.
+4. VietQR: sinh QR động theo chuẩn EMVCo/NAPAS (mã ngân hàng + STK + số tiền + nội dung = mã đơn).
+5. In bill K80 qua ESC/POS (USB/LAN), có in QR trên bill.
+6. Phiếu bảo hành theo serial, phiếu nhận máy sửa chữa.
+7. Auto-update: `electron-updater`.
+
+### Giai đoạn 3 — Backend (Express + Postgres)
+1. Auth thiết bị/nhân viên (JWT).
+2. Sync API: `POST /sync/push`, `GET /sync/pull?since=` — last-write-wins theo `updatedAt`/`version`.
+3. Webhook ngân hàng (SePay/Casso): xác thực chữ ký, khớp nội dung CK ↔ mã đơn, đẩy realtime xuống desktop (WebSocket).
+4. Desktop nhận event → đánh dấu đơn đã thanh toán + TTS đọc "Đã nhận X đồng".
+
+### Giai đoạn 4 — Web (Next.js)
+- Landing page cửa hàng; Admin dashboard: doanh thu, tồn kho, bảo hành, nhân viên/thiết bị.
+
+### Giai đoạn 5 — Vận hành
+- Backup SQLite tự động, đóng gói installer Windows, log lỗi, CI build.
+
+---
+
+## 4. NHẬT KÝ TIẾN ĐỘ
+- 2026-10-03: Tạo HANDOVER.md, khung monorepo (Giai đoạn 0) và `@pos/shared-types` (Giai đoạn 1, build OK). `git init` xong, chưa commit.
+  - Lưu ý: `C:\Users\TCOM\package.json` có field `packageManager` (yarn) → root repo phải giữ `"packageManager": "pnpm@..."` thì pnpm mới chạy.
+- 2026-10-03: Giai đoạn 2 bước 1–2 xong — `apps/desktop` (Electron 44, electron-vite 5, Vite 7, React 19).
+  - SQLite: `node:sqlite` (Node 24 trong Electron), WAL, migration theo `PRAGMA user_version` ở `src/main/db/migrations.ts` (chỉ thêm, không sửa migration cũ). DB tại `%APPDATA%/<app>/pos.sqlite`.
+  - IPC: khai báo `PosApi` + `IPC_CHANNELS` ở `src/shared/ipc.ts` → handler ở `src/main/ipc.ts` → preload tự map vào `window.pos`. Lỗi trả về dạng `{ok:false,error}`.
+  - Mọi thay đổi tồn kho đi qua `createStockMovement()` (`src/main/repos/stock.ts`). Xoá = xoá mềm. Cột `dirty` đánh dấu bản ghi chưa đồng bộ.
+  - Màn Sản phẩm & Kho: tìm/quét mã vạch (F2), thêm (F3), sửa (nhấp đúp), xoá, danh mục, thông số kỹ thuật. Đã smoke test qua CDP.
+  - Lưu ý: nếu chạy Electron từ tiến trình con của VS Code, biến `ELECTRON_RUN_AS_NODE=1` bị kế thừa → app chạy như Node và crash; bỏ biến này khi chạy.
+  - Tiếp theo: bước 3 — migration đơn hàng/khách hàng + màn hình Bán hàng (giỏ hàng, thanh toán tiền mặt), nhập kho theo serial.
