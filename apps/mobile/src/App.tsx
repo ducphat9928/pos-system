@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Menu, ReceiptText, ShoppingCart } from 'lucide-react';
-import { Alert, Button } from '@pos/ui';
+import { Alert, Button, useToast } from '@pos/ui';
 import type { LicenseState, ShopSettings } from '@shared/ipc';
 import { pos, posEvents, workerReady } from './api';
 import type { PosUser } from './rpc';
@@ -9,6 +9,10 @@ import { LoginScreen } from './screens/LoginScreen';
 import { OrdersScreen } from './screens/OrdersScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { SalesScreen } from './screens/SalesScreen';
+import { rememberedServer, takeZaloParams } from './zalo';
+
+/** Vừa quay về từ Zalo (?zalo_ticket= / zalo_error / zalo_linked) — đọc một lần lúc mở trang. */
+const zaloReturn = takeZaloParams();
 
 /** Trình duyệt thiếu thứ app cần (OPFS, Worker module) → báo rõ thay vì màn trắng. */
 function unsupportedReason(): string | null {
@@ -31,6 +35,8 @@ const TABS: { id: Tab; label: string; icon: typeof ShoppingCart }[] = [
 export function App() {
   const [fatal, setFatal] = useState<string | null>(unsupportedReason);
   const [license, setLicense] = useState<LicenseState | null>(null);
+  const [zaloError, setZaloError] = useState<string | null>(zaloReturn.error);
+  const toast = useToast();
 
   const reload = useCallback(async () => setLicense(await pos.license.get()), []);
 
@@ -38,14 +44,27 @@ export function App() {
     if (fatal) return;
     workerReady.then(
       () => {
-        void reload();
+        if (zaloReturn.ticket) {
+          const ticket = zaloReturn.ticket;
+          zaloReturn.ticket = null; // StrictMode chạy effect hai lần — ticket chỉ dùng được một lần
+          void pos.license
+            .zaloRedeem(ticket, rememberedServer())
+            .then(setLicense, (err: Error) => {
+              setZaloError(err.message);
+              void reload();
+            });
+        } else void reload();
+        if (zaloReturn.linked) {
+          zaloReturn.linked = false;
+          toast.success('Đã liên kết Zalo');
+        }
         // Xin trình duyệt giữ dữ liệu, không tự xoá khi máy đầy bộ nhớ
         void navigator.storage.persist?.().catch(() => undefined);
       },
       (err: Error) => setFatal(err.message),
     );
     return posEvents.onLicenseChanged(() => void reload());
-  }, [fatal, reload]);
+  }, [fatal, reload, toast]);
 
   if (fatal) {
     return (
@@ -58,7 +77,7 @@ export function App() {
     );
   }
   if (!license) return <div className="m-center m-muted">Đang mở dữ liệu…</div>;
-  if (license.status !== 'active') return <LoginScreen license={license} onDone={setLicense} />;
+  if (license.status !== 'active') return <LoginScreen license={license} onDone={setLicense} initialError={zaloError} />;
   return <Shell license={license} onLicense={setLicense} />;
 }
 

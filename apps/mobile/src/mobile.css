@@ -517,3 +517,38 @@ button.m-list__row {
   text-align: center;
   font-size: 14px;
 }
+
+/* Đăng nhập Zalo (bước Z2) */
+.m-login__alt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.m-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.m-or::before,
+.m-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.m-zalo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 6px;
+  background: #0068ff;
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}

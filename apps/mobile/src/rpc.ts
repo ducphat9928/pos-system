@@ -24,6 +24,12 @@ export interface MobileApi {
     login(email: string, password: string, serverUrl?: string): Promise<LicenseState>;
     logout(): Promise<LicenseState>;
     user(): Promise<PosUser | null>;
+    /** Đăng nhập Zalo: đường dẫn cấp quyền (quay về returnTo kèm ?zalo_ticket=) và đổi ticket lấy license. */
+    zaloLoginUrl(returnTo: string, serverUrl?: string): Promise<string>;
+    zaloRedeem(ticket: string, serverUrl?: string): Promise<LicenseState>;
+    zaloLinkUrl(returnTo: string): Promise<string>;
+    zaloLinkStatus(): Promise<{ linked: boolean; name?: string | null }>;
+    zaloUnlink(): Promise<void>;
   };
   app: {
     info(): Promise<{ version: string; deviceId: string }>;
@@ -44,7 +50,7 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   bank: ['status', 'poke'],
   reports: ['sales', 'day'],
   returns: ['returnable', 'list', 'create'],
-  license: ['get', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
+  license: ['get', 'login', 'logout', 'user', 'zaloLoginUrl', 'zaloRedeem', 'zaloLinkUrl', 'zaloLinkStatus', 'zaloUnlink', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   app: ['info', 'exportDb'],
 };
 

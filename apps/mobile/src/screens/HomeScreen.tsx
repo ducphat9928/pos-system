@@ -5,6 +5,7 @@ import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shar
 import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
+import { ZaloLinkCard } from './ZaloLinkCard';
 
 type Active = Extract<LicenseState, { status: 'active' }>;
 
@@ -112,6 +113,8 @@ export function HomeScreen({
             </Stack>
           )}
         </Card>
+
+        {user && <ZaloLinkCard serverUrl={license.serverUrl} />}
 
         <ShopSettingsCard settings={settings} onSaved={onSettings} />
 

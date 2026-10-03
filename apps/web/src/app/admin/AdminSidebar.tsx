@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarOff, Cpu, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
+import { CalendarOff, Cpu, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
 import { Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
 import { logout } from '../actions';
@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/plans', label: 'Gói cước', icon: Package },
   { href: '/admin/holidays', label: 'Kỳ nghỉ', icon: CalendarOff },
   { href: '/admin/users', label: 'Tài khoản', icon: Users },
+  { href: '/admin/integrations', label: 'Tích hợp', icon: Plug },
 ];
 
 const ROLE_LABEL = { super_admin: 'Quản trị', technician: 'Kỹ thuật viên' } as const;

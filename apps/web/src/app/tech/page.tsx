@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert, Badge, Card } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backend, getToken } from '@/lib/backend';
+import { ZaloLinkCard, ZaloNotice } from '@/components/ZaloButtons';
+import { zaloApps, zaloCall, type ZaloLink } from '@/lib/zalo';
 import { DEVICE_STATUS, type Device } from '@/lib/types';
 import { ScanBox } from './ScanBox';
 
@@ -32,8 +34,11 @@ function DeviceList({ devices, empty }: { devices: Device[]; empty: string }) {
   );
 }
 
-export default async function TechHome({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const q = ((await searchParams).q ?? '').trim();
+type Params = { q?: string; zalo_error?: string; zalo_linked?: string; zalo_unlinked?: string };
+
+export default async function TechHome({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+  const q = (params.q ?? '').trim();
   if (q) {
     const found = await backend<Device[]>(`/admin/devices?search=${encodeURIComponent(q)}&limit=20`);
     const exact = found.filter((d) => d.serial === q.toUpperCase());
@@ -48,12 +53,15 @@ export default async function TechHome({ searchParams }: { searchParams: Promise
     );
   }
 
-  const [repairing, alerts] = await Promise.all([
+  const [repairing, alerts, zalo] = await Promise.all([
     backend<Device[]>('/admin/devices?status=repairing&limit=100'),
     backend<{ longRepairs: Device[]; warrantyEnding: Device[] }>('/admin/devices/alerts'),
+    zaloApps(),
   ]);
+  const link = zalo.tech ? await zaloCall<ZaloLink>('/auth/zalo/link?app=tech', { token: await getToken() }).catch(() => null) : null;
   return (
     <div className="stack" style={{ gap: 16 }}>
+      <ZaloNotice params={params} />
       <ScanBox initial="" />
       {alerts.longRepairs.length > 0 && <Alert tone="warning">{alerts.longRepairs.length} máy bảo hành quá 7 ngày chưa trả shop.</Alert>}
       <Card title={`Đang bảo hành · ${repairing.length}`}>
@@ -64,6 +72,7 @@ export default async function TechHome({ searchParams }: { searchParams: Promise
           <DeviceList devices={alerts.warrantyEnding} empty="" />
         </Card>
       )}
+      {link && <ZaloLinkCard app="tech" link={link} next="/tech" />}
     </div>
   );
 }

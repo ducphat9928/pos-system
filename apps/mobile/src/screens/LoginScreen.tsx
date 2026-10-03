@@ -2,18 +2,28 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Field, Input, Stack } from '@pos/ui';
 import type { LicenseState } from '@shared/ipc';
 import { pos } from '../api';
+import { rememberServer, returnUrl, zaloEnabled } from '../zalo';
 
 /**
- * Đăng nhập bằng tài khoản Cổng chủ shop (chủ shop) hoặc tài khoản thu ngân chủ shop tạo.
+ * Đăng nhập bằng tài khoản Cổng chủ shop (chủ shop) hoặc tài khoản thu ngân chủ shop tạo, hoặc bằng Zalo đã liên kết.
  * Máy chủ tự kích hoạt điện thoại này — tính vào số máy của gói (giống một máy tính tiền).
  */
-export function LoginScreen({ license, onDone }: { license: Exclude<LicenseState, { status: 'active' }>; onDone: (s: LicenseState) => void }) {
+export function LoginScreen({
+  license,
+  onDone,
+  initialError = null,
+}: {
+  license: Exclude<LicenseState, { status: 'active' }>;
+  onDone: (s: LicenseState) => void;
+  initialError?: string | null;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [server, setServer] = useState(license.serverUrl);
   const [showServer, setShowServer] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'password' | 'zalo' | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+  const [zalo, setZalo] = useState(false);
 
   // Máy chưa từng đăng nhập (địa chỉ mặc định) → lấy địa chỉ backend do web cấu hình
   useEffect(() => {
@@ -24,16 +34,38 @@ export function LoginScreen({ license, onDone }: { license: Exclude<LicenseState
       .catch(() => undefined);
   }, [license]);
 
+  // Nút Zalo chỉ hiện khi Admin đã bật đăng nhập Zalo cho app bán hàng
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => void zaloEnabled(server).then((on) => !cancelled && setZalo(on)), 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [server]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setBusy('password');
     setError(null);
     try {
       onDone(await pos.license.login(email, password, server));
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  async function withZalo() {
+    setBusy('zalo');
+    setError(null);
+    try {
+      rememberServer(server);
+      location.href = await pos.license.zaloLoginUrl(returnUrl(), server);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(null);
     }
   }
 
@@ -61,11 +93,23 @@ export function LoginScreen({ license, onDone }: { license: Exclude<LicenseState
             </button>
           )}
           {error && <Alert>{error}</Alert>}
-          <Button type="submit" size="lg" block loading={busy}>
+          <Button type="submit" size="lg" block loading={busy === 'password'} disabled={!!busy}>
             Đăng nhập
           </Button>
         </Stack>
       </form>
+      {zalo && (
+        <div className="m-login__alt">
+          <div className="m-or">hoặc</div>
+          <Button variant="secondary" size="lg" block loading={busy === 'zalo'} disabled={!!busy} onClick={() => void withZalo()}>
+            <span className="m-zalo-mark" aria-hidden>
+              Z
+            </span>
+            Đăng nhập bằng Zalo
+          </Button>
+          <p className="m-muted m-small">Zalo cần được liên kết trước: đăng nhập bằng email một lần, vào Thêm → Liên kết Zalo.</p>
+        </div>
+      )}
     </div>
   );
 }
