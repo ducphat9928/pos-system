@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BarChart3, Menu, ReceiptText, ShoppingCart } from 'lucide-react';
 import { Alert, Button } from '@pos/ui';
-import type { LicenseState } from '@shared/ipc';
+import type { LicenseState, ShopSettings } from '@shared/ipc';
 import { pos, posEvents, workerReady } from './api';
+import type { PosUser } from './rpc';
 import { HomeScreen } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
+import { OrdersScreen } from './screens/OrdersScreen';
+import { ReportScreen } from './screens/ReportScreen';
+import { SalesScreen } from './screens/SalesScreen';
 
 /** Trình duyệt thiếu thứ app cần (OPFS, Worker module) → báo rõ thay vì màn trắng. */
 function unsupportedReason(): string | null {
@@ -13,6 +18,15 @@ function unsupportedReason(): string | null {
   }
   return null;
 }
+
+type Tab = 'sell' | 'orders' | 'report' | 'more';
+
+const TABS: { id: Tab; label: string; icon: typeof ShoppingCart }[] = [
+  { id: 'sell', label: 'Bán hàng', icon: ShoppingCart },
+  { id: 'orders', label: 'Đơn hàng', icon: ReceiptText },
+  { id: 'report', label: 'Báo cáo', icon: BarChart3 },
+  { id: 'more', label: 'Thêm', icon: Menu },
+];
 
 export function App() {
   const [fatal, setFatal] = useState<string | null>(unsupportedReason);
@@ -45,5 +59,42 @@ export function App() {
   }
   if (!license) return <div className="m-center m-muted">Đang mở dữ liệu…</div>;
   if (license.status !== 'active') return <LoginScreen license={license} onDone={setLicense} />;
-  return <HomeScreen license={license} onChange={setLicense} />;
+  return <Shell license={license} onLicense={setLicense} />;
+}
+
+function Shell({ license, onLicense }: { license: Extract<LicenseState, { status: 'active' }>; onLicense: (s: LicenseState) => void }) {
+  const [tab, setTab] = useState<Tab>('sell');
+  const [settings, setSettings] = useState<ShopSettings | null>(null);
+  const [user, setUser] = useState<PosUser | null>(null);
+
+  useEffect(() => {
+    void pos.license.user().then(setUser);
+    void pos.settings.get().then((s) =>
+      // Máy mới: tên in trên bill lấy tạm tên cửa hàng đăng ký
+      setSettings(s.shopName ? s : { ...s, shopName: license.claims.tenant.name }),
+    );
+  }, [license.claims.tenant.name]);
+
+  if (!settings) return <div className="m-center m-muted">Đang tải…</div>;
+  // Máy kích hoạt bằng mã (không có người đăng nhập) coi như chủ shop
+  const isOwner = !user || user.role === 'owner';
+
+  return (
+    <div className="m-shell">
+      <main className="m-shell__main">
+        {tab === 'sell' && <SalesScreen settings={settings} canSell={license.canSell} />}
+        {tab === 'orders' && <OrdersScreen settings={settings} />}
+        {tab === 'report' && <ReportScreen isOwner={isOwner} />}
+        {tab === 'more' && <HomeScreen license={license} onChange={onLicense} settings={settings} onSettings={setSettings} />}
+      </main>
+      <nav className="m-tabs">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" className={tab === t.id ? 'm-tabs__item m-tabs__item--on' : 'm-tabs__item'} onClick={() => setTab(t.id)}>
+            <t.icon size={22} />
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
 }

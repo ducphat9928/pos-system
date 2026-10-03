@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LogOut, RefreshCw } from 'lucide-react';
 import { Alert, Badge, Button, Card, formatVnd, Stack, Stat, useToast } from '@pos/ui';
-import type { LicenseState, SalesSummary, SyncStatus } from '@shared/ipc';
+import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shared/ipc';
 import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
+import { ShopSettingsCard } from './ShopSettingsCard';
 
 type Active = Extract<LicenseState, { status: 'active' }>;
 
@@ -15,8 +16,18 @@ function startOfToday(): string {
 
 const timeAgo = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : 'chưa');
 
-/** Màn hình đầu sau đăng nhập (bước M2): cửa hàng, người dùng, đồng bộ, doanh thu hôm nay. Màn bán hàng ở bước M3. */
-export function HomeScreen({ license, onChange }: { license: Active; onChange: (s: LicenseState) => void }) {
+/** Tab "Thêm": cửa hàng, người dùng, đồng bộ, doanh thu hôm nay, thông tin in bill / tài khoản ngân hàng, đăng xuất. */
+export function HomeScreen({
+  license,
+  onChange,
+  settings,
+  onSettings,
+}: {
+  license: Active;
+  onChange: (s: LicenseState) => void;
+  settings: ShopSettings;
+  onSettings: (s: ShopSettings) => void;
+}) {
   const toast = useToast();
   const [user, setUser] = useState<PosUser | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
@@ -101,6 +112,8 @@ export function HomeScreen({ license, onChange }: { license: Active; onChange: (
             </Stack>
           )}
         </Card>
+
+        <ShopSettingsCard settings={settings} onSaved={onSettings} />
 
         <p className="m-muted m-small">
           {c.plan ? `Gói ${c.plan.name}` : 'Chưa có gói'}

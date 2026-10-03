@@ -3,7 +3,7 @@
  * Giao diện gọi qua postMessage (src/api.ts); kết quả / lỗi trả về theo id.
  */
 import { initSqlite, exportDatabaseFile } from './shims/sqlite';
-import { getDeviceId, openDatabase } from '../../../desktop/src/main/db/database';
+import { getDb, getDeviceId, nowIso, openDatabase } from '../../../desktop/src/main/db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers } from '../../../desktop/src/main/repos/customers';
@@ -87,6 +87,7 @@ const handlers: Handlers = {
     get: getLicenseState,
     login: async (email: string, password: string, serverUrl?: string) => {
       const s = await login(email, password, serverUrl);
+      applyUserToStaff();
       pokeSync(); // đăng nhập xong → kéo dữ liệu của shop về ngay
       return s;
     },
@@ -106,12 +107,26 @@ const handlers: Handlers = {
   },
 };
 
+/**
+ * Đơn ghi theo nhân viên mặc định của máy (repos/staff.ts). Máy đăng nhập bằng tài khoản → đặt tên/vai trò
+ * nhân viên đó theo người đăng nhập, để bill và báo cáo hiện đúng thu ngân (bản ghi staff đồng bộ như thường).
+ */
+function applyUserToStaff(): void {
+  const user = currentUser();
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = 'default_staff_id'").get() as { value: string } | undefined;
+  if (!user || !row) return;
+  getDb()
+    .prepare('UPDATE staff SET name = ?, role = ?, updated_at = ?, version = version + 1, device_id = ?, dirty = 1 WHERE id = ? AND (name <> ? OR role <> ?)')
+    .run(user.name, user.role, nowIso(), getDeviceId(), row.value, user.name, user.role);
+}
+
 const post = (m: WorkerMessage) => (self as unknown as { postMessage(m: unknown): void }).postMessage(m);
 
 const ready = (async () => {
   await initSqlite();
   openDatabase(DB_PATH);
   ensureDefaultStaff();
+  applyUserToStaff();
   startLicenseAutoRefresh();
   startBankFeed();
   startRealtime();
