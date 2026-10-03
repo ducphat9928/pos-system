@@ -45,13 +45,14 @@ const EMPTY: ProductInput = {
 };
 
 function toInput(p: Product): ProductInput {
-  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs } = p;
-  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs };
+  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches } = p;
+  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches };
 }
 
 export function ProductFormModal({ product, categories, onCategoryCreated, onClose, onSaved }: Props) {
   const toast = useToast();
   const serialAllowed = useFeature('serialTracking');
+  const batchAllowed = useFeature('batchExpiry');
   const [form, setForm] = useState<ProductInput>(product ? toInput(product) : EMPTY);
   const [specs, setSpecs] = useState<[string, string][]>(Object.entries(product?.specs ?? {}));
   const [initialQty, setInitialQty] = useState(0);
@@ -229,7 +230,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           <Field label="Cảnh báo khi tồn ≤">
             <NumberInput value={form.minStockQty} onChange={(v) => set('minStockQty', v)} />
           </Field>
-          {!product && form.trackingMode === 'quantity' && (
+          {!product && form.trackingMode === 'quantity' && !form.trackBatches && (
             <Field label="Tồn kho ban đầu">
               <NumberInput value={initialQty} onChange={setInitialQty} />
             </Field>
@@ -237,6 +238,13 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
         </FormGrid>
 
         <Checkbox checked={form.isActive} onChange={(v) => set('isActive', v)} label="Đang kinh doanh (hiện khi bán hàng)" />
+        {form.trackingMode === 'quantity' && (batchAllowed || form.trackBatches) && (
+          <Checkbox
+            checked={!!form.trackBatches}
+            onChange={(v) => set('trackBatches', v)}
+            label="Quản lý theo lô / hạn dùng — nhập kho kèm hạn dùng, bán tự trừ lô hết hạn trước, không bán hàng hết hạn"
+          />
+        )}
 
         <Stack gap={8}>
           <span className="ui-field__label">Thông số kỹ thuật</span>

@@ -25,7 +25,7 @@ const K = {
 const SELLING_PHASES = new Set(['ok', 'expiring', 'grace']);
 
 // Bản cài đặt địa chỉ máy chủ thật lúc build: MAIN_VITE_DEFAULT_SERVER=https://... pnpm --filter @pos/desktop dist
-const DEFAULT_SERVER = import.meta.env.MAIN_VITE_DEFAULT_SERVER || 'http://localhost:4000';
+const DEFAULT_SERVER = import.meta.env?.MAIN_VITE_DEFAULT_SERVER || 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 10_000;
 /** Giờ máy lùi quá 1 giờ so với mốc đã thấy → coi là chỉnh giờ. */
 const ROLLBACK_TOLERANCE_MS = 60 * 60_000;

@@ -21,6 +21,7 @@ export const SYNC_ENTITIES = [
   'categories',
   'products',
   'product_serials',
+  'product_batches',
   'stock_movements',
   'staff',
   'customers',

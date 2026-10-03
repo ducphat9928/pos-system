@@ -7,6 +7,7 @@ import { getCustomer, normalizePhone } from './customers';
 import { getProduct } from './products';
 import { getSettings } from './settings';
 import { getCurrentStaffId } from './staff';
+import { allocateFefo } from './batches';
 import { createStockMovement, getSerial, setSerialStatus } from './stock';
 
 const MAX_LINES = 200;
@@ -313,15 +314,22 @@ export function checkout(input: CheckoutInput): CheckoutResult {
         meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
         l.lineTotal, l.product.warrantyMonths,
       );
-      createStockMovement({
-        productId: l.product.id,
-        serialId: l.serialId,
-        type: 'sale',
-        qtyChange: -l.item.qty,
-        unitCost: l.unitCost,
-        refId: meta.id,
-        note: code,
-      });
+      // Theo lô: trừ lô hết hạn sớm nhất trước (FEFO), mỗi lô một phiếu kho
+      const parts = l.product.trackBatches
+        ? allocateFefo(l.product.id, l.item.qty, l.product.name, l.product.unit, l.unitCost)
+        : [{ batchId: null, qty: l.item.qty, unitCost: l.unitCost }];
+      for (const part of parts) {
+        createStockMovement({
+          productId: l.product.id,
+          serialId: l.serialId,
+          batchId: part.batchId,
+          type: 'sale',
+          qtyChange: -part.qty,
+          unitCost: part.unitCost,
+          refId: meta.id,
+          note: code,
+        });
+      }
       if (l.serialId) setSerialStatus(l.serialId, 'sold', meta.id);
     }
 
@@ -393,13 +401,29 @@ export function cancelOrder(orderId: ID, reason: string | null = null): OrderDet
     const { order, items, payments } = getPendingOrder(orderId);
     const now = nowIso();
     const db = getDb();
+    // Hoàn kho đúng lô đã trừ lúc bán (một sản phẩm có thể đã trừ nhiều lô)
+    const saleParts = db
+      .prepare(
+        `SELECT product_id, batch_id, SUM(-qty_change) AS qty, MAX(unit_cost) AS unit_cost FROM stock_movements
+         WHERE ref_id = ? AND type = 'sale' AND batch_id IS NOT NULL AND deleted_at IS NULL GROUP BY product_id, batch_id`,
+      )
+      .all(order.id) as { product_id: string; batch_id: string; qty: number; unit_cost: number }[];
+    const batchedQty = new Map<string, number>();
+    for (const p of saleParts) {
+      createStockMovement({ productId: p.product_id, batchId: p.batch_id, type: 'return', qtyChange: p.qty, unitCost: p.unit_cost, refId: order.id, note: `Huỷ ${order.code}` });
+      batchedQty.set(p.product_id, (batchedQty.get(p.product_id) ?? 0) + p.qty);
+    }
     for (const item of items) {
+      // Phần đã hoàn theo lô ở trên thì không hoàn lần nữa
+      const already = Math.min(batchedQty.get(item.productId) ?? 0, item.qty);
+      if (already > 0) batchedQty.set(item.productId, (batchedQty.get(item.productId) ?? 0) - already);
+      if (already === item.qty) continue;
       const serial = item.serialId ? getSerial(item.serialId) : null;
       createStockMovement({
         productId: item.productId,
         serialId: item.serialId,
         type: 'return',
-        qtyChange: item.qty,
+        qtyChange: item.qty - already,
         unitCost: serial?.costPrice ?? getProduct(item.productId)?.costPrice ?? 0,
         refId: order.id,
         note: `Huỷ ${order.code}`,

@@ -341,6 +341,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] K4 Log lỗi & sao lưu SQLite tự động trên desktop (giữ 7 bản, xuất log gửi hỗ trợ) — `feat/desktop-ops`
 - [ ] **I** Ngành F&B / Spa: sơ đồ bàn, order tại bàn, phiếu bếp, KDS, định lượng, hoa hồng thợ — sau khi bản Bán lẻ có khách trả tiền ổn định
 - [ ] **J** Lô / hạn dùng, Zalo OA
+  - [x] Lô / hạn dùng (`batchExpiry`): nhập kho theo lô + hạn, bán FEFO, chặn bán hàng hết hạn, cảnh báo 30 ngày — `feat/desktop-batch-expiry`
+  - [ ] Zalo OA: shop gửi tin cho khách của shop (cần thiết kế riêng)
 
 ---
 

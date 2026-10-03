@@ -1099,6 +1099,14 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     assert.equal(pa.body.rows.find((r: any) => r.data.id === 'p1').data.name, 'RAM 16GB DDR5');
   });
 
+  test('lô / hạn dùng (product_batches) đồng bộ được giữa các máy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const r = await call(a, 'POST', '/sync/push', { entity: 'product_batches', rows: [row(a, 'lot1', { product_id: 'p1', batch_no: 'L01', expiry_date: '2027-01-01' })] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows.filter((x: any) => x.entity === 'product_batches');
+    assert.deepEqual(pulled.map((x: any) => x.data.batch_no), ['L01']);
+  });
+
   test('phân trang: limit nhỏ → hasMore, con trỏ theo seq', async () => {
     const [a, b] = dev as [typeof other, typeof other];
     const rows = Array.from({ length: 5 }, (_, i) => row(a, `c${i}`, { name: `Khách ${i}` }));

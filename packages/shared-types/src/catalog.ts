@@ -31,6 +31,19 @@ export interface Product extends SyncMeta {
   isActive: boolean;
   /** Thông số kỹ thuật tự do: socket, chipset, dung lượng... */
   specs: Record<string, string>;
+  /** Quản lý theo lô / hạn dùng (chỉ với trackingMode 'quantity', gói có batchExpiry). Bán tự trừ lô hết hạn trước (FEFO). */
+  trackBatches: boolean;
+}
+
+/** Lô hàng của sản phẩm quản lý theo hạn dùng. Số lượng còn lại = tổng stock_movements của lô. */
+export interface ProductBatch extends SyncMeta {
+  productId: ID;
+  /** Số lô in trên bao bì; bỏ trống khi không có. */
+  batchNo: string | null;
+  /** Hạn dùng dạng YYYY-MM-DD. */
+  expiryDate: string;
+  costPrice: VND;
+  receivedAt: ISODateString;
 }
 
 export type SerialStatus = 'in_stock' | 'sold' | 'warranty' | 'returned' | 'defective';
@@ -50,6 +63,8 @@ export type StockMovementType = 'purchase' | 'sale' | 'return' | 'adjustment' | 
 export interface StockMovement extends SyncMeta {
   productId: ID;
   serialId: ID | null;
+  /** Lô hàng (sản phẩm quản lý theo hạn dùng). */
+  batchId: ID | null;
   type: StockMovementType;
   /** Dương = nhập, âm = xuất. */
   qtyChange: number;
