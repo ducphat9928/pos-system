@@ -6,6 +6,7 @@ import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
 import { billingRouter } from './modules/billing.js';
 import { posRouter } from './modules/pos.js';
+import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
 import { tenantsRouter } from './modules/tenants.js';
 
@@ -30,6 +31,7 @@ export function createApp() {
   app.use('/admin', activationRouter);
   app.use('/admin', billingRouter);
   app.use('/pos', posRouter);
+  app.use('/webhooks', webhooksRouter);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));
   app.use(errorHandler);

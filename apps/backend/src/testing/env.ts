@@ -1,0 +1,8 @@
+/**
+ * Biến môi trường cho kiểm thử — import ĐẦU TIÊN trong file test, trước config.ts.
+ * process.loadEnvFile không ghi đè biến đã có → các giá trị này thắng .env, test chạy giống nhau trên mọi máy.
+ */
+process.env['SEPAY_API_KEY'] = 'test-sepay-key-0123456789';
+process.env['BILLING_BANK_BIN'] = '970436';
+process.env['BILLING_ACCOUNT_NO'] = '0000111122';
+process.env['BILLING_ACCOUNT_NAME'] = 'POS TEST';

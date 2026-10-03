@@ -20,6 +20,8 @@ const schema = z.object({
   BILLING_BANK_BIN: z.string().regex(/^(\d{6})?$/, 'BILLING_BANK_BIN là mã BIN 6 số').default(''),
   BILLING_ACCOUNT_NO: z.string().regex(/^([0-9A-Za-z]{4,19})?$/, 'BILLING_ACCOUNT_NO không hợp lệ').default(''),
   BILLING_ACCOUNT_NAME: z.string().default(''),
+  // API key webhook SePay (đặt trong my.sepay.vn → Webhook → "Xác thực: API Key"). Bỏ trống = tắt webhook.
+  SEPAY_API_KEY: z.string().default(''),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });
