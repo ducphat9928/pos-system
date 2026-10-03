@@ -95,3 +95,26 @@ label.checkbox input { width: auto; }
 .specs legend { color: var(--muted); font-size: 13px; padding: 0 4px; }
 .actions { display: flex; gap: 8px; margin-top: 20px; }
 .spacer { flex: 1; }
+
+textarea {
+  border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font: inherit; color: var(--text);
+  width: 100%; resize: vertical;
+}
+textarea.mono { font-family: Consolas, 'Cascadia Mono', monospace; }
+textarea:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+.subtle { color: var(--muted); font-size: 13px; font-weight: normal; }
+.success { background: #dafbe1; color: #116329; border: 1px solid #aceebb; border-radius: 6px; padding: 8px 12px; margin: 12px 0; }
+button.small { padding: 3px 10px; font-size: 13px; }
+.row-actions { text-align: right; width: 1%; }
+.pos { color: #116329; }
+.neg { color: var(--danger); }
+.tabs { display: flex; gap: 4px; margin: 20px 0 8px; border-bottom: 1px solid var(--border); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+.tabs button.active { border-bottom-color: var(--primary); color: var(--text); font-weight: 600; }
+.table-wrap.small { max-height: 260px; }
+.table-wrap.small th, .table-wrap.small td { padding: 6px 10px; font-size: 13px; }
+.tag.status-in_stock { background: #dafbe1; color: #116329; }
+.tag.status-sold { background: #eceff2; color: var(--muted); }
+.tag.status-warranty, .tag.status-defective { background: #fff1e5; color: var(--warn); }
+.tag.status-returned { background: #ddeaff; color: var(--primary); }
+.tag.flush { margin-left: 0; }

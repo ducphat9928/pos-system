@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Category, Product } from '@pos/shared-types';
 import { ProductForm } from '../components/ProductForm';
+import { StockModal } from '../components/StockModal';
 import { formatVnd } from '../lib/money';
 
 type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
@@ -10,8 +11,10 @@ export function ProductsPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
+  const [stockFor, setStockFor] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const modalOpen = editing !== null || stockFor !== null;
 
   const reload = useCallback(async () => {
     try {
@@ -34,6 +37,7 @@ export function ProductsPage() {
 
   // F2: về ô tìm kiếm (quét mã vạch); F3: thêm sản phẩm.
   useEffect(() => {
+    if (modalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
         e.preventDefault();
@@ -46,7 +50,7 @@ export function ProductsPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [modalOpen]);
 
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? '—';
 
@@ -87,6 +91,7 @@ export function ProductsPage() {
               <th className="num">Giá bán</th>
               <th className="num">Tồn</th>
               <th className="num">BH</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -108,11 +113,16 @@ export function ProductsPage() {
                   {p.stockQty} {p.unit}
                 </td>
                 <td className="num">{p.warrantyMonths ? `${p.warrantyMonths}T` : '—'}</td>
+                <td className="row-actions">
+                  <button className="small" onClick={() => setStockFor(p)}>
+                    Nhập kho
+                  </button>
+                </td>
               </tr>
             ))}
             {products.length === 0 && (
               <tr>
-                <td colSpan={6} className="empty">
+                <td colSpan={7} className="empty">
                   {search ? 'Không tìm thấy sản phẩm phù hợp.' : 'Chưa có sản phẩm. Bấm F3 để thêm.'}
                 </td>
               </tr>
@@ -129,6 +139,17 @@ export function ProductsPage() {
           onCategoryCreated={(c) => setCategories((prev) => [...prev, c])}
           onClose={() => setEditing(null)}
           onSaved={onSaved}
+        />
+      )}
+
+      {stockFor && (
+        <StockModal
+          product={stockFor}
+          onChanged={() => void reload()}
+          onClose={() => {
+            setStockFor(null);
+            searchRef.current?.focus();
+          }}
         />
       )}
     </div>
