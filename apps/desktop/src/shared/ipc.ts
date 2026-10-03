@@ -293,10 +293,34 @@ export const BANK_EVENT_CHANNEL = 'bank:event';
 /** License vừa được làm mới do máy chủ báo (gia hạn, đổi gói, thu hồi máy). */
 export const LICENSE_CHANGED_CHANNEL = 'license:changed';
 
+/** Trạng thái tự cập nhật thay đổi (main → renderer). */
+export const UPDATE_STATE_CHANNEL = 'update:state';
+
 export interface PosEvents {
   /** Trả về hàm huỷ đăng ký. */
   onBankEvent(cb: (e: BankEventNotice) => void): () => void;
   onLicenseChanged(cb: () => void): () => void;
+  onUpdateState(cb: (s: UpdateState) => void): () => void;
+}
+
+// ---------- Tự cập nhật app (bước K2) ----------
+
+/**
+ * - disabled: bản chạy dev, không tự cập nhật
+ * - idle: chưa có bản mới (hoặc chưa kiểm); `blocked` nêu lý do không kiểm (chưa kích hoạt, gói đang khoá)
+ * - downloading: đang tải nền bản `version`
+ * - ready: đã tải xong — tự cài khi đóng app, hoặc bấm "Cài ngay"
+ */
+export interface UpdateState {
+  status: 'disabled' | 'idle' | 'checking' | 'downloading' | 'ready' | 'error';
+  currentVersion: string;
+  /** Bản mới (khi downloading / ready). */
+  version: string | null;
+  /** 0–100 khi downloading. */
+  percent: number;
+  lastCheckAt: ISODateString | null;
+  error: string | null;
+  blocked: string | null;
 }
 
 // ---------- Đồng bộ cloud (bước H) ----------
@@ -393,6 +417,15 @@ export interface PosApi {
      * để đơn này thanh toán xong kể cả khi vừa chạm mốc khoá — không bao giờ khoá giữa đơn.
      */
     beginSale(): Promise<{ ok: boolean; reason?: string }>;
+    /** Giỏ hàng đã trống (thanh toán xong / xoá giỏ) — hết "đơn đang bán", cho phép cài bản cập nhật. */
+    endSale(): Promise<void>;
+  };
+  update: {
+    state(): Promise<UpdateState>;
+    /** Kiểm bản mới ngay (bình thường tự kiểm lúc mở app + mỗi 6 giờ). */
+    check(): Promise<UpdateState>;
+    /** Đóng app, cài bản đã tải và mở lại. Từ chối khi đang có đơn dở. */
+    installNow(): Promise<void>;
   };
   data: {
     /** Xuất toàn bộ dữ liệu ra một file Excel nhiều sheet (luôn được phép, kể cả khi hết hạn gói). */
@@ -426,7 +459,8 @@ export const IPC_CHANNELS = {
   cashbook: ['list', 'create', 'remove', 'summary'],
   sync: ['status', 'now'],
   bank: ['status', 'poke'],
-  license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale'],
+  license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
+  update: ['state', 'check', 'installNow'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],

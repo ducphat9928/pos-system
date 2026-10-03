@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 /**
  * Biến môi trường cho kiểm thử — import ĐẦU TIÊN trong file test, trước config.ts.
  * process.loadEnvFile không ghi đè biến đã có → các giá trị này thắng .env, test chạy giống nhau trên mọi máy.
@@ -7,3 +11,4 @@ process.env['BILLING_BANK_BIN'] = '970436';
 process.env['BILLING_ACCOUNT_NO'] = '0000111122';
 process.env['BILLING_ACCOUNT_NAME'] = 'POS TEST';
 process.env['SYNC_SETTLE_SECONDS'] = '0';
+process.env['UPDATES_DIR'] = mkdtempSync(join(tmpdir(), 'pos-updates-'));

@@ -5,6 +5,7 @@ import { registerIpc } from './ipc';
 import { startBankFeed } from './bank-feed';
 import { startRealtime } from './realtime';
 import { startSync } from './sync';
+import { startAutoUpdate } from './updater';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
@@ -69,6 +70,7 @@ if (!app.requestSingleInstanceLock()) {
     startBankFeed();
     startRealtime();
     startSync();
+    startAutoUpdate();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

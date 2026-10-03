@@ -31,6 +31,8 @@ const schema = z.object({
   ZNS_TEMPLATE_RENEWAL: z.string().default(''),
   ZNS_TEMPLATE_PAID: z.string().default(''),
   ZNS_TEMPLATE_OVERDUE: z.string().default(''),
+  // Thư mục chứa bản cài desktop cho tự cập nhật (latest.yml + .exe), phục vụ tại /updates. Đường dẫn tương đối tính từ apps/backend.
+  UPDATES_DIR: z.string().default('updates'),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });

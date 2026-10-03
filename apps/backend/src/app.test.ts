@@ -4,6 +4,8 @@
  */
 import './testing/env.js';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
@@ -1464,6 +1466,16 @@ describe('API công khai', () => {
     assert.equal(r.body[0].vertical, 'retail');
     assert.deepEqual(Object.keys(r.body[0]).sort(), ['code', 'description', 'features', 'limits', 'name', 'priceMonthly', 'priceSemiannual', 'priceYearly', 'vertical']);
     assert.equal(r.body.find((p: any) => p.code === 'retail_basic').priceYearly, 990000);
+  });
+
+  test('bản cập nhật desktop: phục vụ latest.yml từ UPDATES_DIR, không cache, không liệt kê thư mục', async () => {
+    writeFileSync(join(config.UPDATES_DIR, 'latest.yml'), 'version: 9.9.9\n');
+    const yml = await fetch(base + '/updates/latest.yml');
+    assert.equal(yml.status, 200);
+    assert.equal(yml.headers.get('cache-control'), 'no-cache');
+    assert.equal(await yml.text(), 'version: 9.9.9\n');
+    assert.equal((await fetch(base + '/updates/')).status, 404);
+    assert.equal((await fetch(base + '/updates/khong-co.exe')).status, 404);
   });
 });
 

@@ -7,7 +7,8 @@ import { createCustomer, searchCustomers } from './repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from './repos/orders';
 import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
-import { activate, applyUnlock, beginSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
+import { activate, applyUnlock, beginSale, endSale, getBilling, getLicenseState, refreshLicense, renew, useSoftLockToday } from './license';
+import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
 import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
@@ -83,6 +84,12 @@ export function registerIpc(dbPath: string): void {
       applyUnlock,
       useSoftLockToday,
       beginSale,
+      endSale,
+    },
+    update: {
+      state: getUpdateState,
+      check: checkForUpdates,
+      installNow: installUpdateNow,
     },
     data: {
       exportExcel,

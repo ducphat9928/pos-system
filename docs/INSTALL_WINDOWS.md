@@ -23,18 +23,33 @@ Kết quả: `apps/desktop/release/<version>/PosLinhKien-Setup-<version>.exe` (~
 
 1. Chạy `PosLinhKien-Setup-<version>.exe`.
 2. Windows SmartScreen báo "Windows protected your PC" (do chưa ký số) → bấm **More info** → **Run anyway**.
-3. Chọn cài cho người dùng hiện tại, chọn thư mục (mặc định `%LOCALAPPDATA%\Programs\POS Linh kiện`) → Cài đặt.
+3. Chọn cài cho người dùng hiện tại, chọn thư mục (mặc định `%LOCALAPPDATA%\Programs\pos-linh-kien`) → Cài đặt.
 4. Mở app từ shortcut Desktop / Start Menu → nhập mã kích hoạt do nhà cung cấp gửi (kiểm địa chỉ máy chủ ở dòng "Máy chủ … · đổi").
 5. Cài đặt (Alt+3): tên cửa hàng, tài khoản ngân hàng, máy in K80; cài giọng đọc Tiếng Việt nếu dùng loa báo tiền.
 
-## 3. Dữ liệu
+## 3. Tự cập nhật (electron-updater)
+
+Máy POS tự kiểm `<máy chủ đã kích hoạt>/updates/latest.yml` lúc mở app (sau 15 giây) và mỗi 6 giờ, chỉ khi gói còn dùng được (dùng thử / đang hoạt động / sắp hết hạn / ân hạn). Có bản mới → tải nền → dải xanh "Đã tải bản mới x.y.z — tự cài khi đóng app" + nút **Cài ngay** (bị chặn khi giỏ hàng đang có món). Thẻ **Phiên bản** trong Cài đặt có nút "Kiểm tra cập nhật".
+
+Phát hành bản mới:
+
+1. Tăng `version` trong `apps/desktop/package.json` (vd 0.1.0 → 0.1.1).
+2. `pnpm dist:desktop`
+3. `pnpm --filter @pos/desktop release:publish [thư mục]` — chép `.exe`, `.blockmap` rồi mới tới `latest.yml` vào thư mục `UPDATES_DIR` của backend (mặc định `apps/backend/updates`, phục vụ tại `/updates`, `latest.yml` không cache).
+
+- Bản cập nhật cài im lặng vào đúng thư mục cũ và tự mở lại app; dữ liệu `%APPDATA%\PosLinhKien` giữ nguyên.
+- Bản chạy dev (`pnpm dev:desktop`) không tự cập nhật.
+- Chưa ký số nên electron-updater không kiểm chữ ký nhà phát hành — chỉ kiểm SHA-512 ghi trong `latest.yml`. Thư mục `UPDATES_DIR` chỉ để người phát hành ghi được.
+
+## 4. Dữ liệu
 
 - CSDL: `%APPDATA%\PosLinhKien\pos.sqlite` (cố định, không phụ thuộc tên app).
 - Gỡ app **không xoá** dữ liệu; cài lại / cài bản mới dùng tiếp dữ liệu cũ.
 - Chuyển máy: Cài đặt → Sao lưu DB, chép file `.sqlite` sang máy mới vào thư mục trên (khi app đang tắt).
 - Bản chạy dev (`pnpm dev:desktop`) dùng thư mục dữ liệu khác, không đụng tới dữ liệu bản cài.
 
-## 4. Kiểm trước khi phát hành
+## 5. Kiểm trước khi phát hành
 
 - [ ] Cài trên máy sạch / Windows Sandbox → kích hoạt → bán 1 đơn → in bill → xuất Excel.
 - [ ] Gỡ app → kiểm `%APPDATA%\PosLinhKien` còn nguyên → cài lại → dữ liệu còn.
+- [ ] Máy đang chạy bản cũ nhận được bản mới (dải "Đã tải bản mới") → Cài ngay → app mở lại đúng phiên bản.
