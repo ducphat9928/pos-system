@@ -14,6 +14,16 @@ export function ActivationScreen() {
   const [busy, setBusy] = useState(false);
   const revoked = license?.status === 'revoked';
 
+  // Chưa kích hoạt thì không vào được Cài đặt → cho xuất log ngay tại đây để gửi hỗ trợ.
+  const exportLogs = async () => {
+    try {
+      const res = await window.pos.ops.exportLogs();
+      if (res.path) await window.pos.data.showInFolder(res.path);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -77,6 +87,11 @@ export function ActivationScreen() {
             <p className="activation__device">
               Mã máy: <span className="mono">{license.deviceId.slice(0, 8)}</span> · cần Internet khi kích hoạt, sau đó dùng được offline
             </p>
+          )}
+          {error && (
+            <button type="button" className="activation__link" onClick={() => void exportLogs()}>
+              Kích hoạt không được? Xuất log gửi hỗ trợ
+            </button>
           )}
         </Stack>
       </form>

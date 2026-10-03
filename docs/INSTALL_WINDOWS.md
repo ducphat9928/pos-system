@@ -44,6 +44,8 @@ Phát hành bản mới:
 ## 4. Dữ liệu
 
 - CSDL: `%APPDATA%\PosLinhKien\pos.sqlite` (cố định, không phụ thuộc tên app).
+- Sao lưu tự động: mỗi ngày 1 bản `%APPDATA%\PosLinhKien\backups\pos-YYYYMMDD.sqlite`, giữ 7 bản (Cài đặt → "Sao lưu tự động & hỗ trợ"). Khôi phục: tắt app, chép bản muốn dùng đè lên `pos.sqlite` (xoá `pos.sqlite-wal`, `pos.sqlite-shm` nếu có).
+- Log lỗi: `%APPDATA%\PosLinhKien\logs\main.log` (xoay vòng 5 file × 1 MB). Khách gửi bằng nút "Xuất log gửi hỗ trợ" (Cài đặt, hoặc ngay màn Kích hoạt khi kích hoạt lỗi).
 - Gỡ app **không xoá** dữ liệu; cài lại / cài bản mới dùng tiếp dữ liệu cũ.
 - Chuyển máy: Cài đặt → Sao lưu DB, chép file `.sqlite` sang máy mới vào thư mục trên (khi app đang tắt).
 - Bản chạy dev (`pnpm dev:desktop`) dùng thư mục dữ liệu khác, không đụng tới dữ liệu bản cài.

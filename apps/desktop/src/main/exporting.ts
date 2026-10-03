@@ -45,7 +45,7 @@ function excelDate(iso: string | null): Date | null {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000);
 }
 
-function stamp(): string {
+export function stamp(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
@@ -69,7 +69,7 @@ function shopSlug(): string {
  * Hộp thoại chọn nơi lưu. Biến môi trường POS_E2E_SAVE_DIR (chỉ dùng khi chạy kiểm thử tự động)
  * bỏ qua hộp thoại và lưu thẳng vào thư mục đó.
  */
-async function askSavePath(defaultName: string, filters: Electron.FileFilter[]): Promise<string | null> {
+export async function askSavePath(defaultName: string, filters: Electron.FileFilter[]): Promise<string | null> {
   const e2eDir = process.env['POS_E2E_SAVE_DIR'];
   if (e2eDir) return join(e2eDir, defaultName);
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -288,6 +288,11 @@ export async function backupDatabase(): Promise<ExportResult> {
   getDb().prepare('VACUUM INTO ?').run(path);
   exportedPaths.add(path);
   return { path };
+}
+
+/** Cho phép "Mở thư mục" với file module khác vừa xuất (vd log hỗ trợ). */
+export function rememberExport(path: string): void {
+  exportedPaths.add(path);
 }
 
 export async function showInFolder(path: string): Promise<void> {

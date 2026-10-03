@@ -6,6 +6,8 @@ import { startBankFeed } from './bank-feed';
 import { startRealtime } from './realtime';
 import { startSync } from './sync';
 import { startAutoUpdate } from './updater';
+import { initLogging } from './logging';
+import { startAutoBackup } from './ops';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 
@@ -45,6 +47,8 @@ function createWindow(): void {
 // Phải đặt trước khi app ready và trước requestSingleInstanceLock.
 if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
 
+initLogging();
+
 // Ô ngày giờ, định dạng số của Chromium theo tiếng Việt (dd/mm/yyyy, 24h).
 app.commandLine.appendSwitch('lang', 'vi');
 
@@ -71,6 +75,7 @@ if (!app.requestSingleInstanceLock()) {
     startRealtime();
     startSync();
     startAutoUpdate();
+    startAutoBackup();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
