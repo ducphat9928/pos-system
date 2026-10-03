@@ -381,6 +381,34 @@ export interface AutoBackupStatus {
   lastError: string | null;
 }
 
+// ---------- Báo cáo doanh thu (bước R) ----------
+
+/** Doanh thu theo khoảng ngày (YYYY-MM-DD, giờ máy), chỉ đơn đã thanh toán. */
+export interface SalesReport {
+  from: string;
+  to: string;
+  orders: number;
+  revenue: VND;
+  /** Giá vốn theo phiếu kho lúc bán. */
+  cost: VND;
+  profit: VND;
+  days: { day: string; orders: number; revenue: VND; cost: VND; profit: VND }[];
+  topProducts: { name: string; qty: number; revenue: VND }[];
+  methods: { method: string; amount: VND }[];
+}
+
+/** Một ngày: mặt hàng đã bán + danh sách đơn. */
+export interface DayReport {
+  date: string;
+  orderCount: number;
+  revenue: VND;
+  cost: VND;
+  profit: VND;
+  /** revenue mặt hàng = tổng dòng (trước giảm giá cả đơn). */
+  items: { productId: ID; name: string; qty: number; revenue: VND; cost: VND; profit: VND }[];
+  orders: { id: ID; code: string; createdAt: ISODateString; total: VND; cost: VND; itemCount: number; method: string | null; customerName: string | null }[];
+}
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -491,6 +519,10 @@ export interface PosApi {
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
+  reports: {
+    sales(from: string, to: string): Promise<SalesReport>;
+    day(date: string): Promise<DayReport>;
+  };
   ops: {
     backupStatus(): Promise<AutoBackupStatus>;
     /** Sao lưu ngay bản của hôm nay (ghi đè bản cùng ngày). */
@@ -517,6 +549,7 @@ export const IPC_CHANNELS = {
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
+  reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 

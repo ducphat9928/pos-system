@@ -12,7 +12,7 @@ git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
 pnpm test:backend               # kỳ vọng 110/110 pass (cần Postgres + apps/backend/.env)
-pnpm test:desktop               # kỳ vọng 13/13 — chạy bằng Node của Electron (node:sqlite)
+pnpm test:desktop               # kỳ vọng 16/16 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
 pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 13/13.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 110/110 test, desktop 16/16.
 
 | Khối | Có gì |
 |---|---|
@@ -86,7 +86,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 6 | ~~**M** Gộp dữ liệu trùng khoá khi đồng bộ~~ ✅ | `fix/sync-unique-merge` | xong |
 | 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
 | 8 | ~~**G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động~~ ✅ | `feat/devices-photos`, `feat/web-tech-mobile` | xong |
-| 9 | **R** Báo cáo doanh thu trên app desktop (lọc khoảng ngày, đã bán theo ngày) | `feat/desktop-reports` | nhỏ |
+| 9 | ~~**R** Báo cáo doanh thu trên app desktop (lọc khoảng ngày, đã bán theo ngày)~~ ✅ | `feat/desktop-reports` | xong |
 | 9b | **Q** In tem mã vạch sản phẩm | `feat/desktop-barcode-labels` | nhỏ |
 | 9c | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
 | 9d | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
