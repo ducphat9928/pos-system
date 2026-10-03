@@ -1,0 +1,47 @@
+import { app, ipcMain } from 'electron';
+import { IPC_CHANNELS, type IpcResult, type PosApi } from '@shared/ipc';
+import { getDeviceId } from './db/database';
+import { createCategory, listCategories } from './repos/categories';
+import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
+
+/** Bỏ Promise ở kiểu trả về: hàm main chạy đồng bộ (node:sqlite là sync). */
+type Handlers = {
+  [G in keyof PosApi]: {
+    [F in keyof PosApi[G]]: PosApi[G][F] extends (...args: infer A) => Promise<infer R>
+      ? (...args: A) => R | Promise<R>
+      : never;
+  };
+};
+
+export function registerIpc(dbPath: string): void {
+  const handlers: Handlers = {
+    products: {
+      list: listProducts,
+      get: getProduct,
+      create: createProduct,
+      update: updateProduct,
+      remove: removeProduct,
+    },
+    categories: {
+      list: listCategories,
+      create: createCategory,
+    },
+    app: {
+      info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),
+    },
+  };
+
+  for (const group of Object.keys(IPC_CHANNELS) as (keyof PosApi)[]) {
+    for (const fn of IPC_CHANNELS[group]) {
+      const handler = (handlers[group] as Record<string, (...args: unknown[]) => unknown>)[fn]!;
+      ipcMain.handle(`${group}:${fn}`, async (_event, ...args: unknown[]): Promise<IpcResult<unknown>> => {
+        try {
+          return { ok: true, data: await handler(...args) };
+        } catch (err) {
+          console.error(`[ipc] ${group}:${fn} failed`, err);
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      });
+    }
+  }
+}
