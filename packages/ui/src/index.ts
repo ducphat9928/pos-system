@@ -15,3 +15,4 @@ export { Card, PageHeader, Row, Segmented, Stack, Stat, TableWrap, Tabs } from '
 export { Modal } from './Modal';
 export { formatVnd, parseVnd } from './money';
 export { ToastProvider, useToast } from './Toast';
+export { VietQrImage } from './VietQrImage';

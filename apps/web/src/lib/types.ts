@@ -112,4 +112,53 @@ export interface ActivationCodeInfo {
   usedBy: string | null;
 }
 
+export type InvoiceStatus = 'open' | 'paid' | 'void';
+
+export interface Invoice {
+  id: string;
+  code: string;
+  tenantId: string;
+  tenantName: string;
+  tenantCode: string;
+  status: InvoiceStatus;
+  source: 'admin' | 'auto' | 'pos';
+  subtotal: number;
+  discount: number;
+  total: number;
+  paidAmount: number;
+  dueDate: string;
+  paidAt: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface InvoiceDetail extends Invoice {
+  items: { id: string; type: string; description: string; qty: number; unitPrice: number; amount: number }[];
+  payments: { id: string; method: 'vietqr' | 'cash' | 'bank_manual'; amount: number; receivedAt: string; note: string | null; recordedBy: string | null; bankTxnId: string | null }[];
+  /** Có khi hoá đơn đang mở và đã cấu hình tài khoản nhận cước. */
+  payment: { bankBin: string; accountNo: string; accountName: string; amount: number; description: string } | null;
+}
+
+export interface BankTransaction {
+  id: string;
+  provider: string;
+  txnId: string;
+  amount: number;
+  description: string;
+  accountNumber: string | null;
+  transactedAt: string;
+  matchedType: 'invoice' | 'pos_order' | 'none' | 'ignored';
+  matchedId: string | null;
+}
+
+export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: 'warning' | 'success' | 'neutral' }> = {
+  open: { label: 'Chờ thanh toán', tone: 'warning' },
+  paid: { label: 'Đã thanh toán', tone: 'success' },
+  void: { label: 'Đã huỷ', tone: 'neutral' },
+};
+
+export const INVOICE_SOURCE = { admin: 'Admin tạo', auto: 'Tự động gia hạn', pos: 'Shop bấm gia hạn' } as const;
+
+export const PAYMENT_METHOD = { vietqr: 'Chuyển khoản (tự động)', cash: 'Tiền mặt', bank_manual: 'Chuyển khoản (ghi tay)' } as const;
+
 export const CYCLE_LABEL = { monthly: 'Tháng', semiannual: '6 tháng', yearly: 'Năm' } as const;

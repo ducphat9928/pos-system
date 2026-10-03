@@ -123,6 +123,63 @@ export async function revokeInstallation(tenantId: string, installationId: strin
   return { ok: true, message: 'Đã thu hồi máy POS' };
 }
 
+// ---------- Hoá đơn cước ----------
+
+/** Đăng ký / đổi gói → tạo hoá đơn, chuyển sang trang hoá đơn để thu tiền. */
+export async function subscribeTenant(tenantId: string, planId: string, billingCycle: string): Promise<ActionResult> {
+  let invoiceId: string;
+  try {
+    invoiceId = (
+      await backend<{ id: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/subscription`, {
+        method: 'POST',
+        body: { planId, billingCycle },
+      })
+    ).id;
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  revalidatePath('/admin/invoices');
+  redirect(`/admin/invoices/${invoiceId}`);
+}
+
+export async function recordInvoicePayment(invoiceId: string, _prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const amount = Number(String(form.get('amount') ?? '').replace(/\D/g, ''));
+  try {
+    await backend(`/admin/invoices/${encodeURIComponent(invoiceId)}/payments`, {
+      method: 'POST',
+      body: { method: String(form.get('method') ?? 'cash'), amount, note: String(form.get('note') ?? '').trim() || undefined },
+    });
+  } catch (err) {
+    return toActionError(err, formValues(form));
+  }
+  revalidatePath(`/admin/invoices/${invoiceId}`);
+  revalidatePath('/admin/invoices');
+  return { ok: true, message: 'Đã ghi nhận tiền' };
+}
+
+export async function voidInvoice(invoiceId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/invoices/${encodeURIComponent(invoiceId)}/void`, { method: 'POST' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/invoices/${invoiceId}`);
+  revalidatePath('/admin/invoices');
+  return { ok: true, message: 'Đã huỷ hoá đơn' };
+}
+
+export async function matchBankTransaction(txnId: string, target: { invoiceId: string } | { ignore: true }): Promise<ActionResult> {
+  try {
+    await backend(`/admin/bank-transactions/${encodeURIComponent(txnId)}/match`, { method: 'POST', body: target });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath('/admin/reconcile');
+  revalidatePath('/admin/invoices');
+  return { ok: true, message: 'invoiceId' in target ? 'Đã gán giao dịch vào hoá đơn' : 'Đã bỏ qua giao dịch' };
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {

@@ -4,9 +4,20 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Badge, Card, PageHeader } from '@pos/ui';
 import { backend, BackendError } from '@/lib/backend';
-import { CYCLE_LABEL, TENANT_STATUS, type ActivationCodeInfo, type Plan, type PosInstallation, type Tenant } from '@/lib/types';
+import { formatVnd } from '@pos/ui/utils';
+import {
+  CYCLE_LABEL,
+  INVOICE_STATUS,
+  TENANT_STATUS,
+  type ActivationCodeInfo,
+  type Invoice,
+  type Plan,
+  type PosInstallation,
+  type Tenant,
+} from '@/lib/types';
 import { EditTenantForm } from './EditTenantForm';
 import { PosDevicesCard } from './PosDevicesCard';
+import { SubscribeButton } from './SubscribeButton';
 
 export const metadata: Metadata = { title: 'Chi tiết cửa hàng' };
 
@@ -28,10 +39,11 @@ export default async function TenantDetailPage({
     if (err instanceof BackendError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [installations, codes, plans] = await Promise.all([
+  const [installations, codes, plans, invoices] = await Promise.all([
     backend<PosInstallation[]>(`/admin/tenants/${tenant.id}/installations`),
     backend<ActivationCodeInfo[]>(`/admin/tenants/${tenant.id}/activation-codes`),
     backend<Plan[]>('/admin/plans'),
+    backend<Invoice[]>(`/admin/invoices?tenantId=${tenant.id}&limit=5`),
   ]);
   const plan = plans.find((p) => p.code === tenant.planCode);
   const status = TENANT_STATUS[tenant.status];
@@ -56,11 +68,21 @@ export default async function TenantDetailPage({
         </Card>
 
         <div className="stack" style={{ gap: 20 }}>
-          <Card title="Gói cước">
+          <Card
+            title="Gói cước"
+            actions={
+              tenant.status !== 'cancelled' && (
+                <SubscribeButton tenantId={tenant.id} plans={plans} currentPlanCode={tenant.planCode} hasPaidPeriod={tenant.status === 'active'} />
+              )
+            }
+          >
             {tenant.planName ? (
               <dl className="kv">
                 <dt>Gói</dt>
-                <dd>{tenant.planName}</dd>
+                <dd>
+                  {tenant.planName}
+                  {tenant.status === 'trial' && ' (dùng thử)'}
+                </dd>
                 <dt>Chu kỳ</dt>
                 <dd>{tenant.billingCycle ? CYCLE_LABEL[tenant.billingCycle] : '—'}</dd>
                 <dt>Hết hạn</dt>
@@ -68,8 +90,24 @@ export default async function TenantDetailPage({
               </dl>
             ) : (
               <p className="muted" style={{ fontSize: 13.5 }}>
-                Chưa đăng ký gói. Lần kích hoạt máy đầu tiên sẽ tự tạo dùng thử 14 ngày. Đăng ký gói & thu tiền có ở bước E.
+                Chưa đăng ký gói. Lần kích hoạt máy đầu tiên sẽ tự tạo dùng thử 14 ngày.
               </p>
+            )}
+            {invoices.length > 0 && (
+              <div style={{ marginTop: 16 }}>
+                <span className="ui-field__label">Hoá đơn gần đây</span>
+                <ul className="invoice-mini">
+                  {invoices.slice(0, 5).map((i) => (
+                    <li key={i.id}>
+                      <Link href={`/admin/invoices/${i.id}`} className="mono">
+                        {i.code}
+                      </Link>
+                      <span className="num">{formatVnd(i.total)}đ</span>
+                      <Badge tone={INVOICE_STATUS[i.status].tone}>{INVOICE_STATUS[i.status].label}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </Card>
           <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />

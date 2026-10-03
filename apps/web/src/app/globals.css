@@ -166,6 +166,22 @@ a.row-link {
   margin-top: 8px;
 }
 
+.invoice-mini {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.invoice-mini li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
 /* Gói cước */
 .plan-grid {
   display: grid;

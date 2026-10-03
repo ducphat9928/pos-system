@@ -3,8 +3,8 @@ import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import type { OrderDetail, ShopSettings } from '@shared/ipc';
 import { findBank } from '@pos/shared-types';
 import { formatVnd } from '@pos/ui';
-import { Button, Modal } from '@pos/ui';
-import { VietQrImage } from './VietQrImage';
+import { Button, Modal, VietQrImage } from '@pos/ui';
+import './vietqr.css';
 
 interface Props {
   /** Đơn đang ở trạng thái chờ chuyển khoản. */
