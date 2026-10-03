@@ -6,6 +6,9 @@
  * - GET  /portal/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD   doanh thu từ dữ liệu máy POS đã đồng bộ (tối đa 366 ngày)
  * - GET  /portal/reports/day?date=YYYY-MM-DD                   một ngày: mặt hàng đã bán + danh sách đơn
  *
+ * - GET/POST /portal/staff, POST /portal/staff/:id/reset-password, POST /portal/staff/:id/active
+ *   chủ shop tạo / cấp lại mật khẩu / khoá tài khoản thu ngân (chỉ đăng nhập app bán hàng)
+ *
  * Admin: GET/POST /admin/tenants/:id/owners, POST /admin/owners/:id/reset-password, POST /admin/owners/:id/active
  */
 import { randomBytes } from 'node:crypto';
@@ -45,8 +48,8 @@ portalRouter.post(
     const f = failures.get(key);
     if (f && f.count >= MAX_FAILS && f.until > Date.now()) throw new HttpError(429, 'Sai mật khẩu quá nhiều lần, thử lại sau 15 phút');
     // tenant_users không bật RLS: tra theo email trước khi biết shop.
-    const r = await pool.query<{ id: string; tenant_id: string; email: string; name: string; password_hash: string; is_active: boolean; must_change_password: boolean }>(
-      'SELECT id, tenant_id, email, name, password_hash, is_active, must_change_password FROM tenant_users WHERE lower(email) = $1',
+    const r = await pool.query<{ id: string; tenant_id: string; email: string; name: string; password_hash: string; is_active: boolean; must_change_password: boolean; role: string }>(
+      'SELECT id, tenant_id, email, name, password_hash, is_active, must_change_password, role FROM tenant_users WHERE lower(email) = $1',
       [key],
     );
     const u = r.rows[0];
@@ -55,6 +58,8 @@ portalRouter.post(
       failures.set(key, { count: cur + 1, until: Date.now() + WINDOW_MS });
       throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
     }
+    // Thu ngân chỉ dùng app bán hàng — không xem doanh thu / hoá đơn cước trên cổng
+    if (u.role !== 'owner') throw new HttpError(403, 'Tài khoản thu ngân chỉ đăng nhập app bán hàng');
     failures.delete(key);
     await pool.query('UPDATE tenant_users SET last_login_at = now() WHERE id = $1', [u.id]);
     const token = await signOwnerToken({ sub: u.id, tenantId: u.tenant_id, email: u.email });
@@ -274,6 +279,68 @@ portalRouter.get(
       return { date, revenue, refunds, orderCount: orders.rowCount ?? 0, items: items.rows, orders: orders.rows };
     });
     res.json(out);
+  }),
+);
+
+// ---------- Chủ shop quản lý nhân viên thu ngân (bước M1) ----------
+
+const staffSelect = `SELECT id, email, name, phone, role, is_active AS "isActive", must_change_password AS "mustChangePassword",
+  last_login_at AS "lastLoginAt", created_at AS "createdAt" FROM tenant_users`;
+
+portalRouter.get(
+  '/staff',
+  route(async (req, res) => {
+    const r = await pool.query(`${staffSelect} WHERE tenant_id = $1 ORDER BY role DESC, created_at`, [req.owner!.tenantId]);
+    res.json(r.rows);
+  }),
+);
+
+portalRouter.post(
+  '/staff',
+  route(async (req, res) => {
+    const b = z
+      .object({
+        email: z.email('Email không hợp lệ'),
+        name: z.string().trim().min(1, 'Nhập tên').max(120),
+        phone: z.string().trim().max(20).nullish(),
+      })
+      .parse(req.body);
+    const dup = await pool.query('SELECT 1 FROM tenant_users WHERE lower(email) = lower($1)', [b.email]);
+    if (dup.rowCount) throw new HttpError(409, 'Email đã có tài khoản');
+    const password = tempPassword();
+    const r = await pool.query<{ id: string }>(
+      "INSERT INTO tenant_users (tenant_id, email, name, phone, password_hash, role) VALUES ($1, $2, $3, $4, $5, 'cashier') RETURNING id",
+      [req.owner!.tenantId, b.email.toLowerCase(), b.name, b.phone ?? null, await hashPassword(password)],
+    );
+    res.status(201).json({ id: r.rows[0]!.id, email: b.email.toLowerCase(), password });
+  }),
+);
+
+/** Chỉ thao tác trên thu ngân của chính shop mình (không đụng tài khoản chủ shop). */
+async function ownCashier(req: Request): Promise<string> {
+  const id = z.uuid().parse(req.params['id']);
+  const r = await pool.query("SELECT 1 FROM tenant_users WHERE id = $1 AND tenant_id = $2 AND role = 'cashier'", [id, req.owner!.tenantId]);
+  if (!r.rowCount) throw notFound('Không tìm thấy nhân viên');
+  return id;
+}
+
+portalRouter.post(
+  '/staff/:id/reset-password',
+  route(async (req, res) => {
+    const id = await ownCashier(req);
+    const password = tempPassword();
+    await pool.query('UPDATE tenant_users SET password_hash = $2, must_change_password = true WHERE id = $1', [id, await hashPassword(password)]);
+    res.json({ password });
+  }),
+);
+
+portalRouter.post(
+  '/staff/:id/active',
+  route(async (req, res) => {
+    const id = await ownCashier(req);
+    const { active } = z.object({ active: z.boolean() }).parse(req.body);
+    await pool.query('UPDATE tenant_users SET is_active = $2 WHERE id = $1', [id, active]);
+    res.json({ ok: true });
   }),
 );
 
