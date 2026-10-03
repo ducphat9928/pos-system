@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { Save } from 'lucide-react';
 import { Alert, Button, Stack, useToast } from '@pos/ui';
 import type { Tenant } from '@/lib/types';
@@ -9,6 +10,8 @@ import { TenantFormFields } from '../TenantFormFields';
 
 export function EditTenantForm({ tenant, justCreated }: { tenant: Tenant; justCreated: boolean }) {
   const toast = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
   const [state, action, pending] = useActionState(updateTenant.bind(null, tenant.id), null);
 
   useEffect(() => {
@@ -16,8 +19,10 @@ export function EditTenantForm({ tenant, justCreated }: { tenant: Tenant; justCr
   }, [state, toast]);
 
   useEffect(() => {
-    if (justCreated) toast.success('Đã tạo cửa hàng', tenant.name);
-    // chỉ báo một lần khi vừa tạo
+    if (!justCreated) return;
+    toast.success('Đã tạo cửa hàng', tenant.name);
+    // Bỏ ?created=1 khỏi URL để tải lại trang không báo lại.
+    router.replace(pathname, { scroll: false });
   }, []);
 
   const error = state && !state.ok ? state : null;

@@ -91,4 +91,25 @@ export const FEATURE_LABEL: Record<PlanFeatureKey, string> = {
   commissions: 'Hoa hồng thợ / KTV',
 };
 
+export interface PosInstallation {
+  id: string;
+  deviceId: string;
+  machineName: string | null;
+  appVersion: string | null;
+  os: string | null;
+  activatedAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface ActivationCodeInfo {
+  id: string;
+  hint: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
+  usedBy: string | null;
+}
+
 export const CYCLE_LABEL = { monthly: 'Tháng', semiannual: '6 tháng', yearly: 'Năm' } as const;

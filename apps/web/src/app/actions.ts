@@ -84,6 +84,45 @@ export async function updateTenant(id: string, _prev: ActionResult | null, form:
   return { ok: true, message: 'Đã lưu thông tin cửa hàng' };
 }
 
+// ---------- Kích hoạt máy POS ----------
+
+/** Cấp mã mới — mã chỉ trả về một lần (backend chỉ lưu bản băm). */
+export async function createActivationCode(
+  tenantId: string,
+): Promise<{ ok: true; code: string; expiresAt: string } | { ok: false; error: string }> {
+  try {
+    const r = await backend<{ code: string; expiresAt: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/activation-codes`, {
+      method: 'POST',
+    });
+    revalidatePath(`/admin/tenants/${tenantId}`);
+    return { ok: true, ...r };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
+export async function revokeActivationCode(tenantId: string, codeId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/activation-codes/${encodeURIComponent(codeId)}/revoke`, { method: 'POST' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã huỷ mã kích hoạt' };
+}
+
+export async function revokeInstallation(tenantId: string, installationId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/installations/${encodeURIComponent(installationId)}/revoke`, { method: 'POST' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  revalidatePath('/admin/tenants');
+  return { ok: true, message: 'Đã thu hồi máy POS' };
+}
+
 // ---------- Gói cước ----------
 
 export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): Promise<ActionResult> {

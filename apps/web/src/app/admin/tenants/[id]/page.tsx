@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Badge, Card, PageHeader } from '@pos/ui';
 import { backend, BackendError } from '@/lib/backend';
-import { CYCLE_LABEL, TENANT_STATUS, type Tenant } from '@/lib/types';
+import { CYCLE_LABEL, TENANT_STATUS, type ActivationCodeInfo, type Plan, type PosInstallation, type Tenant } from '@/lib/types';
 import { EditTenantForm } from './EditTenantForm';
+import { PosDevicesCard } from './PosDevicesCard';
 
 export const metadata: Metadata = { title: 'Chi tiết cửa hàng' };
 
@@ -27,6 +28,12 @@ export default async function TenantDetailPage({
     if (err instanceof BackendError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
+  const [installations, codes, plans] = await Promise.all([
+    backend<PosInstallation[]>(`/admin/tenants/${tenant.id}/installations`),
+    backend<ActivationCodeInfo[]>(`/admin/tenants/${tenant.id}/activation-codes`),
+    backend<Plan[]>('/admin/plans'),
+  ]);
+  const plan = plans.find((p) => p.code === tenant.planCode);
   const status = TENANT_STATUS[tenant.status];
 
   return (
@@ -61,16 +68,11 @@ export default async function TenantDetailPage({
               </dl>
             ) : (
               <p className="muted" style={{ fontSize: 13.5 }}>
-                Chưa đăng ký gói. Đăng ký gói & thu tiền sẽ có ở bước E (hoá đơn + VietQR).
+                Chưa đăng ký gói. Lần kích hoạt máy đầu tiên sẽ tự tạo dùng thử 14 ngày. Đăng ký gói & thu tiền có ở bước E.
               </p>
             )}
           </Card>
-          <Card title="Máy POS đã kích hoạt">
-            <p style={{ fontSize: 28, fontWeight: 700 }}>{tenant.posCount}</p>
-            <p className="muted" style={{ fontSize: 13.5 }}>
-              Cấp mã kích hoạt cho máy desktop sẽ có ở bước D1.
-            </p>
-          </Card>
+          <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />
           <Card title="Hệ thống">
             <dl className="kv">
               <dt>Tạo lúc</dt>
