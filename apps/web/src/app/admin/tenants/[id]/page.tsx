@@ -137,7 +137,7 @@ export default async function TenantDetailPage({
           </Card>
           <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />
           <TenantDevicesCard tenantId={tenant.id} devices={devices} stock={stock} models={models} />
-          <BankWebhookCard tenantId={tenant.id} webhook={bankWebhook} events={bankEvents} />
+          <BankWebhookCard tenantId={tenant.id} webhook={bankWebhook} events={bankEvents} planAllows={!!plan?.features.bankWebhook} />
           <OwnerAccountsCard tenantId={tenant.id} owners={owners} portalUrl={portalUrl} />
           <CloudDataCard tenantId={tenant.id} data={cloud} />
           <Card title="Hệ thống">

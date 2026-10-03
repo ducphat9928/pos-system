@@ -284,6 +284,8 @@ export interface BankFeedStatus {
   lastError: string | null;
   /** Đang giữ kết nối WebSocket với máy chủ (tiền về báo ngay). */
   realtime: boolean;
+  /** Gói hiện tại có tự xác nhận đơn qua webhook ngân hàng (features.bankWebhook). null = chưa biết. */
+  allowed: boolean | null;
 }
 
 /** Kênh main → renderer (không thuộc IPC_CHANNELS vì là sự kiện đẩy xuống). */

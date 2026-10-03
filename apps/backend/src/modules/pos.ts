@@ -253,10 +253,20 @@ posRouter.get(
     const q = z
       .object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(50) })
       .parse(req.query);
-    const out = await withTenant(claims.tenant.id, async (db) => ({
-      configured: (await getShopWebhook(db, claims.tenant.id)).configured,
-      events: await listPosBankEvents(db, claims.tenant.id, q.after, q.limit),
-    }));
+    const out = await withTenant(claims.tenant.id, async (db) => {
+      // Gói hiện tại (DB, không tin license cũ) phải có bankWebhook — gói Bình dân xác nhận đơn chuyển khoản bằng tay.
+      const f = await db.query<{ allowed: boolean | null }>(
+        `SELECT (p.features->>'bankWebhook')::boolean AS allowed FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+         WHERE s.tenant_id = $1 AND s.status <> 'cancelled'`,
+        [claims.tenant.id],
+      );
+      if (f.rows[0]?.allowed !== true) return { configured: false, allowed: false, events: [] };
+      return {
+        configured: (await getShopWebhook(db, claims.tenant.id)).configured,
+        allowed: true,
+        events: await listPosBankEvents(db, claims.tenant.id, q.after, q.limit),
+      };
+    });
     res.json(out);
   }),
 );

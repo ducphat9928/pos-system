@@ -31,7 +31,7 @@ interface ServerEvent {
 const FAST_RT_MS = 15_000;
 const IDLE_RT_MS = 60_000;
 
-const status: Omit<BankFeedStatus, 'realtime'> = { configured: null, lastOkAt: null, lastError: null };
+const status: Omit<BankFeedStatus, 'realtime'> = { configured: null, lastOkAt: null, lastError: null, allowed: null };
 let timer: NodeJS.Timeout | null = null;
 let running = false;
 
@@ -84,9 +84,18 @@ async function tick(): Promise<void> {
   running = true;
   let delay = IDLE_MS;
   try {
-    if (getLicenseState().status !== 'active') return; // chưa kích hoạt → hỏi lại sau
-    const res = await posRequest<{ configured: boolean; events: ServerEvent[] }>('GET', `/pos/bank-events?after=${getCursor()}&limit=50`);
+    const lic = getLicenseState();
+    if (lic.status !== 'active') return; // chưa kích hoạt → hỏi lại sau
+    if (!lic.claims.features.bankWebhook) {
+      // Gói không có webhook ngân hàng (vd Bình dân) → xác nhận đơn chuyển khoản bằng tay, không hỏi máy chủ.
+      status.allowed = false;
+      status.configured = false;
+      delay = NOT_CONFIGURED_MS;
+      return;
+    }
+    const res = await posRequest<{ configured: boolean; allowed?: boolean; events: ServerEvent[] }>('GET', `/pos/bank-events?after=${getCursor()}&limit=50`);
     status.configured = res.configured;
+    status.allowed = res.allowed ?? true;
     status.lastOkAt = new Date().toISOString();
     status.lastError = null;
     for (const e of res.events) {

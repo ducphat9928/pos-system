@@ -28,7 +28,18 @@ function CopyField({ label, value }: { label: string; value: string }) {
  * Webhook ngân hàng của shop: tiền khách chuyển vào tài khoản bán hàng → máy POS tự xác nhận đơn + loa đọc tiền.
  * Shop tự đăng ký SePay cho tài khoản của mình rồi dán URL + API key này vào phần Webhook.
  */
-export function BankWebhookCard({ tenantId, webhook, events }: { tenantId: string; webhook: ShopBankWebhook; events: ShopBankEvent[] }) {
+export function BankWebhookCard({
+  tenantId,
+  webhook,
+  events,
+  planAllows,
+}: {
+  tenantId: string;
+  webhook: ShopBankWebhook;
+  events: ShopBankEvent[];
+  /** Gói hiện tại có features.bankWebhook — không có thì máy POS không nhận tiền vào. */
+  planAllows: boolean;
+}) {
   const toast = useToast();
   const [issued, setIssued] = useState<{ apiKey: string; url: string } | null>(null);
   const [confirm, setConfirm] = useState<'reissue' | 'disable' | null>(null);
@@ -74,6 +85,11 @@ export function BankWebhookCard({ tenantId, webhook, events }: { tenantId: strin
         )
       }
     >
+      {!planAllows && (
+        <Alert tone="warning" className="mb">
+          Gói hiện tại của shop không có tự xác nhận đơn qua webhook — máy POS sẽ không nhận tiền vào. Nâng lên gói có tính năng “Webhook ngân hàng”.
+        </Alert>
+      )}
       {webhook.configured ? (
         <Stack gap={12}>
           <dl className="kv">
