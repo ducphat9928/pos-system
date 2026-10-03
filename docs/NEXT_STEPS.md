@@ -14,6 +14,7 @@ pnpm build:types                # @pos/shared-types
 pnpm test:backend               # kỳ vọng 97/97 pass (cần Postgres + apps/backend/.env)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
+pnpm dist:desktop               # bản cài Windows → apps/desktop/release/<version>/
 pnpm dev:desktop                # Electron — nhớ bỏ biến ELECTRON_RUN_AS_NODE nếu chạy từ terminal VS Code
 ```
 
@@ -29,7 +30,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H. Backend 97/97 test.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1. Backend 97/97 test.
 
 | Khối | Có gì |
 |---|---|
@@ -51,7 +52,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 
 | # | Bước | Nhánh gợi ý | Ước lượng |
 |---|---|---|---|
-| 1 | **K1** Bản cài Windows (electron-builder NSIS) | `feat/desktop-installer` | nhỏ |
+| 1 | ~~**K1** Bản cài Windows (electron-builder NSIS)~~ ✅ | `feat/desktop-installer` | xong |
 | 2 | **K2** Tự cập nhật app (electron-updater) | `feat/desktop-auto-update` | vừa |
 | 3 | **K3** Triển khai backend + web + sao lưu Postgres | `feat/deploy` | vừa |
 | 4 | **K4** Log lỗi & sao lưu SQLite tự động trên desktop | `feat/desktop-ops` | nhỏ |
@@ -68,7 +69,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 
 ## 3. Chi tiết từng bước
 
-### K1 — Bản cài Windows
+### K1 — Bản cài Windows ✅ (xong — xem [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md))
 - Thêm `electron-builder` vào `apps/desktop`, cấu hình NSIS (`oneClick: false`, chọn thư mục, tạo shortcut Desktop + Start Menu), `appId`, `productName` "POS Linh kiện", icon.
 - Script `pnpm --filter @pos/desktop dist` → `electron-vite build && electron-builder --win`.
 - Lưu ý `node:sqlite` nằm sẵn trong Electron (không có native module cần rebuild) — kiểm lại khi đóng gói.
@@ -135,4 +136,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? Có muốn Docker không?
 3. N: nhà cung cấp SMS nào?
 4. G+: lưu ảnh ở đâu?
-5. Bước tiếp theo bắt đầu từ đâu — mặc định đề xuất **K1**.
+5. Bước tiếp theo bắt đầu từ đâu — K1 đã xong, mặc định đề xuất **K2**.

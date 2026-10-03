@@ -1,0 +1,29 @@
+# Đóng gói bản cài Windows: pnpm --filter @pos/desktop dist → release/<version>/
+appId: vn.poslinhkien.desktop
+productName: POS Linh kiện
+copyright: Copyright © 2026 POS Linh kiện
+directories:
+  output: release/${version}
+  buildResources: build
+files:
+  - out/**
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+  # Chưa ký số (code-signing) → SmartScreen cảnh báo lần đầu, xem docs/INSTALL_WINDOWS.md.
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: POS Linh kiện
+  # Dữ liệu bán hàng nằm ở %APPDATA%/PosLinhKien — gỡ app không được xoá.
+  deleteAppDataOnUninstall: false
+  artifactName: PosLinhKien-Setup-${version}.${ext}
+  installerLanguages:
+    - vi_VN
+  language: "1066"

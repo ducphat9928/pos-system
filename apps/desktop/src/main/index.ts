@@ -40,6 +40,10 @@ function createWindow(): void {
   }
 }
 
+// Bản cài: dữ liệu ở %APPDATA%/PosLinhKien (tên ASCII, cố định) để đổi productName sau này không mất DB.
+// Phải đặt trước khi app ready và trước requestSingleInstanceLock.
+if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
+
 // Ô ngày giờ, định dạng số của Chromium theo tiếng Việt (dd/mm/yyyy, 24h).
 app.commandLine.appendSwitch('lang', 'vi');
 
