@@ -1811,3 +1811,134 @@ describe('Tính năng theo gói: webhook ngân hàng', () => {
     assert.deepEqual(r, { configured: false, allowed: false, events: [] });
   });
 });
+
+describe('Gọi món QR tại bàn (bước I1+)', () => {
+  let tenantId = '';
+  const devs: { license: string; device: string }[] = [];
+  let other: { license: string; device: string };
+  let token = '';
+
+  const activateOn = async (tid: string) => {
+    const act = (await api('POST', `/admin/tenants/${tid}/activation-codes`)).body.code;
+    const device = randomUUID();
+    const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+    return { license, device };
+  };
+  const call = (d: { license: string; device: string }, method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.license}`, 'x-device-id': d.device },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const pub = (method: string, path: string, body?: unknown) => api(method, `/public/order/${path}`, body, false);
+  const row = (d: { device: string }, id: string, extra: Record<string, unknown>) => {
+    const at = new Date().toISOString();
+    return { id, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: d.device, ...extra };
+  };
+  const setPlan = async (tid: string, code: string) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE tenant_id = $1 AND status <> 'cancelled'", [tid, code]);
+    } finally {
+      await db.end();
+    }
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTQR', name: 'Quán Cà Phê QR' })).body.id;
+    const otherId = (await api('POST', '/admin/tenants', { code: 'ZZTQR2', name: 'Quán Khác' })).body.id;
+    devs.push(await activateOn(tenantId), await activateOn(tenantId));
+    other = await activateOn(otherId);
+    const [a] = devs as [typeof other];
+    await call(a, 'POST', '/sync/push', {
+      entity: 'categories',
+      rows: [row(a, 'cat-drink', { name: 'Đồ uống', parent_id: null, sort_order: 1 })],
+    });
+    await call(a, 'POST', '/sync/push', {
+      entity: 'products',
+      rows: [
+        row(a, 'p-cf', { sku: 'CF', name: 'Cà phê sữa', sale_price: 25000, unit: 'ly', category_id: 'cat-drink', tracking_mode: 'quantity', is_active: 1 }),
+        row(a, 'p-off', { sku: 'OFF', name: 'Món ngừng bán', sale_price: 10000, tracking_mode: 'quantity', is_active: 0 }),
+        row(a, 'p-sn', { sku: 'SN', name: 'Điện thoại', sale_price: 9, tracking_mode: 'serial', is_active: 1 }),
+      ],
+    });
+  });
+
+  test('gói không có qrOrder → không tạo được mã QR bàn', async () => {
+    const r = await call(devs[0]!, 'POST', '/pos/qr-tables', { tableId: 'tb1', tableName: 'Bàn 1' });
+    assert.equal(r.status, 403);
+  });
+
+  test('gói F&B: tạo mã QR, gọi lại giữ nguyên mã (đổi tên bàn), regenerate đổi mã cũ hết dùng', async () => {
+    await setPlan(tenantId, 'fnb_basic');
+    const r1 = await call(devs[0]!, 'POST', '/pos/qr-tables', { tableId: 'tb1', tableName: 'Bàn 1' });
+    assert.equal(r1.status, 200, JSON.stringify(r1.body));
+    assert.match(r1.body.token, /^[A-Za-z0-9_-]{22}$/);
+    const r2 = await call(devs[1]!, 'POST', '/pos/qr-tables', { tableId: 'tb1', tableName: 'Bàn 01' });
+    assert.equal(r2.body.token, r1.body.token);
+    const r3 = await call(devs[0]!, 'POST', '/pos/qr-tables', { tableId: 'tb1', tableName: 'Bàn 01', regenerate: true });
+    assert.notEqual(r3.body.token, r1.body.token);
+    assert.equal((await pub('GET', r1.body.token)).status, 404);
+    token = r3.body.token;
+  });
+
+  test('thực đơn công khai: chỉ món đang bán, không hàng serial, có danh mục', async () => {
+    const m = await pub('GET', token);
+    assert.equal(m.status, 200);
+    assert.equal(m.body.shop.name, 'Quán Cà Phê QR');
+    assert.equal(m.body.table.name, 'Bàn 01');
+    assert.equal(m.body.open, true);
+    assert.deepEqual(
+      m.body.items.map((i: any) => [i.id, i.price]),
+      [['p-cf', 25000]],
+    );
+    assert.deepEqual(m.body.categories, [{ id: 'cat-drink', name: 'Đồ uống' }]);
+    assert.equal((await pub('GET', 'ma-sai')).status, 404);
+  });
+
+  test('gửi gọi món: giá tính ở máy chủ, món ngừng bán bị từ chối, máy POS thấy yêu cầu', async () => {
+    assert.equal((await pub('POST', token, { items: [{ productId: 'p-off', qty: 1 }] })).status, 409);
+    assert.equal((await pub('POST', token, { items: [] })).status, 400);
+    const r = await pub('POST', token, { items: [{ productId: 'p-cf', qty: 2, note: 'Ít đá', unitPrice: 1 }], note: 'Bàn ngoài hiên' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.total, 50000);
+    const list = await call(devs[1]!, 'GET', '/pos/qr-requests');
+    assert.equal(list.body.allowed, true);
+    assert.equal(list.body.requests.length, 1);
+    assert.deepEqual(list.body.requests[0].items, [{ productId: 'p-cf', name: 'Cà phê sữa', qty: 2, unitPrice: 25000, note: 'Ít đá' }]);
+    assert.equal(list.body.requests[0].tableId, 'tb1');
+    // Shop khác không thấy
+    assert.equal((await call(other, 'GET', '/pos/qr-requests')).body.requests.length, 0);
+  });
+
+  test('chỉ một máy nhận được; máy shop khác không xử lý được', async () => {
+    const pending = (await call(devs[0]!, 'GET', '/pos/qr-requests')).body.requests[0];
+    const [ra, rb] = await Promise.all([
+      call(devs[0]!, 'POST', `/pos/qr-requests/${pending.id}/accept`),
+      call(devs[1]!, 'POST', `/pos/qr-requests/${pending.id}/accept`),
+    ]);
+    assert.deepEqual([ra.status, rb.status].sort(), [200, 409]);
+    assert.equal((await call(devs[0]!, 'GET', '/pos/qr-requests')).body.requests.length, 0);
+    assert.equal((await call(other, 'POST', `/pos/qr-requests/${pending.id}/reject`, {})).status, 409);
+  });
+
+  test('khách xem trạng thái; từ chối kèm lý do; giới hạn 5 yêu cầu chờ mỗi bàn', async () => {
+    const sent = await pub('POST', token, { items: [{ productId: 'p-cf', qty: 1 }] });
+    assert.equal((await pub('GET', `${token}/requests/${sent.body.id}`)).body.status, 'new');
+    const id = (await call(devs[0]!, 'GET', '/pos/qr-requests')).body.requests[0].id;
+    await call(devs[0]!, 'POST', `/pos/qr-requests/${id}/reject`, { reason: 'Hết món' });
+    const st = await pub('GET', `${token}/requests/${sent.body.id}`);
+    assert.deepEqual([st.body.status, st.body.reason], ['rejected', 'Hết món']);
+    for (let i = 0; i < 5; i++) assert.equal((await pub('POST', token, { items: [{ productId: 'p-cf', qty: 1 }] })).status, 201);
+    assert.equal((await pub('POST', token, { items: [{ productId: 'p-cf', qty: 1 }] })).status, 429);
+  });
+
+  test('gói không còn qrOrder → trang gọi món đóng, không gửi được', async () => {
+    await setPlan(tenantId, 'retail_basic');
+    const m = await pub('GET', token);
+    assert.equal(m.body.open, false);
+    assert.equal(m.body.items.length, 0);
+    assert.equal((await pub('POST', token, { items: [{ productId: 'p-cf', qty: 1 }] })).status, 403);
+  });
+});

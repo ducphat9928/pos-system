@@ -1,0 +1,342 @@
+/* Trang gọi món QR trên điện thoại khách (/order/<mã>) */
+.qo {
+  max-width: 560px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--bg);
+  color: var(--text);
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+.qo--center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.qo--center h1 {
+  margin: 8px 0 0;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.qo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  padding-top: calc(12px + env(safe-area-inset-top));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.qo-logo,
+.qo-back {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.qo-back {
+  border: 0;
+  background: var(--surface-hover);
+  color: var(--text);
+  cursor: pointer;
+}
+.qo-bar__text {
+  min-width: 0;
+}
+.qo-bar__shop {
+  overflow: hidden;
+  font-weight: 700;
+  font-size: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.qo-bar__table {
+  font-size: 13px;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.qo-cats {
+  position: sticky;
+  top: calc(63px + env(safe-area-inset-top));
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  background: var(--bg);
+  scrollbar-width: none;
+}
+.qo-cats::-webkit-scrollbar {
+  display: none;
+}
+.qo-cat {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.qo-cat--active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.qo-main {
+  padding: 8px 16px 16px;
+}
+.qo-section {
+  scroll-margin-top: 120px;
+}
+.qo-h2 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.qo-list,
+.qo-cart {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.qo-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+.qo-item + .qo-item,
+.qo-cart__line + .qo-cart__line {
+  border-top: 1px solid var(--border);
+}
+.qo-item__img {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.qo-item__img--none {
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+.qo-item__info,
+.qo-cart__info {
+  flex: 1;
+  min-width: 0;
+}
+.qo-item__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.qo-item__price {
+  margin-top: 2px;
+  color: var(--primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.qo-muted {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.qo-add {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
+}
+.qo-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.qo-stepper button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.qo-stepper button:disabled {
+  opacity: 0.4;
+}
+.qo-stepper span {
+  min-width: 26px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.qo-cart__line {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.qo-cart__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.qo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.qo-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.qo-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* ≥16px: iPhone không tự phóng to khi gõ */
+  font-weight: 400;
+  resize: vertical;
+}
+.qo-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--ring);
+}
+.qo-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.qo-footer {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 4;
+  width: 100%;
+  max-width: 560px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+.qo-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+}
+.qo-primary:disabled {
+  opacity: 0.6;
+}
+.qo-primary__sep {
+  flex: 1;
+}
+
+.qo-sent {
+  margin-bottom: 8px;
+}
+.qo-sent__card {
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.qo-sent__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.qo-sent__card--new .qo-sent__status {
+  color: var(--warning);
+}
+.qo-sent__card--accepted .qo-sent__status {
+  color: var(--success);
+}
+.qo-sent__card--rejected .qo-sent__status,
+.qo-sent__card--expired .qo-sent__status {
+  color: var(--danger);
+}
+.qo-sent__items {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.qo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--muted);
+}
