@@ -1,6 +1,6 @@
 import type { Db } from '../db/pool.js';
 
-export type PosEventType = 'bank' | 'license' | 'sync';
+export type PosEventType = 'bank' | 'license' | 'sync' | 'qr';
 export const POS_EVENTS_CHANNEL = 'pos_events';
 
 /**

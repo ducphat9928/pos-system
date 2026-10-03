@@ -30,8 +30,9 @@ docker compose logs -f backend                         # thấy "POS backend ch�
 ## 3. Sau khi chạy
 
 1. Mở `https://WEB_DOMAIN/admin`, đăng nhập `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-2. SePay (my.sepay.vn → Webhook): URL `https://API_DOMAIN/webhooks/sepay`, xác thực API Key = `SEPAY_API_KEY`. Webhook của từng shop: `https://API_DOMAIN/webhooks/sepay/shop` (lấy key ở trang cửa hàng).
-3. Build bản cài desktop trỏ sẵn về máy chủ:
+2. Gọi món QR tại bàn (gói F&B): mã QR in từ app trỏ về `https://WEB_DOMAIN/order/<mã>` — docker-compose đã đặt `PUBLIC_WEB_URL` cho backend theo `WEB_DOMAIN`, không cần cấu hình thêm.
+3. SePay (my.sepay.vn → Webhook): URL `https://API_DOMAIN/webhooks/sepay`, xác thực API Key = `SEPAY_API_KEY`. Webhook của từng shop: `https://API_DOMAIN/webhooks/sepay/shop` (lấy key ở trang cửa hàng).
+4. Build bản cài desktop trỏ sẵn về máy chủ:
    ```bash
    MAIN_VITE_DEFAULT_SERVER=https://API_DOMAIN pnpm dist:desktop
    pnpm --filter @pos/desktop release:publish ./updates    # trên máy build, rồi chép thư mục updates lên VPS: deploy/updates/

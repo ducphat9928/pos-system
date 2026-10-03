@@ -18,6 +18,7 @@ import {
   updateTableItem,
 } from './repos/tables';
 import { getKitchenPrinter, printKitchenTest, printKitchenTicket, sendToKitchen, updateKitchenPrinter } from './kitchen';
+import { acceptQr, getQrState, getTableQr, printTableQrs, refreshQr, rejectQr } from './qr-orders';
 import { getSettings, updateSettings } from './repos/settings';
 import { backupDatabase, exportExcel, showInFolder } from './exporting';
 import {
@@ -90,6 +91,14 @@ export function registerIpc(dbPath: string): void {
       summary: salesSummary,
       confirmPayment,
       cancel: cancelOrder,
+    },
+    qr: {
+      state: getQrState,
+      refresh: refreshQr,
+      tableQr: (tableId: string, regenerate?: boolean) => getTableQr(tableId, regenerate === true),
+      printTables: (tableIds: string[]) => printTableQrs(tableIds),
+      accept: (id: number) => acceptQr(id),
+      reject: (id: number, reason?: string | null) => rejectQr(id, reason ?? null),
     },
     tables: {
       list: listTables,

@@ -22,6 +22,8 @@ export interface PlanFeatures {
   kds: boolean;
   recipes: boolean;
   commissions: boolean;
+  /** Khách quét mã QR tại bàn để gọi món (bước I1+). */
+  qrOrder: boolean;
 }
 
 /**

@@ -1,5 +1,17 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { BANK_EVENT_CHANNEL, IPC_CHANNELS, LICENSE_CHANGED_CHANNEL, UPDATE_STATE_CHANNEL, type BankEventNotice, type IpcResult, type PosApi, type PosEvents, type UpdateState } from '@shared/ipc';
+import {
+  BANK_EVENT_CHANNEL,
+  IPC_CHANNELS,
+  LICENSE_CHANGED_CHANNEL,
+  QR_EVENT_CHANNEL,
+  UPDATE_STATE_CHANNEL,
+  type BankEventNotice,
+  type IpcResult,
+  type PosApi,
+  type PosEvents,
+  type QrFeedState,
+  type UpdateState,
+} from '@shared/ipc';
 
 const api: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
 
@@ -31,6 +43,11 @@ const events: PosEvents = {
     const listener = (_e: Electron.IpcRendererEvent, s: UpdateState) => cb(s);
     ipcRenderer.on(UPDATE_STATE_CHANNEL, listener);
     return () => void ipcRenderer.removeListener(UPDATE_STATE_CHANNEL, listener);
+  },
+  onQrRequests(cb) {
+    const listener = (_e: Electron.IpcRendererEvent, s: QrFeedState) => cb(s);
+    ipcRenderer.on(QR_EVENT_CHANNEL, listener);
+    return () => void ipcRenderer.removeListener(QR_EVENT_CHANNEL, listener);
   },
 };
 contextBridge.exposeInMainWorld('posEvents', events);

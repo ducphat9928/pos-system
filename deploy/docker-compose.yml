@@ -35,6 +35,8 @@ services:
       TRUST_PROXY: "1"
       UPDATES_DIR: /updates
       UPLOADS_DIR: /uploads
+      # Mã QR gọi món tại bàn trỏ về trang web công khai
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN:?Điền WEB_DOMAIN trong deploy/.env}
       TZ: Asia/Ho_Chi_Minh
     volumes:
       # Bản cài desktop cho tự cập nhật: pnpm --filter @pos/desktop release:publish deploy/updates

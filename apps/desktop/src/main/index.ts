@@ -3,6 +3,7 @@ import { app, BrowserWindow, shell } from 'electron';
 import { openDatabase } from './db/database';
 import { registerIpc } from './ipc';
 import { startBankFeed } from './bank-feed';
+import { startQrFeed } from './qr-orders';
 import { startRealtime } from './realtime';
 import { startSync } from './sync';
 import { startAutoUpdate } from './updater';
@@ -79,6 +80,7 @@ if (!app.requestSingleInstanceLock()) {
     startBankFeed();
     startRealtime();
     startSync();
+    startQrFeed();
     startAutoUpdate();
     startAutoBackup();
 

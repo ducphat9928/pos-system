@@ -35,7 +35,7 @@ export function updateKitchenPrinter(input: KitchenPrinterSettings): KitchenPrin
 }
 
 /** Có in phiếu bếp không: gói có kitchenPrint + đã bật máy in bếp trên máy này. */
-function kitchenPrinting(): KitchenPrinterSettings | null {
+export function kitchenPrinting(): KitchenPrinterSettings | null {
   const lic = getLicenseState();
   const s = getKitchenPrinter();
   return lic.status === 'active' && lic.claims.features.kitchenPrint && s.enabled ? s : null;

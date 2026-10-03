@@ -333,6 +333,7 @@ export interface PosEvents {
   onBankEvent(cb: (e: BankEventNotice) => void): () => void;
   onLicenseChanged(cb: () => void): () => void;
   onUpdateState(cb: (s: UpdateState) => void): () => void;
+  onQrRequests(cb: (s: QrFeedState) => void): () => void;
 }
 
 // ---------- Tự cập nhật app (bước K2) ----------
@@ -530,6 +531,52 @@ export interface KitchenSendResult {
   printed: boolean;
 }
 
+// ---------- Gọi món QR tại bàn (bước I1+) ----------
+
+export interface QrRequestItem {
+  productId: ID;
+  name: string;
+  qty: number;
+  unitPrice: VND;
+  note: string | null;
+}
+
+/** Yêu cầu gọi món từ điện thoại khách, đang chờ nhân viên nhận / từ chối. */
+export interface QrRequest {
+  id: number;
+  tableId: ID;
+  tableName: string;
+  items: QrRequestItem[];
+  total: VND;
+  note: string | null;
+  createdAt: ISODateString;
+}
+
+export interface QrFeedState {
+  /** Gói có qrOrder (theo máy chủ); null = chưa hỏi được. */
+  allowed: boolean | null;
+  requests: QrRequest[];
+  lastError: string | null;
+}
+
+export interface TableQr {
+  tableId: ID;
+  tableName: string;
+  url: string;
+  /** Ảnh mã QR (data URL PNG). */
+  dataUrl: string;
+}
+
+export interface QrAcceptResult {
+  detail: OrderDetail;
+  /** Món không có trên máy này (chưa đồng bộ về / đã xoá) nên không thêm được. */
+  skipped: string[];
+  kitchen: KitchenSendResult | null;
+}
+
+/** Danh sách yêu cầu gọi món QR thay đổi (main → renderer). */
+export const QR_EVENT_CHANNEL = 'qr:requests';
+
 export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
@@ -597,6 +644,18 @@ export interface PosApi {
     getKitchenPrinter(): Promise<KitchenPrinterSettings>;
     updateKitchenPrinter(input: KitchenPrinterSettings): Promise<KitchenPrinterSettings>;
     printKitchenTest(): Promise<void>;
+  };
+  qr: {
+    state(): Promise<QrFeedState>;
+    /** Hỏi máy chủ ngay. */
+    refresh(): Promise<QrFeedState>;
+    /** Mã QR của bàn (cần mạng); regenerate = đổi mã mới, mã cũ đã in hết dùng được. */
+    tableQr(tableId: ID, regenerate?: boolean): Promise<TableQr>;
+    /** In mã QR các bàn ra máy in hoá đơn (dán lên bàn). Trả về số mã đã in. */
+    printTables(tableIds: ID[]): Promise<number>;
+    /** Nhận: món vào đơn của bàn (tự gửi bếp nếu bật máy in bếp). */
+    accept(id: number): Promise<QrAcceptResult>;
+    reject(id: number, reason?: string | null): Promise<void>;
   };
   settings: {
     get(): Promise<ShopSettings>;
@@ -701,6 +760,7 @@ export const IPC_CHANNELS = {
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
+  qr: ['state', 'refresh', 'tableQr', 'printTables', 'accept', 'reject'],
   tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
