@@ -6,6 +6,7 @@ import type {
   Customer,
   ID,
   ISODateString,
+  LicenseClaims,
   Order,
   OrderItem,
   OrderStatus,
@@ -18,6 +19,7 @@ import type {
   TrackingMode,
   VND,
 } from '@pos/shared-types';
+import type { LicensePhase } from './license-phase';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -97,6 +99,23 @@ export interface CheckoutInput {
   note?: string | null;
   payment: CheckoutPayment;
 }
+
+/** Trạng thái license trên máy này (tính offline). */
+export type LicenseState =
+  | { status: 'none'; serverUrl: string; deviceId: ID }
+  | { status: 'revoked'; serverUrl: string; deviceId: ID; tenantName: string | null }
+  | {
+      status: 'active';
+      serverUrl: string;
+      deviceId: ID;
+      claims: LicenseClaims;
+      phase: LicensePhase;
+      /** Ngày còn lại đến hạn, âm = đã quá hạn. */
+      daysLeft: number | null;
+      lastRefreshAt: ISODateString | null;
+      /** Giờ máy bị lùi so với thời điểm lớn nhất từng thấy → đang tính hạn theo mốc đó. */
+      clockRollback: boolean;
+    };
 
 export interface CashEntryInput {
   type: CashEntryType;
@@ -253,6 +272,13 @@ export interface PosApi {
     remove(id: ID): Promise<void>;
     summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
   };
+  license: {
+    get(): Promise<LicenseState>;
+    /** Kích hoạt bằng mã Admin cấp; serverUrl bỏ trống = dùng địa chỉ đã lưu. */
+    activate(code: string, serverUrl?: string): Promise<LicenseState>;
+    /** Lấy license mới nhất từ máy chủ (gói/hạn mới). Offline → giữ license cũ, báo lỗi. */
+    refresh(): Promise<LicenseState>;
+  };
   data: {
     /** Xuất toàn bộ dữ liệu ra một file Excel nhiều sheet (luôn được phép, kể cả khi hết hạn gói). */
     exportExcel(): Promise<ExportResult>;
@@ -283,6 +309,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
+  license: ['get', 'activate', 'refresh'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],

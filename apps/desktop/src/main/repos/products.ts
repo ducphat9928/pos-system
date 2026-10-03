@@ -2,6 +2,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import type { ID, Product, TrackingMode } from '@pos/shared-types';
 import type { ProductInput, ProductQuery } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
+import { requireFeature } from '../license';
 import { createStockMovement } from './stock';
 
 interface ProductRow extends SyncRow {
@@ -118,6 +119,7 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
   if (input.trackingMode === 'serial' && initialQty > 0) {
     throw new Error('Sản phẩm quản lý theo serial phải nhập kho bằng từng serial, không nhập số lượng');
   }
+  if (input.trackingMode === 'serial') requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
   return transaction(() => {
     assertUnique(input, null);
     const meta = newSyncMeta();
@@ -154,6 +156,10 @@ export function updateProduct(id: ID, raw: ProductInput): Product {
     if (!current) throw new Error('Không tìm thấy sản phẩm');
     if (current.trackingMode !== input.trackingMode && current.stockQty !== 0) {
       throw new Error('Chỉ đổi kiểu quản lý kho khi tồn kho bằng 0');
+    }
+    // Sản phẩm serial có sẵn vẫn sửa được khi hạ gói; chỉ chặn chuyển MỚI sang serial.
+    if (input.trackingMode === 'serial' && current.trackingMode !== 'serial') {
+      requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
     }
     assertUnique(input, id);
     getDb()

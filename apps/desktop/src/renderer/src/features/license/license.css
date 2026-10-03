@@ -1,0 +1,69 @@
+.activation {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  background: radial-gradient(circle at 20% 20%, #1e293b, var(--sidebar));
+}
+.activation__card {
+  width: 100%;
+  max-width: 440px;
+  padding: 32px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-xl);
+}
+.activation__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+  text-align: center;
+}
+.activation__head h1 {
+  font-size: 21px;
+}
+.activation__logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff;
+}
+.activation__code {
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+.activation__link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.activation__link:hover {
+  color: var(--primary);
+}
+.activation__device {
+  text-align: center;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.license-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.license-days {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

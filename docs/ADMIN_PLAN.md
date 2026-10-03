@@ -295,7 +295,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [x] **A4** Xuất Excel (7 sheet) + sao lưu DB `.sqlite` (mục 11.1: miễn phí kể cả khi hết hạn) — `feat/desktop-export`
 - [x] **B** Backend scaffold + multi-tenant (mục 4.0): auth Admin, CRUD shop & gói, RLS + test tách dữ liệu — `feat/backend-scaffold`
 - [x] **C** Web Admin: đăng nhập, Khách hàng (danh sách/lọc/tạo/sửa), Gói cước (sửa giá, giới hạn, tính năng) — `feat/web-admin`
-- [ ] **D1** License token ký Ed25519 + màn Kích hoạt desktop
+- [x] **D1** License token ký Ed25519 + màn Kích hoạt desktop + cấp mã / thu hồi máy trên Web Admin — `feat/backend-license`, `feat/web-activation`, `feat/desktop-activation`
 - [ ] **D2** **Chính sách hết hạn (mục 5.2 + 11, đã chốt)** — `feat/backend-expiration`, `feat/desktop-expiration`:
   - [ ] Backend: job hằng ngày tính trạng thái `active → overdue_grace (H) → soft_locked (H+4) → suspended (H+8) → archived (H+180)`
   - [ ] Bảng `holiday_windows` + màn cấu hình kỳ nghỉ trên Web Admin; job lùi mốc rơi vào kỳ nghỉ
@@ -312,7 +312,7 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
 - [ ] **Giá & gói** (theo BOOTSTRAPPED_POS_PLAN.md):
   - [x] Seed 4 gói (2 ngành) + chu kỳ 6 tháng — làm cùng bước B
-  - [ ] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1
+  - [x] Desktop bật/tắt tính năng theo `plans.features` (vd serial/IMEI chỉ gói Bán lẻ Nâng cao) — cùng D1 (đã có: serialTracking; các cờ khác gắn khi làm tính năng tương ứng)
   - [ ] Màn "Gói cước" trong desktop: hạn dùng + nút Gia hạn hiện VietQR — cùng E
   - [ ] Trang giá trên web landing (2 tab ngành, combo phần cứng) — cùng C
   - [ ] Video / tài liệu hướng dẫn cài đặt 3 phút — khi đóng gói bản cài

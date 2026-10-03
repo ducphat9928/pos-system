@@ -107,3 +107,13 @@ pos-system/
   - Token Admin trong cookie httpOnly; mọi lời gọi backend đi từ server Next (`src/lib/backend.ts`), trình duyệt không gọi backend trực tiếp → không cần CORS.
   - Lưu ý Next: không truyền icon/hàm từ Server Component sang client component (bọc trong client component riêng); form action trả lại `values` khi lỗi để React 19 không xoá chữ đã gõ.
   - Tiếp theo: D1 — mã kích hoạt + license token ký Ed25519 + màn Kích hoạt trên desktop.
+- 2026-10-03: Bước D1 xong — kích hoạt bản quyền.
+  - Khoá ký: `pnpm --filter @pos/backend license:keygen` (chạy 1 lần). Private key chỉ trong `apps/backend/.env` (`LICENSE_PRIVATE_KEY`) — **mất là mọi máy phải kích hoạt lại**, nên sao lưu riêng. Public key: `apps/desktop/src/main/license/public-key.ts`.
+  - Luồng: Web Admin → trang cửa hàng → "Cấp mã kích hoạt" (dạng `MÃSHOP-XXXXXX`, dùng 1 lần, hạn 7 ngày, DB chỉ lưu SHA-256) → nhập vào màn Kích hoạt của desktop → `POST /pos/activate` → license JWS EdDSA lưu trong bảng `settings` của desktop.
+  - Shop chưa có gói: lần kích hoạt đầu tự tạo dùng thử 14 ngày gói `retail_pro`. Giới hạn số máy theo `limits.maxPosDevices`; kích hoạt lại đúng máy cũ không tính thêm suất.
+  - Desktop kiểm chữ ký offline (`src/main/license/verify.ts`), license gắn `deviceId`; làm mới ngầm lúc mở app + mỗi 6 giờ; bị thu hồi (403) → màn "Máy đã bị thu hồi". Chống lùi giờ: tính hạn theo `max(giờ máy, mốc lớn nhất từng thấy)`.
+  - Giai đoạn hết hạn tính bằng `src/shared/license-phase.ts` (đã kiểm các mốc ranh giới) — **D1 chỉ hiển thị**, chưa khoá tính năng (D2).
+  - Tính năng theo gói: `requireFeature()` ở main (chặn thật) + `useFeature()` ở renderer (ẩn/disable). Đang áp cho serial/IMEI.
+  - **Desktop đang dùng thật cần kích hoạt** khi mở bản mới: tạo cửa hàng của bạn trên Web Admin → cấp mã → nhập vào app.
+  - Node 20 in cảnh báo "Ed25519 Web Crypto is experimental" ở backend — vô hại, hết khi lên Node 22+.
+  - Tiếp theo: D2 — khoá theo giai đoạn hết hạn (banner, khoá mềm, khoá cứng, mã mở khoá khẩn cấp, holiday_windows) hoặc E — hoá đơn cước + VietQR + webhook.
