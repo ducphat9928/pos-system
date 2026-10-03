@@ -49,7 +49,7 @@ export function SpeakerSettingsCard() {
           <Landmark size={16} />
           <span>Webhook ngân hàng:</span>
           {feed?.configured === true ? (
-            <Badge tone="success">Đang nhận</Badge>
+            <Badge tone="success">{feed.realtime ? 'Đang nhận · tức thì' : 'Đang nhận'}</Badge>
           ) : feed?.configured === false ? (
             <Badge tone="neutral">Chưa bật</Badge>
           ) : (

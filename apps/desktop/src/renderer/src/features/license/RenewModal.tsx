@@ -55,7 +55,7 @@ export function RenewModal({ onClose }: { onClose: () => void }) {
   // Chờ tiền về: hoá đơn biến khỏi danh sách "đang mở" = đã thanh toán.
   useEffect(() => {
     if (!invoice || paidUntil) return;
-    const t = setInterval(async () => {
+    const check = async () => {
       try {
         const b = await window.pos.license.billing();
         if (!b.invoices.some((i) => i.id === invoiceRef.current?.id)) {
@@ -66,8 +66,14 @@ export function RenewModal({ onClose }: { onClose: () => void }) {
       } catch {
         /* mất mạng tạm thời — thử lại lần sau */
       }
-    }, POLL_MS);
-    return () => clearInterval(t);
+    };
+    const t = setInterval(() => void check(), POLL_MS);
+    // Máy chủ báo qua WebSocket ngay khi tiền về → kiểm tra liền, không đợi lượt 5 giây.
+    const off = window.posEvents.onLicenseChanged(() => void check());
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [invoice?.id, paidUntil, refresh]);
 
   const plans = billing?.plans?.filter((p) => p.vertical === 'retail') ?? [];

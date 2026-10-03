@@ -13,10 +13,13 @@ import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
+import { attachRealtime, type Realtime } from './realtime/index.js';
+import WebSocket from 'ws';
 
 let base = '';
 let token = '';
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
+let realtime: Realtime;
 
 async function api(method: string, path: string, body?: unknown, auth = true) {
   const res = await fetch(base + path, {
@@ -56,11 +59,13 @@ async function cleanup() {
 before(async () => {
   await cleanup();
   server = createApp().listen(0);
+  realtime = attachRealtime(server);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 after(async () => {
   await cleanup();
+  await realtime.close();
   server.close();
   await pool.end();
 });
@@ -921,5 +926,86 @@ describe('Nhận diện mã trong nội dung chuyển khoản', () => {
     assert.deepEqual(classifyDescription('MBVCB.987.HD261003010003.CT tu A'), { type: 'pos_order', code: 'HD261003010003' });
     assert.deepEqual(classifyDescription('IBFTHD261003010003'), { type: 'pos_order', code: 'HD261003010003' });
     assert.deepEqual(classifyDescription('INV261000012 gia han'), { type: 'invoice', code: 'INV261000012' });
+  });
+});
+
+describe('Realtime WebSocket /pos/stream', () => {
+  const shops: { id: string; license: string; device: string; key: string }[] = [];
+
+  /** Mở kết nối, xác thực; trả về hàm chờ sự kiện kế tiếp. */
+  function connect(license: string, deviceId: string) {
+    const ws = new WebSocket(base.replace('http', 'ws') + '/pos/stream');
+    const queue: any[] = [];
+    const waiters: ((m: any) => void)[] = [];
+    let closeCode: number | null = null;
+    ws.on('message', (raw) => {
+      const m = JSON.parse(String(raw));
+      const w = waiters.shift();
+      if (w) w(m);
+      else queue.push(m);
+    });
+    ws.on('close', (code) => {
+      closeCode = code;
+      waiters.splice(0).forEach((w) => w({ type: 'closed', code }));
+    });
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: license, deviceId })));
+    const next = (ms = 3000) =>
+      new Promise<any>((resolve) => {
+        if (queue.length) return resolve(queue.shift());
+        if (closeCode !== null) return resolve({ type: 'closed', code: closeCode });
+        const t = setTimeout(() => resolve({ type: 'timeout' }), ms);
+        waiters.push((m) => {
+          clearTimeout(t);
+          resolve(m);
+        });
+      });
+    return { ws, next };
+  }
+
+  before(async () => {
+    for (const code of ['ZZTWSA', 'ZZTWSB']) {
+      const id = (await api('POST', '/admin/tenants', { code, name: `Shop ${code}` })).body.id;
+      const act = (await api('POST', `/admin/tenants/${id}/activation-codes`)).body.code;
+      const device = randomUUID();
+      const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+      const key = (await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey;
+      shops.push({ id, license, device, key });
+    }
+  });
+
+  test('license sai / máy khác → đóng 4401', async () => {
+    assert.deepEqual(await connect('sai', randomUUID()).next(), { type: 'closed', code: 4401 });
+    assert.deepEqual(await connect(shops[0]!.license, randomUUID()).next(), { type: 'closed', code: 4401 });
+  });
+
+  test('tiền vào tài khoản shop A → chỉ máy shop A được đánh thức', async () => {
+    const a = connect(shops[0]!.license, shops[0]!.device);
+    const b = connect(shops[1]!.license, shops[1]!.device);
+    assert.equal((await a.next()).type, 'ready');
+    assert.equal((await b.next()).type, 'ready');
+    assert.equal(realtime.connections(shops[0]!.id), 1);
+    await fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${shops[0]!.key}` },
+      body: JSON.stringify({ id: `ws-${Date.now()}`, transactionDate: '2026-10-03 17:00:00', content: 'HD261003010001', transferType: 'in', transferAmount: 10000 }),
+    });
+    assert.deepEqual(await a.next(), { type: 'bank' });
+    assert.deepEqual(await b.next(500), { type: 'timeout' });
+    a.ws.close();
+    b.ws.close();
+  });
+
+  test('thu đủ hoá đơn gói → máy nhận license; thu hồi máy → nhận license', async () => {
+    const s = shops[0]!;
+    const c = connect(s.license, s.device);
+    assert.equal((await c.next()).type, 'ready');
+    const plans = (await api('GET', '/admin/plans')).body;
+    const inv = (await api('POST', `/admin/tenants/${s.id}/subscription`, { planId: plans.find((p: any) => p.code === 'retail_basic').id, billingCycle: 'monthly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    assert.deepEqual(await c.next(), { type: 'license' });
+    const inst = (await api('GET', `/admin/tenants/${s.id}/installations`)).body[0];
+    await api('POST', `/admin/installations/${inst.id}/revoke`);
+    assert.deepEqual(await c.next(), { type: 'license' });
+    c.ws.close();
   });
 });

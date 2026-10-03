@@ -123,13 +123,18 @@ posRouter.post(
 async function posAuth(req: Request): Promise<LicenseClaims> {
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return authPos(token, req.headers['x-device-id']);
+}
+
+/** Xác thực máy POS bằng license (dùng chung cho HTTP và WebSocket /pos/stream). */
+export async function authPos(token: string, deviceId: unknown): Promise<LicenseClaims> {
   let claims: LicenseClaims;
   try {
     claims = await verifyLicense(token);
   } catch {
     throw new HttpError(401, 'License không hợp lệ');
   }
-  if (claims.deviceId !== req.headers['x-device-id']) throw new HttpError(401, 'License không thuộc máy này');
+  if (claims.deviceId !== deviceId) throw new HttpError(401, 'License không thuộc máy này');
   const revoked = await withTenant(claims.tenant.id, async (db) => {
     const r = await db.query<{ revoked_at: Date | null }>('SELECT revoked_at FROM pos_installations WHERE id = $1', [claims.sub]);
     return !r.rows[0] || r.rows[0].revoked_at !== null;

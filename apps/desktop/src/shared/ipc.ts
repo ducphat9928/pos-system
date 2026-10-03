@@ -282,14 +282,19 @@ export interface BankFeedStatus {
   configured: boolean | null;
   lastOkAt: ISODateString | null;
   lastError: string | null;
+  /** Đang giữ kết nối WebSocket với máy chủ (tiền về báo ngay). */
+  realtime: boolean;
 }
 
 /** Kênh main → renderer (không thuộc IPC_CHANNELS vì là sự kiện đẩy xuống). */
 export const BANK_EVENT_CHANNEL = 'bank:event';
+/** License vừa được làm mới do máy chủ báo (gia hạn, đổi gói, thu hồi máy). */
+export const LICENSE_CHANGED_CHANNEL = 'license:changed';
 
 export interface PosEvents {
   /** Trả về hàm huỷ đăng ký. */
   onBankEvent(cb: (e: BankEventNotice) => void): () => void;
+  onLicenseChanged(cb: () => void): () => void;
 }
 
 export interface PosApi {

@@ -307,16 +307,16 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Web Admin: cột trạng thái + lọc shop theo giai đoạn hết hạn
   - [ ] Cold storage: nén & khôi phục dữ liệu cloud của shop `archived` (bản trên máy shop không xoá)
 - [x] **E** Hoá đơn cước + VietQR + webhook SePay + đối soát + gia hạn trên desktop (mục 11.5) — `feat/backend-billing`, `feat/backend-bank-webhook`, `feat/web-billing`, `feat/desktop-renewal`
-  - [ ] Còn lại: đẩy realtime (WebSocket) xuống desktop thay cho kiểm tra 5 giây; Zalo ZNS/SMS cảm ơn
+  - [x] Đẩy realtime (WebSocket) xuống desktop — `feat/realtime-ws`
+  - [ ] Còn lại: Zalo ZNS/SMS cảm ơn (làm cùng H)
 - [x] **F** Webhook xác nhận đơn POS + loa TTS — `feat/backend-pos-bank-events`, `feat/web-shop-bank-webhook`, `feat/desktop-bank-push-tts`
-  - [ ] Còn lại: WebSocket thay cho hỏi máy chủ 3–5 giây; mã đơn có mã máy để nhiều máy POS cùng shop không trùng `HD…`; cộng dồn nhiều lần chuyển thiếu
 - [x] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt") — `feat/backend-devices`, `feat/web-admin-devices`
   - [ ] Còn lại: ảnh chụp khi lắp đặt / bảo hành (`device_events.photos`); giao diện rút gọn cho kỹ thuật viên trên điện thoại
-- [ ] **Tồn đọng sau F** (đang làm, theo thứ tự):
-  - [ ] Mã đơn có số máy POS: backend cấp `terminal_no` 01–99 lúc kích hoạt (migration 007), license mang `terminalNo`, desktop sinh `HD` + yyMMdd + số máy + STT 4 số; webhook nhận cả mã cũ 10 số và mã mới 12 số
-  - [ ] Cộng dồn nhiều lần chuyển thiếu (`orders.paid_amount`), đủ tiền thì tự xác nhận
-  - [ ] Toast có `key` để thông báo "chuyển thiếu" được thay bằng "đã nhận đủ"
-  - [ ] WebSocket `/pos/stream` (Postgres `LISTEN/NOTIFY` → máy POS): tiền về + gia hạn / thu hồi máy đẩy ngay; giữ hỏi máy chủ làm dự phòng
+- [x] **Tồn đọng sau F** — `feat/pos-terminal-code`, `fix/partial-transfer`, `feat/realtime-ws`:
+  - [x] Mã đơn có số máy POS: backend cấp `terminal_no` 01–99 lúc kích hoạt (migration 007), license mang `terminalNo`, desktop sinh `HD` + yyMMdd + số máy + STT 4 số; webhook nhận cả mã cũ 10 số và mã mới 12 số
+  - [x] Cộng dồn nhiều lần chuyển thiếu (`orders.paid_amount`), đủ tiền thì tự xác nhận
+  - [x] Toast có `key` để thông báo "chuyển thiếu" được thay bằng "đã nhận đủ"
+  - [x] WebSocket `/pos/stream` (Postgres `LISTEN/NOTIFY` → máy POS): tiền về + gia hạn / thu hồi máy đẩy ngay; giữ hỏi máy chủ làm dự phòng
 - [ ] **H** Đồng bộ cloud, cổng chủ shop, Zalo ZNS
   - [ ] Đồng bộ: bảng `sync_records` (JSONB theo shop, RLS), `POST /sync/push` + `GET /sync/pull` (ghi đè theo `updated_at`), chặn `402` khi shop từ `suspended`, chỉ gói có `cloudSync`; desktop đẩy bản ghi `dirty`, kéo bản ghi máy khác, tồn kho tính lại từ `stock_movements`; thẻ "Đồng bộ cloud" trong Cài đặt
   - [ ] Lưu trữ lạnh shop `archived` (H+180): nén dữ liệu cloud vào `tenant_archives`, tự khôi phục khi gia hạn (còn lại từ D2)
