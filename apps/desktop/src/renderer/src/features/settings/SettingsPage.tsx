@@ -7,6 +7,7 @@ import { useHotkeys } from '../../hooks/useHotkeys';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '../../ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
+import { DataExportCard } from './DataExportCard';
 import { VietQrImage } from '../vietqr/VietQrImage';
 import './settings.css';
 
@@ -150,9 +151,10 @@ export function SettingsPage() {
         </Card>
       </div>
 
-      <div style={{ marginTop: 20 }}>
+      <Stack gap={20} style={{ marginTop: 20 }}>
         <PrinterSettingsCard shop={form} />
-      </div>
+        <DataExportCard />
+      </Stack>
     </div>
   );
 }

@@ -126,6 +126,13 @@ export interface CashbookSummary {
   cashNet: VND;
 }
 
+export interface ExportResult {
+  /** Đường dẫn file đã lưu; null nếu người dùng bấm Huỷ ở hộp thoại lưu. */
+  path: string | null;
+  /** Số dòng mỗi sheet (chỉ có với Excel). */
+  counts?: Record<string, number>;
+}
+
 export interface PrinterSettings {
   /** Tên máy in trong Windows; '' = máy in mặc định. */
   printerName: string;
@@ -246,6 +253,14 @@ export interface PosApi {
     remove(id: ID): Promise<void>;
     summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
   };
+  data: {
+    /** Xuất toàn bộ dữ liệu ra một file Excel nhiều sheet (luôn được phép, kể cả khi hết hạn gói). */
+    exportExcel(): Promise<ExportResult>;
+    /** Sao lưu nguyên database ra file .sqlite. */
+    backupDatabase(): Promise<ExportResult>;
+    /** Mở thư mục chứa file vừa xuất. */
+    showInFolder(path: string): Promise<void>;
+  };
   printer: {
     list(): Promise<PrinterInfo[]>;
     getSettings(): Promise<PrinterSettings>;
@@ -268,6 +283,7 @@ export const IPC_CHANNELS = {
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'summary'],
+  data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };

@@ -87,3 +87,8 @@ pos-system/
   - In hoá đơn: HTML qua driver Windows (`src/shared/receipt.ts` + `src/main/printing.ts`), không dùng ESC/POS thô để tiếng Việt luôn đúng. Cài đặt máy in lưu theo máy (key `printer_settings`). **Chưa thử trên máy in nhiệt thật.**
   - Kế hoạch: checklist việc phải làm ở `docs/ADMIN_PLAN.md` mục 8.1; chính sách hết hạn ở mục 11 — **đang mâu thuẫn** với quyết định "không chặn bán hàng", chờ chốt (mục 11.4).
   - Tiếp theo: A3 sổ thu/chi, A4 xuất Excel — hoặc sang B (backend).
+- 2026-10-03: Chốt chính sách hết hạn (ADMIN_PLAN mục 5.2 + 11): khoá bán theo bậc H+7 / H+14 / H+15, chỉ bán đứt thiết bị. A3–A4 xong → **bước A hoàn tất**.
+  - Sổ thu chi (Alt+4): bảng `cash_entries` (migration 3); tiền bán hàng lấy từ `payments` đã xác nhận, không nhập trùng.
+  - Xuất dữ liệu (Cài đặt): Excel 7 sheet qua `exceljs` (dependency runtime của main), sao lưu DB bằng `VACUUM INTO`. Kiểm thử tự động dùng biến `POS_E2E_SAVE_DIR` để bỏ qua hộp thoại lưu.
+  - Chromium chạy `--lang=vi` để ô ngày giờ hiện dd/mm/yyyy.
+  - Tiếp theo: bước B — dựng backend (Express + Postgres multi-tenant), cần tạo `.env.example`.
