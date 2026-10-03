@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 112/112 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 115/115 pass (cần Postgres + apps/backend/.env)
 pnpm test:desktop               # kỳ vọng 25/25 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
@@ -31,7 +31,7 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 112/112 test, desktop 25/25.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N, J (lô / hạn dùng). Backend 115/115 test, desktop 25/25.
 
 | Khối | Có gì |
 |---|---|
@@ -95,7 +95,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 9g | **I1** Sơ đồ bàn / phòng, đơn mở tại bàn (thêm món nhiều lần), phiếu bếp, chuyển / gộp bàn, thanh toán theo bàn | `feat/desktop-tables` | lớn |
 | 9g2 | **I1+** **QR gọi món tại bàn**: mỗi bàn một mã QR → khách mở trang web xem thực đơn, gọi món → máy POS báo ngay, nhân viên bấm Nhận → món vào đơn của bàn (+ in phiếu bếp) | `feat/qr-order` | lớn |
 | 9g3 | **I2 / I3** Định lượng nguyên liệu, KDS, hoa hồng thợ / KTV | nhiều nhánh | lớn |
-| 9h | **P** POS trên điện thoại / máy POS Android (PWA hoặc app) | — | lớn — cần chủ dự án quyết |
+| 9h | **P** POS trên điện thoại / máy POS Android + đăng nhập Zalo — đã chốt, kế hoạch chi tiết [MOBILE_ZALO_PLAN.md](MOBILE_ZALO_PLAN.md) (M1 ✅) | nhiều nhánh | lớn |
 | 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
 
 Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).

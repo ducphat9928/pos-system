@@ -1,8 +1,10 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { BackendError, type ActionResult } from '@/lib/backend';
+import { BackendError, toActionError, type ActionResult } from '@/lib/backend';
 import { OWNER_COOKIE, portalBackend } from '@/lib/portal';
 
 export async function portalLogin(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
@@ -45,4 +47,31 @@ export async function changeOwnerPassword(_prev: ActionResult | null, form: Form
     throw err;
   }
   return { ok: true, message: 'Đã đổi mật khẩu' };
+}
+
+// ---------- Nhân viên thu ngân (app bán hàng) ----------
+
+type StaffDone<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function staffCall<T extends object>(path: string, body: unknown): Promise<StaffDone<T>> {
+  try {
+    const out = await portalBackend<T>(path, { method: 'POST', body });
+    revalidatePath('/portal/staff');
+    return { ok: true, ...out };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
+export async function createStaff(email: string, name: string, phone: string) {
+  return staffCall<{ email: string; password: string }>('/portal/staff', { email, name, phone: phone || null });
+}
+
+export async function resetStaffPassword(id: string) {
+  return staffCall<{ password: string }>(`/portal/staff/${encodeURIComponent(id)}/reset-password`, {});
+}
+
+export async function setStaffActive(id: string, active: boolean) {
+  return staffCall(`/portal/staff/${encodeURIComponent(id)}/active`, { active });
 }

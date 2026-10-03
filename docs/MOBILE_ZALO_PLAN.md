@@ -1,0 +1,41 @@
+# App bán hàng trên điện thoại / máy POS Android + Đăng nhập Zalo
+
+Chốt với chủ dự án (2026-10-03):
+- App mobile làm **PWA trước** (mở link trên Chrome → "Cài đặt ứng dụng", không cần CH Play / APK), **APK sau** (bọc Capacitor để dùng máy in gắn sẵn của máy POS Sunmi…).
+- **Không mua thiết bị vẫn dùng được**: điện thoại Android / iPhone của chủ shop là đủ (camera quét mã, in qua máy in Bluetooth / app RawBT, hoặc không in).
+- **Đăng nhập Zalo dùng chung**, Admin cấu hình 1 Zalo App và bật / tắt cho **từng ứng dụng**: Web Admin, Cổng chủ shop, App bán hàng, Kỹ thuật viên.
+- App mobile: **chủ shop / nhân viên đăng nhập** (mật khẩu hoặc Zalo) → máy tự kích hoạt cho shop (tính vào số máy POS của gói), không cần xin mã kích hoạt.
+
+## Kiến trúc app mobile (`apps/mobile`)
+
+```
+UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "main"
+                                                   ├─ chính các module desktop: repos/*, sync.ts, sync-apply.ts, reports, returns, batches, license
+                                                   ├─ node:sqlite  → bản thay: sqlite-wasm + OPFS (lưu bền trong trình duyệt, chạy offline)
+                                                   ├─ node:crypto / node:os / electron → bản thay cho trình duyệt (randomUUID, Ed25519 thuần JS…)
+                                                   └─ đồng bộ / realtime với backend như máy POS desktop
+```
+
+- Dùng lại logic bán hàng, kho, lô, trả hàng, đồng bộ, gộp trùng — sửa một chỗ, desktop và mobile cùng đúng.
+- Giao diện riêng cho màn 360–480px: Bán hàng (ô tìm / quét camera, lưới Chọn nhanh, giỏ dạng ngăn kéo, thanh toán tiền mặt / VietQR), Đơn hàng, Sản phẩm (xem, thêm nhanh, nhập kho), Báo cáo, Cài đặt.
+- PWA: service worker giữ khung app để mở khi mất mạng; build ra `apps/web/public/app/` → phục vụ tại `https://WEB_DOMAIN/app/` (cùng tên miền web → callback Zalo dùng chung).
+- In: in bill bằng in của Android (Chrome → máy in Bluetooth qua RawBT / Mopria); giai đoạn sau: Web Bluetooth ESC/POS, máy in gắn sẵn (APK).
+
+## Đăng nhập Zalo (dùng chung các ứng dụng)
+
+- Admin → **Tích hợp** → Zalo Login: App ID, Secret Key (ẩn sau khi lưu), callback `https://WEB_DOMAIN/auth/zalo/callback`, bật / tắt từng ứng dụng. Lưu trong DB (`system_settings`), không cần sửa `.env`.
+- Tài khoản Zalo **liên kết** với tài khoản có sẵn (Admin / kỹ thuật viên / chủ shop / nhân viên): đăng nhập bằng mật khẩu → "Liên kết Zalo"; lần sau bấm "Đăng nhập bằng Zalo". Không tự tạo tài khoản mới từ Zalo (tránh người lạ vào hệ thống).
+- Luồng OAuth v4 + PKCE: `oauth.zaloapp.com/v4/permission` → callback (web) → backend đổi code lấy token (`/v4/access_token`, header `secret_key`) → `graph.zalo.me/v2.0/me` lấy id, tên, ảnh → tìm liên kết → phát hành phiên của đúng ứng dụng. App mobile nhận vé dùng 1 lần qua `/app/#zalo=<vé>`.
+
+## Các bước
+
+| # | Việc | Nhánh |
+|---|---|---|
+| M1 | Backend: nhân viên shop (`tenant_users.role` owner / cashier), chủ shop tạo nhân viên ở cổng chủ shop; `POST /pos/login` (mật khẩu → tự kích hoạt máy, trả license + người dùng) | `feat/pos-login` |
+| M2 | App mobile lõi: Vite + React + PWA, Worker chạy module desktop trên sqlite-wasm, đăng nhập, đồng bộ lần đầu | `feat/mobile-core` |
+| M3 | Màn Bán hàng mobile (tìm / quét camera, chọn nhanh, giỏ, tiền mặt / VietQR, in bill), Đơn hàng, Báo cáo, Sản phẩm cơ bản | `feat/mobile-sales` |
+| Z1 | Backend Zalo: cấu hình trong Admin, liên kết tài khoản, đăng nhập cho từng ứng dụng | `feat/zalo-login` |
+| Z2 | Web: nút "Đăng nhập bằng Zalo" + "Liên kết Zalo" ở Admin / Cổng chủ shop / Kỹ thuật viên; App mobile đăng nhập Zalo | `feat/zalo-login-ui` |
+| M4 | APK (Capacitor) + máy in gắn sẵn Sunmi; in Bluetooth ESC/POS trực tiếp | sau |
+
+Thiết lập Zalo App (chủ dự án): developers.zalo.me → tạo ứng dụng → Đăng nhập (Social API) → khai báo callback `https://WEB_DOMAIN/auth/zalo/callback` → lấy App ID + Secret Key → nhập ở Admin → Tích hợp.
