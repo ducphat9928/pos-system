@@ -6,7 +6,7 @@ import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { SalesPage } from './features/sales/SalesPage';
 import { SettingsPage } from './features/settings/SettingsPage';
-import { useHotkeys } from './hooks/useHotkeys';
+import { useHotkeys } from '@pos/ui';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 

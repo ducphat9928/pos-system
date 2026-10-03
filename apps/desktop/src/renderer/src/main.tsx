@@ -1,9 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
-import { ShopSettingsProvider } from './hooks/useShopSettings';
-import { ToastProvider } from './ui';
+import '@pos/ui/styles.css';
+import { ToastProvider } from '@pos/ui';
 import { App } from './App';
+import { ShopSettingsProvider } from './hooks/useShopSettings';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

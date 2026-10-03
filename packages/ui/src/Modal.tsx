@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { allocModalId, popModal, pushModal, useHotkeys } from '../hooks/useHotkeys';
+import { allocModalId, popModal, pushModal, useHotkeys } from './hooks/useHotkeys';
 import { IconButton } from './Button';
 import { cx } from './cx';
 

@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useState } from 'react';
 import { User, UserPlus, X } from 'lucide-react';
 import type { Customer } from '@pos/shared-types';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { Alert, Button, IconButton, Input, Kbd, Row, Stack } from '../../ui';
+import { useDebouncedValue } from '@pos/ui';
+import { Alert, Button, IconButton, Input, Kbd, Row, Stack } from '@pos/ui';
 
 interface Props {
   customer: Customer | null;

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Package, PackagePlus, Plus, ScanBarcode } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { useHotkeys } from '../../hooks/useHotkeys';
-import { formatVnd } from '../../lib/money';
-import { Alert, Badge, Button, EmptyState, Input, Kbd, PageHeader, Row, Select, TableWrap } from '../../ui';
+import { useDebouncedValue } from '@pos/ui';
+import { useHotkeys } from '@pos/ui';
+import { formatVnd } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
 import { ProductFormModal } from './ProductFormModal';
 import { StockModal } from './StockModal';
 

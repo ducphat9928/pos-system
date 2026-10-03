@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
 import type { CashEntryType, CashMethod } from '@pos/shared-types';
-import { Alert, Button, Field, FormGrid, Input, Modal, MoneyInput, Segmented, Stack, useToast } from '../../ui';
+import { Alert, Button, Field, FormGrid, Input, Modal, MoneyInput, Segmented, Stack, useToast } from '@pos/ui';
 
 /** Gợi ý khoản mục; vẫn gõ tự do được. */
 export const CATEGORY_SUGGESTIONS: Record<CashEntryType, string[]> = {

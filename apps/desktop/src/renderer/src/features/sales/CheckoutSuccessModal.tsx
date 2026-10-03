@@ -1,7 +1,7 @@
 import { CheckCircle2, Plus, Printer } from 'lucide-react';
 import type { CheckoutResult } from '@shared/ipc';
-import { formatVnd } from '../../lib/money';
-import { Button, Modal } from '../../ui';
+import { formatVnd } from '@pos/ui';
+import { Button, Modal } from '@pos/ui';
 
 interface Props {
   result: CheckoutResult;

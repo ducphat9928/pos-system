@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Cpu, type LucideIcon } from 'lucide-react';
-import { cx } from '../ui';
+import { cx } from '@pos/ui';
 import './layout.css';
 
 export interface NavItem<T extends string> {
