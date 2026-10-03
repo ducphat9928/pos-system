@@ -51,7 +51,8 @@ const SELECT = `
   LEFT JOIN subscriptions s ON s.tenant_id = t.id AND s.status <> 'cancelled'
   LEFT JOIN plans p ON p.id = s.plan_id`;
 
-tenantsRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+tenantsRouter.use(requireAdmin('super_admin'));
 
 tenantsRouter.get(
   '/',

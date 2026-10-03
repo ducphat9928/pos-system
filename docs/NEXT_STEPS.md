@@ -11,7 +11,7 @@
 git status                      # phải sạch, đang ở master
 pnpm install
 pnpm build:types                # @pos/shared-types
-pnpm test:backend               # kỳ vọng 103/103 pass (cần Postgres + apps/backend/.env)
+pnpm test:backend               # kỳ vọng 108/108 pass (cần Postgres + apps/backend/.env)
 pnpm test:desktop               # kỳ vọng 7/7 — chạy bằng Node của Electron (node:sqlite)
 pnpm dev:backend                # :PORT trong .env
 pnpm dev:web                    # Next.js 16 — Admin /admin, cổng chủ shop /portal, trang chủ /
@@ -31,13 +31,13 @@ Quy tắc bắt buộc:
 
 ## 1. Trạng thái hiện tại (tóm tắt)
 
-Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, H, K1–K4, L, M, N. Backend 103/103 test, desktop 7/7.
+Đã xong A1–A4, B, C, D1, D2, E, F (+ tồn đọng), G, G+, H, K1–K4, L, M, N. Backend 108/108 test, desktop 7/7.
 
 | Khối | Có gì |
 |---|---|
 | Desktop | Bán hàng, kho, serial, in K80, sổ thu chi, xuất Excel, kích hoạt license, khoá theo giai đoạn hết hạn, mã mở khoá 72h, VietQR + tự xác nhận đơn + loa TTS, WebSocket, đồng bộ cloud |
 | Backend | Multi-tenant RLS, gói/giá, license EdDSA, hoá đơn + SePay, job hết hạn + kỳ nghỉ, thiết bị & bảo hành, sync, lưu trữ lạnh, cổng chủ shop, Zalo ZNS (hàng đợi), `/public/plans` |
-| Web | Admin (shop, gói, hoá đơn, đối soát, kỳ nghỉ, thiết bị, tin nhắn), `/portal`, trang chủ bảng giá |
+| Web | Admin (tổng quan, shop, gói, hoá đơn, đối soát, kỳ nghỉ, thiết bị + ảnh, tin nhắn, tài khoản), `/portal`, `/tech` (kỹ thuật viên), trang chủ bảng giá |
 
 Chủ dự án còn phải tự làm (không phải code):
 - [ ] Điền `BILLING_*`, `SEPAY_API_KEY` thật trong `apps/backend/.env`.
@@ -61,7 +61,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 5 | ~~**L** Dashboard "Tổng quan" Admin (MRR, shop sắp hết hạn)~~ ✅ | `feat/web-admin-dashboard` | xong |
 | 6 | ~~**M** Gộp dữ liệu trùng khoá khi đồng bộ~~ ✅ | `fix/sync-unique-merge` | xong |
 | 7 | ~~**N** SMS dự phòng khi không gửi được Zalo~~ ✅ (eSMS.vn) | `feat/notify-sms` | xong |
-| 8 | **G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động | `feat/devices-photos`, `feat/web-tech-mobile` | vừa |
+| 8 | ~~**G+** Ảnh lắp đặt / bảo hành + giao diện kỹ thuật viên di động~~ ✅ | `feat/devices-photos`, `feat/web-tech-mobile` | xong |
 | 9 | **I** Ngành F&B / Spa | nhiều nhánh | lớn |
 | 10 | **J** Lô / hạn dùng, Zalo OA | nhiều nhánh | vừa |
 
@@ -117,7 +117,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - ❓ Chọn nhà cung cấp (eSMS, SpeedSMS, Stringee…) + brandname.
 - Trong `apps/backend/src/notify/index.ts`: khi ZNS lỗi hẳn (`failed`) hoặc shop không dùng Zalo → gửi SMS bằng `preview` (đã sẵn nội dung). Thêm kênh `channel` vào bảng `notifications` (migration 012/013).
 
-### G+ — Ảnh & giao diện kỹ thuật viên
+### G+ — Ảnh & giao diện kỹ thuật viên ✅ (xong)
 - Lưu ảnh: thư mục trên máy chủ hoặc S3-compatible (❓); `device_events.photos` lưu danh sách URL.
 - Trang `/tech` trên web, bố cục điện thoại: quét serial bằng camera, nhận/trả bảo hành, chụp ảnh lắp đặt. Tài khoản kỹ thuật viên là admin role mới (`technician`) chỉ thấy thiết bị.
 
@@ -138,4 +138,4 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 2. K3: chạy trên VPS nào, tên miền gì? (đã làm sẵn Docker Compose — chỉ cần VPS + DNS, xem DEPLOY.md)
 3. ~~N: nhà cung cấp SMS nào?~~ → eSMS.vn (đã chốt 2026-10-03)
 4. ~~G+: lưu ảnh ở đâu?~~ → ổ đĩa VPS (đã chốt 2026-10-03)
-5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N đã xong, tiếp theo **G+** (ảnh lưu trên ổ đĩa VPS — đã chốt).
+5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N, G+ đã xong. Tiếp theo I (F&B) — ❓ chủ dự án xác nhận làm ngay hay đợi bản Bán lẻ có khách trả tiền ổn định.

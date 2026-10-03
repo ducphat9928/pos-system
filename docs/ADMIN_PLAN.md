@@ -311,7 +311,8 @@ Ghép vào lộ trình trong `HANDOVER.md`. Mỗi bước là một nhánh theo 
   - [x] Zalo ZNS cảm ơn / nhắc gia hạn / báo quá hạn — `feat/notifications` (cần OA + mẫu được duyệt mới gửi thật; SMS chưa có nhà mạng)
 - [x] **F** Webhook xác nhận đơn POS + loa TTS — `feat/backend-pos-bank-events`, `feat/web-shop-bank-webhook`, `feat/desktop-bank-push-tts`
 - [x] **G** Kho thiết bị & bảo hành (mục 11.3: chỉ áp dụng nhánh "bán đứt") — `feat/backend-devices`, `feat/web-admin-devices`
-  - [ ] Còn lại: ảnh chụp khi lắp đặt / bảo hành (`device_events.photos`); giao diện rút gọn cho kỹ thuật viên trên điện thoại
+  - [x] Ảnh chụp khi lắp đặt / bảo hành (`device_events.photos`, lưu ổ đĩa VPS) — `feat/devices-photos`
+  - [x] Giao diện kỹ thuật viên trên điện thoại `/tech` + tài khoản kỹ thuật viên (chỉ thấy thiết bị) — `feat/web-tech-mobile`
 - [x] **Tồn đọng sau F** — `feat/pos-terminal-code`, `fix/partial-transfer`, `feat/realtime-ws`:
   - [x] Mã đơn có số máy POS: backend cấp `terminal_no` 01–99 lúc kích hoạt (migration 007), license mang `terminalNo`, desktop sinh `HD` + yyMMdd + số máy + STT 4 số; webhook nhận cả mã cũ 10 số và mã mới 12 số
   - [x] Cộng dồn nhiều lần chuyển thiếu (`orders.paid_amount`), đủ tiền thì tự xác nhận

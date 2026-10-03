@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { signOwnerToken, verifyOwnerToken, type OwnerClaims } from '../auth/jwt.js';
-import { hashPassword, verifyPassword } from '../auth/password.js';
+import { hashPassword, tempPassword, verifyPassword } from '../auth/password.js';
 import { paymentInfo } from '../billing/service.js';
 import { pool, withAdmin, withTenant } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
@@ -223,13 +223,8 @@ portalRouter.get(
 
 // ---------- Admin quản lý tài khoản chủ shop ----------
 
-ownerAdminRouter.use(requireAdmin());
-
-/** Mật khẩu tạm 10 ký tự dễ đọc (bỏ 0/O/1/l/I). */
-function tempPassword(): string {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from(randomBytes(10), (b) => chars[b % chars.length]).join('');
-}
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+ownerAdminRouter.use(requireAdmin('super_admin'));
 
 ownerAdminRouter.get(
   '/tenants/:id/owners',

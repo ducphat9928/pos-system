@@ -319,3 +319,14 @@ export interface Overview {
   }[];
   alerts: { failedMessages: number; repairOverdue: number; warrantySoon: number };
 }
+
+/** GET /admin/users */
+export interface AdminAccount {
+  id: string;
+  email: string;
+  name: string;
+  role: AdminUser['role'];
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}

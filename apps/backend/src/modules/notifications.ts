@@ -15,7 +15,8 @@ import { smsConfigured } from '../notify/sms.js';
 import { audit } from './audit.js';
 
 export const notificationsRouter = Router();
-notificationsRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+notificationsRouter.use(requireAdmin('super_admin'));
 
 notificationsRouter.get(
   '/notifications/config',

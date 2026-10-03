@@ -4,13 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { backend, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
-import type { Plan, Tenant } from '@/lib/types';
+import type { AdminUser, Plan, Tenant } from '@/lib/types';
 
 // ---------- Đăng nhập ----------
 
 export async function login(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  let role: AdminUser['role'];
   try {
-    const { token } = await backend<{ token: string }>('/admin/auth/login', {
+    const { token, user } = await backend<{ token: string; user: AdminUser }>('/admin/auth/login', {
       method: 'POST',
       auth: false,
       body: { email: String(form.get('email') ?? ''), password: String(form.get('password') ?? '') },
@@ -22,11 +23,13 @@ export async function login(_prev: ActionResult | null, form: FormData): Promise
       path: '/',
       maxAge: 12 * 60 * 60, // khớp hạn JWT của backend
     });
+    role = user.role;
   } catch (err) {
     if (err instanceof BackendError && err.status === 400) return { ok: false, error: 'Nhập email và mật khẩu hợp lệ' };
     return toActionError(err);
   }
-  redirect('/admin/overview');
+  // Kỹ thuật viên dùng giao diện điện thoại /tech
+  redirect(role === 'technician' ? '/tech' : '/admin/overview');
 }
 
 export async function logout(): Promise<void> {
@@ -347,4 +350,22 @@ export async function updatePlan(id: string, patch: Partial<Omit<Plan, 'id'>>): 
   }
   revalidatePath('/admin/plans');
   return { ok: true, message: 'Đã lưu gói cước' };
+}
+
+// ---------- Tài khoản Admin / kỹ thuật viên ----------
+
+export async function createAdminUser(email: string, name: string, role: AdminUser['role']) {
+  return devCall<{ email: string; password: string }>('/admin/users', 'POST', { email, name, role }, ['/admin/users']);
+}
+
+export async function resetAdminPassword(id: string) {
+  return devCall<{ password: string }>(`/admin/users/${encodeURIComponent(id)}/reset-password`, 'POST', {}, ['/admin/users']);
+}
+
+export async function setAdminActive(id: string, active: boolean) {
+  return devCall(`/admin/users/${encodeURIComponent(id)}/active`, 'POST', { active }, ['/admin/users']);
+}
+
+export async function changeOwnPassword(current: string, next: string) {
+  return devCall('/admin/auth/password', 'POST', { current, next }, []);
 }

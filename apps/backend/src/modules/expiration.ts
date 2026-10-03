@@ -12,7 +12,8 @@ import { signUnlock } from '../license/token.js';
 import { audit } from './audit.js';
 
 export const expirationRouter = Router();
-expirationRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+expirationRouter.use(requireAdmin('super_admin'));
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD');
 

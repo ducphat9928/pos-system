@@ -14,7 +14,8 @@ import { notFound, route } from '../http/errors.js';
 import { audit } from './audit.js';
 
 export const bankWebhooksRouter = Router();
-bankWebhooksRouter.use(requireAdmin());
+// Kỹ thuật viên chỉ dùng API thiết bị (devices.ts, device-photos.ts)
+bankWebhooksRouter.use(requireAdmin('super_admin'));
 
 const tenantId = (raw: unknown) => z.uuid('Mã cửa hàng không hợp lệ').parse(raw);
 
