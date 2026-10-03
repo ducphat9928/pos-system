@@ -30,6 +30,9 @@ const schema = z.object({
   ZALO_APP_SECRET: z.string().default(''),
   /** Refresh token lần đầu lấy từ trang cấp quyền OA; sau đó hệ thống tự xoay vòng và lưu trong DB. */
   ZALO_REFRESH_TOKEN: z.string().default(''),
+  // Đăng nhập Zalo: địa chỉ máy chủ OAuth / Graph của Zalo — chỉ đổi khi chạy thử với Zalo giả.
+  ZALO_OAUTH_URL: z.url().default('https://oauth.zaloapp.com'),
+  ZALO_GRAPH_URL: z.url().default('https://graph.zalo.me'),
   ZNS_TEMPLATE_RENEWAL: z.string().default(''),
   ZNS_TEMPLATE_PAID: z.string().default(''),
   ZNS_TEMPLATE_OVERDUE: z.string().default(''),

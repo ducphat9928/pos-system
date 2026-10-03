@@ -35,9 +35,9 @@ const SETTINGS_KEY = 'zalo_login';
 const FLOW_MINUTES = 10;
 const TICKET_MINUTES = 2;
 
-const ZALO_PERMISSION_URL = 'https://oauth.zaloapp.com/v4/permission';
-const ZALO_TOKEN_URL = 'https://oauth.zaloapp.com/v4/access_token';
-const ZALO_ME_URL = 'https://graph.zalo.me/v2.0/me?fields=id,name,picture';
+const ZALO_PERMISSION_URL = `${config.ZALO_OAUTH_URL}/v4/permission`;
+const ZALO_TOKEN_URL = `${config.ZALO_OAUTH_URL}/v4/access_token`;
+const ZALO_ME_URL = `${config.ZALO_GRAPH_URL}/v2.0/me?fields=id,name,picture`;
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 let http: FetchFn = (...a) => fetch(...a);

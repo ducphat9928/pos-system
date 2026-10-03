@@ -27,6 +27,14 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 - Tài khoản Zalo **liên kết** với tài khoản có sẵn (Admin / kỹ thuật viên / chủ shop / nhân viên): đăng nhập bằng mật khẩu → "Liên kết Zalo"; lần sau bấm "Đăng nhập bằng Zalo". Không tự tạo tài khoản mới từ Zalo (tránh người lạ vào hệ thống).
 - Luồng OAuth v4 + PKCE: `oauth.zaloapp.com/v4/permission` → callback (web) → backend đổi code lấy token (`/v4/access_token`, header `secret_key`) → `graph.zalo.me/v2.0/me` lấy id, tên, ảnh → tìm liên kết → phát hành phiên của đúng ứng dụng. App mobile nhận vé dùng 1 lần qua `/app/#zalo=<vé>`.
 
+## Bật đăng nhập Zalo (chủ dự án làm một lần)
+
+1. Vào https://developers.zalo.me → tạo **một ứng dụng cho mỗi nơi muốn bật** (Web Admin, Cổng chủ shop, App bán hàng, Kỹ thuật viên — có thể chỉ bật vài nơi).
+2. Trong từng ứng dụng Zalo: bật sản phẩm **"Đăng nhập với Zalo"**, khai **Callback URL** = `https://<API_DOMAIN>/auth/zalo/callback` (Admin → Tích hợp hiện sẵn địa chỉ này), khai tên miền web.
+3. Web Admin → **Tích hợp** → nhập App ID + Secret key cho từng ứng dụng → tick "Bật đăng nhập Zalo" → Lưu. Secret được mã hoá trong DB, không hiện lại.
+4. Mỗi người đăng nhập bằng email **một lần**, rồi bấm **Liên kết Zalo** (Admin: Tích hợp; kỹ thuật viên: cuối trang /tech; chủ shop: Cổng chủ shop → Bảo mật; thu ngân / chủ shop trên app điện thoại: tab Thêm). Từ lần sau chỉ cần bấm "Đăng nhập bằng Zalo"; app điện thoại đăng nhập Zalo trên máy mới cũng tự kích hoạt máy.
+5. Chạy thử không cần Zalo thật: đặt `ZALO_OAUTH_URL` / `ZALO_GRAPH_URL` của backend về một Zalo giả (xem HANDOVER 2026-10-03, Z2).
+
 ## Các bước
 
 | # | Việc | Nhánh |
@@ -36,7 +44,7 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 | M3 ✅ | Màn Bán hàng mobile (tìm / quét camera, chọn nhanh, giỏ, tiền mặt / VietQR, in bill), Đơn hàng, Báo cáo | `feat/mobile-sales` |
 | M3b | Mobile: thêm / sửa sản phẩm + chụp ảnh, chọn khách hàng, trả hàng; đồng bộ thông tin cửa hàng (tên, tài khoản ngân hàng) giữa các máy thay vì cài riêng từng máy | `feat/mobile-products` |
 | Z1 ✅ | Backend Zalo: cấu hình trong Admin, liên kết tài khoản, đăng nhập cho từng ứng dụng | `feat/zalo-login` |
-| Z2 | Web: nút "Đăng nhập bằng Zalo" + "Liên kết Zalo" ở Admin / Cổng chủ shop / Kỹ thuật viên; App mobile đăng nhập Zalo | `feat/zalo-login-ui` |
+| Z2 ✅ | Web: nút "Đăng nhập bằng Zalo" + "Liên kết Zalo" ở Admin / Cổng chủ shop / Kỹ thuật viên; App mobile đăng nhập Zalo | `feat/zalo-login-ui` |
 | M4 | APK (Capacitor) + máy in gắn sẵn Sunmi; in Bluetooth ESC/POS trực tiếp | sau |
 
 Thiết lập Zalo App (chủ dự án): developers.zalo.me → tạo ứng dụng → Đăng nhập (Social API) → khai báo callback `https://WEB_DOMAIN/auth/zalo/callback` → lấy App ID + Secret Key → nhập ở Admin → Tích hợp.

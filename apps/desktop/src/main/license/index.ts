@@ -286,6 +286,40 @@ export async function login(email: string, password: string, url?: string): Prom
   return getLicenseState();
 }
 
+// ---------- Đăng nhập Zalo (bước Z2, backend src/modules/zalo-login.ts) ----------
+
+/** Đường dẫn cấp quyền Zalo để đăng nhập máy này; Zalo xong quay về `returnTo` kèm ?zalo_ticket=… */
+export async function zaloLoginUrl(returnTo: string, url?: string): Promise<string> {
+  const server = normalizeServer(url);
+  const { status, data } = await post(`${server}/auth/zalo/start`, { app: 'pos', returnTo, device: deviceInfo() });
+  if (status !== 200) throw new Error(String(data['error'] ?? `Không mở được đăng nhập Zalo (${status})`));
+  return String(data['url']);
+}
+
+/** Đổi ticket (dùng một lần) lấy license + người dùng — như đăng nhập bằng mật khẩu. */
+export async function zaloRedeem(ticket: string, url?: string): Promise<LicenseState> {
+  const server = normalizeServer(url);
+  const { status, data } = await post(`${server}/auth/zalo/redeem`, { ticket });
+  if (status !== 200) throw new Error(String(data['error'] ?? `Đăng nhập Zalo thất bại (${status})`));
+  store(data as unknown as LicenseResponse);
+  setSetting(K.serverUrl, server);
+  setSetting(K.user, JSON.stringify(data['user']));
+  return getLicenseState();
+}
+
+/** Liên kết Zalo cho người đang đăng nhập máy này (xác thực bằng license). */
+export async function zaloLinkUrl(returnTo: string): Promise<string> {
+  return (await posRequest<{ url: string }>('POST', '/auth/zalo/start', { app: 'pos', returnTo }, 'Cần Internet để liên kết Zalo')).url;
+}
+
+export function zaloLinkStatus(): Promise<{ linked: boolean; name?: string | null }> {
+  return posRequest('GET', '/auth/zalo/link?app=pos', undefined, 'Cần Internet để xem liên kết Zalo');
+}
+
+export async function zaloUnlink(): Promise<void> {
+  await posRequest('DELETE', '/auth/zalo/link?app=pos', undefined, 'Cần Internet để gỡ liên kết Zalo');
+}
+
 /** Đăng xuất: bỏ license trên máy (dữ liệu bán hàng vẫn giữ, đơn chưa đồng bộ sẽ đẩy sau khi đăng nhập lại). */
 export function logout(): LicenseState {
   setSetting(K.token, null);
@@ -305,7 +339,7 @@ export async function refreshLicense(): Promise<LicenseState> {
 }
 
 /** Gọi API /pos/* bằng license của máy này. */
-export async function posRequest<T>(method: 'GET' | 'POST', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
+export async function posRequest<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
   const token = getSetting(K.token);
   if (!token) throw new Error('Máy chưa kích hoạt');
   let res: Response;

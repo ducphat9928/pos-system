@@ -29,6 +29,11 @@ import {
   renew,
   startLicenseAutoRefresh,
   useSoftLockToday,
+  zaloLinkStatus,
+  zaloLinkUrl,
+  zaloLoginUrl,
+  zaloRedeem,
+  zaloUnlink,
 } from '../../../desktop/src/main/license';
 import { getSyncStatus, pokeSync, startSync, syncNow } from '../../../desktop/src/main/sync';
 import { getBankFeedStatus, pokeBankFeed, startBankFeed } from '../../../desktop/src/main/bank-feed';
@@ -93,6 +98,16 @@ const handlers: Handlers = {
     },
     logout,
     user: currentUser,
+    zaloLoginUrl,
+    zaloRedeem: async (ticket: string, serverUrl?: string) => {
+      const s = await zaloRedeem(ticket, serverUrl);
+      applyUserToStaff();
+      pokeSync();
+      return s;
+    },
+    zaloLinkUrl,
+    zaloLinkStatus,
+    zaloUnlink,
     refresh: refreshLicense,
     billing: getBilling,
     renew,

@@ -11,7 +11,7 @@ const NAV = [
   { href: '/portal', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/portal/reports', label: 'Doanh thu', icon: BarChart3 },
   { href: '/portal/staff', label: 'Nhân viên', icon: Users },
-  { href: '/portal/password', label: 'Mật khẩu', icon: KeyRound },
+  { href: '/portal/password', label: 'Bảo mật', icon: KeyRound },
 ];
 
 export function PortalNav({ shopName, userName, mustChangePassword }: { shopName: string; userName: string; mustChangePassword: boolean }) {
