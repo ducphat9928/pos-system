@@ -1,0 +1,28 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+const envPath = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(envPath)) process.loadEnvFile(envPath);
+
+const schema = z.object({
+  PORT: z.coerce.number().int().default(4000),
+  PG_HOST: z.string().default('127.0.0.1'),
+  PG_PORT: z.coerce.number().int().default(5432),
+  PG_DATABASE: z.string().regex(/^[a-z_][a-z0-9_]*$/, 'Tên database chỉ gồm chữ thường, số, _').default('pos_system'),
+  PG_SUPERUSER: z.string().default('postgres'),
+  PG_SUPERUSER_PASSWORD: z.string().default(''),
+  APP_DB_USER: z.string().regex(/^[a-z_][a-z0-9_]*$/).default('pos_app'),
+  APP_DB_PASSWORD: z.string().min(16, 'APP_DB_PASSWORD phải ≥ 16 ký tự'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET phải ≥ 32 ký tự'),
+  ADMIN_EMAIL: z.email().default('admin@pos.local'),
+  ADMIN_PASSWORD: z.string().default(''),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Cấu hình .env không hợp lệ:\n' + parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n'));
+  process.exit(1);
+}
+
+export const config = parsed.data;

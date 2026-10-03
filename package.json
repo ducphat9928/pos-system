@@ -10,6 +10,8 @@
     "dev:desktop": "pnpm --filter @pos/desktop dev",
     "dev:backend": "pnpm --filter @pos/backend dev",
     "dev:web": "pnpm --filter @pos/web dev",
+    "db:setup": "pnpm --filter @pos/backend db:setup && pnpm --filter @pos/backend db:seed",
+    "test:backend": "pnpm --filter @pos/backend test",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },

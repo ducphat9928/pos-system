@@ -1,0 +1,13 @@
+import { createApp } from './app.js';
+import { config } from './config.js';
+import { pool } from './db/pool.js';
+
+const server = createApp().listen(config.PORT, () => {
+  console.log(`POS backend chạy tại http://localhost:${config.PORT}`);
+});
+
+function shutdown() {
+  server.close(() => void pool.end().then(() => process.exit(0)));
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

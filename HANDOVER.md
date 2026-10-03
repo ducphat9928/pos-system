@@ -94,3 +94,10 @@ pos-system/
   - Xuất dữ liệu (Cài đặt): Excel 7 sheet qua `exceljs` (dependency runtime của main), sao lưu DB bằng `VACUUM INTO`. Kiểm thử tự động dùng biến `POS_E2E_SAVE_DIR` để bỏ qua hộp thoại lưu.
   - Chromium chạy `--lang=vi` để ô ngày giờ hiện dd/mm/yyyy.
   - Tiếp theo: bước B — dựng backend (Express + Postgres multi-tenant), cần tạo `.env.example`.
+- 2026-10-03: Bước B xong — `apps/backend` (Express 5, pg, zod 4, jose), Postgres 17 local.
+  - Chạy lần đầu: chép `apps/backend/.env.example` → `.env`, điền `PG_SUPERUSER_PASSWORD`, rồi `pnpm db:setup` (tạo DB `pos_system`, role `pos_app`, migration, seed 4 gói + admin). Chạy server: `pnpm dev:backend` (cổng 4000). Test: `pnpm test:backend`.
+  - Hai tài khoản DB: `postgres` chỉ để setup/migrate; backend chạy bằng `pos_app` (NOBYPASSRLS) để **Row-Level Security** có hiệu lực.
+  - Bảng theo cửa hàng: có `tenant_id` + bật RLS theo mẫu `pos_installations` trong `migrations/001_admin_core.sql`. Truy vấn qua `withTenant(tenantId, fn)` / `withAdmin(fn)` (`src/db/pool.ts`); không đặt ngữ cảnh → không thấy dòng nào.
+  - Migration backend: file SQL trong `apps/backend/migrations/`, chỉ thêm file mới; `:app_user` được thay bằng tên role backend.
+  - API: `/health`, `/admin/auth/login|me`, `/admin/tenants`, `/admin/plans` (JWT 12h, scrypt, khoá 15 phút sau 10 lần sai, ghi `audit_logs`).
+  - Tiếp theo: C — Web Admin (Next.js) cho màn Khách hàng + Gói cước, hoặc D1 — license/kích hoạt desktop.

@@ -1,0 +1,31 @@
+import express from 'express';
+import helmet from 'helmet';
+import { pool } from './db/pool.js';
+import { errorHandler, HttpError } from './http/errors.js';
+import { adminAuthRouter } from './modules/admin-auth.js';
+import { plansRouter } from './modules/plans.js';
+import { tenantsRouter } from './modules/tenants.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/health', async (_req, res) => {
+    try {
+      await pool.query('SELECT 1');
+      res.json({ ok: true, db: 'up' });
+    } catch {
+      res.status(503).json({ ok: false, db: 'down' });
+    }
+  });
+
+  app.use('/admin/auth', adminAuthRouter);
+  app.use('/admin/tenants', tenantsRouter);
+  app.use('/admin/plans', plansRouter);
+
+  app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));
+  app.use(errorHandler);
+  return app;
+}
