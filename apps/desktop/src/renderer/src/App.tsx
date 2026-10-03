@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
+import { Armchair, BarChart3, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { SalesPage } from './features/sales/SalesPage';
+import { TablesPage } from './features/tables/TablesPage';
 import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { UpdateBanner } from './features/updates/UpdateBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useHotkeys } from '@pos/ui';
+import { useFeature } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'orders' | 'products' | 'cashbook' | 'reports' | 'settings';
+type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -24,6 +26,7 @@ export function App() {
   const [ordersView, setOrdersView] = useState<{ key: number; status: OrderStatus | '' }>({ key: 0, status: '' });
   const [pendingCount, setPendingCount] = useState(0);
   const { settings } = useShopSettings();
+  const tableMap = useFeature('tableMap');
 
   const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
 
@@ -42,6 +45,8 @@ export function App() {
 
   const nav: NavItem<Page>[] = [
     { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
+    // Gói F&B / Spa: sơ đồ bàn (Alt+7 để không đổi phím tắt quen thuộc của các trang khác)
+    ...(tableMap ? [{ id: 'tables' as const, label: 'Bàn', icon: Armchair, shortcut: 'Alt+7' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
     { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
@@ -71,6 +76,11 @@ export function App() {
           onOpenSettings={() => setPage('settings')}
         />
       </div>
+      {tableMap && (
+        <div hidden={page !== 'tables'} style={{ height: '100%' }}>
+          <TablesPage active={page === 'tables'} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
+        </div>
+      )}
       {page === 'orders' && (
         <OrdersPage key={ordersView.key} initialStatus={ordersView.status} onOrdersChanged={refreshPending} />
       )}

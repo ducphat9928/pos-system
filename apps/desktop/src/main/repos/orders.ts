@@ -1,6 +1,6 @@
 import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, PaymentStatus } from '@pos/shared-types';
 import type { SQLInputValue } from 'node:sqlite';
-import type { CheckoutInput, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, SalesSummary } from '@shared/ipc';
+import type { CheckoutInput, CheckoutItemInput, CheckoutPayment, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, PayDraftInput, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
 import { assertCanCheckout, getLicenseState } from '../license';
 import { getCustomer, normalizePhone } from './customers';
@@ -27,7 +27,7 @@ function localDateKey(d = new Date()): string {
  * License cũ chưa có số máy → mã cũ HD + yyMMdd + STT (vd HD2610030001).
  * Mã ngắn để khách gõ vào nội dung chuyển khoản VietQR. Gọi bên trong transaction().
  */
-function nextOrderCode(): string {
+export function nextOrderCode(): string {
   const day = localDateKey();
   const key = `order_seq:${day}`;
   const db = getDb();
@@ -54,6 +54,7 @@ interface OrderRow extends SyncRow {
   paid_amount: number;
   note: string | null;
   paid_at: string | null;
+  table_id: string | null;
 }
 
 interface ItemRow extends SyncRow {
@@ -66,6 +67,8 @@ interface ItemRow extends SyncRow {
   discount: number;
   line_total: number;
   warranty_months: number;
+  note: string | null;
+  kitchen_sent_at: string | null;
 }
 
 interface PaymentRow extends SyncRow {
@@ -78,7 +81,7 @@ interface PaymentRow extends SyncRow {
 }
 
 const ORDER_SELECT = `SELECT ${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total,
-  paid_amount, note, paid_at FROM orders`;
+  paid_amount, note, paid_at, table_id FROM orders`;
 
 function orderFromRow(r: OrderRow): Order {
   return {
@@ -93,6 +96,7 @@ function orderFromRow(r: OrderRow): Order {
     paidAmount: r.paid_amount,
     note: r.note,
     paidAt: r.paid_at,
+    tableId: r.table_id,
   };
 }
 
@@ -103,12 +107,13 @@ export function getOrder(id: ID): OrderDetail | null {
   const items = db
     .prepare(
       `SELECT ${prefixed('i', SYNC_SELECT)}, i.order_id, i.product_id, i.product_name, i.serial_id, i.qty, i.unit_price,
-        i.discount, i.line_total, i.warranty_months, s.serial AS serial_number
+        i.discount, i.line_total, i.warranty_months, i.note, i.kitchen_sent_at, s.serial AS serial_number
        FROM order_items i LEFT JOIN product_serials s ON s.id = i.serial_id
        WHERE i.order_id = ? AND i.deleted_at IS NULL ORDER BY i.rowid`,
     )
     .all(id) as unknown as (ItemRow & { serial_number: string | null })[];
   const staff = db.prepare('SELECT name FROM staff WHERE id = ?').get(row.staff_id) as { name: string } | undefined;
+  const table = row.table_id ? (db.prepare('SELECT name FROM dining_tables WHERE id = ?').get(row.table_id) as { name: string } | undefined) : undefined;
   const payments = db
     .prepare(
       `SELECT ${SYNC_SELECT}, order_id, method, amount, status, bank_txn_id, confirmed_at
@@ -129,6 +134,8 @@ export function getOrder(id: ID): OrderDetail | null {
       discount: r.discount,
       lineTotal: r.line_total,
       warrantyMonths: r.warranty_months,
+      note: r.note,
+      kitchenSentAt: r.kitchen_sent_at,
       serialNumber: r.serial_number,
     })),
     payments: payments.map((r) => ({
@@ -142,6 +149,7 @@ export function getOrder(id: ID): OrderDetail | null {
     })),
     customer: order.customerId ? getCustomer(order.customerId) : null,
     staffName: staff?.name ?? null,
+    tableName: table?.name ?? null,
   };
 }
 
@@ -153,7 +161,7 @@ function prefixed(alias: string, cols: string): string {
     .join(', ');
 }
 
-const ORDER_COLS = `${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at`;
+const ORDER_COLS = `${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at, table_id`;
 const ORDER_STATUSES: OrderStatus[] = ['draft', 'pending_payment', 'paid', 'cancelled', 'refunded'];
 
 export function listOrders(query: OrderQuery = {}): OrderListItem[] {
@@ -219,6 +227,112 @@ export function salesSummary(from: string, to: string): SalesSummary {
 
 const isMoney = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
+/** Kiểm phương thức thanh toán + giảm giá đơn (trước khi mở transaction). */
+function assertPaymentInput(payment: CheckoutPayment | undefined, discount: unknown): asserts payment is CheckoutPayment {
+  if (!isMoney(discount)) throw new Error('Giảm giá đơn không hợp lệ');
+  if (payment?.method !== 'cash' && payment?.method !== 'vietqr') throw new Error('Phương thức thanh toán không hợp lệ');
+  if (payment.method === 'cash' && !isMoney(payment.received)) throw new Error('Số tiền khách đưa không hợp lệ');
+  if (payment.method === 'vietqr' && !getSettings().bankAccountNo) {
+    throw new Error('Chưa cài đặt tài khoản ngân hàng nhận chuyển khoản');
+  }
+}
+
+type SaleLine = ReturnType<typeof prepareLines>[number];
+
+/**
+ * Kiểm từng dòng (sản phẩm, serial, số lượng, giá, tồn kho) và tính thành tiền. Gọi bên trong transaction().
+ * draft = dòng của đơn gọi tại bàn: sản phẩm ngừng bán sau khi đã gọi món vẫn thanh toán được.
+ */
+function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}) {
+  const usedSerials = new Set<ID>();
+  // Tổng số lượng theo sản phẩm, để một sản phẩm nằm ở nhiều dòng vẫn kiểm tra tồn đúng.
+  const qtyByProduct = new Map<ID, number>();
+
+  return items.map((item, i) => {
+    const n = i + 1;
+    const product = getProduct(item.productId);
+    if (!product) throw new Error(`Dòng ${n}: không tìm thấy sản phẩm`);
+    if (!product.isActive && !opts.draft) throw new Error(`Dòng ${n}: "${product.name}" đã ngừng bán`);
+    if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > MAX_QTY) {
+      throw new Error(`Dòng ${n}: số lượng không hợp lệ`);
+    }
+    if (!isMoney(item.unitPrice)) throw new Error(`Dòng ${n}: đơn giá không hợp lệ`);
+    if (!isMoney(item.discount)) throw new Error(`Dòng ${n}: giảm giá không hợp lệ`);
+    const gross = item.qty * item.unitPrice;
+    if (item.discount > gross) throw new Error(`Dòng ${n}: giảm giá lớn hơn thành tiền`);
+
+    let unitCost = product.costPrice;
+    let serialId: ID | null = null;
+    if (product.trackingMode === 'serial') {
+      if (!item.serialId) throw new Error(`"${product.name}" cần chọn serial`);
+      if (item.qty !== 1) throw new Error(`Dòng ${n}: mỗi dòng serial chỉ có số lượng 1`);
+      const serial = getSerial(item.serialId);
+      if (!serial || serial.productId !== product.id) throw new Error(`Dòng ${n}: serial không thuộc sản phẩm này`);
+      if (serial.status !== 'in_stock') throw new Error(`Serial ${serial.serial} không còn trong kho`);
+      if (usedSerials.has(serial.id)) throw new Error(`Serial ${serial.serial} bị chọn hai lần`);
+      usedSerials.add(serial.id);
+      serialId = serial.id;
+      unitCost = serial.costPrice;
+    } else if (item.serialId) {
+      throw new Error(`Dòng ${n}: sản phẩm không quản lý theo serial`);
+    }
+
+    const totalQty = (qtyByProduct.get(product.id) ?? 0) + item.qty;
+    qtyByProduct.set(product.id, totalQty);
+    if (product.trackingMode === 'quantity' && !product.isService && totalQty > product.stockQty) {
+      throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
+    }
+
+    return { product, item, serialId, unitCost, lineTotal: gross - item.discount };
+  });
+}
+
+/** Tổng tiền + kiểm tiền khách đưa. */
+function settleTotals(lines: SaleLine[], discount: number, payment: CheckoutPayment) {
+  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
+  if (discount > subtotal) throw new Error('Giảm giá đơn lớn hơn tạm tính');
+  const total = subtotal - discount;
+  if (payment.method === 'cash' && payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
+  if (payment.method === 'vietqr' && total <= 0) throw new Error('Đơn 0 đồng không cần chuyển khoản');
+  return { subtotal, total, paidNow: payment.method === 'cash' };
+}
+
+/** Trừ kho các dòng + đánh dấu serial đã bán. Hàng được trừ ngay cả khi chờ chuyển khoản (giữ hàng); huỷ đơn sẽ trả lại. */
+function deductStock(lines: SaleLine[], orderId: ID, code: string): void {
+  for (const l of lines) {
+    // Dịch vụ không trừ kho. Theo lô: trừ lô hết hạn sớm nhất trước (FEFO), mỗi lô một phiếu kho
+    const parts = l.product.isService
+      ? []
+      : l.product.trackBatches
+      ? allocateFefo(l.product.id, l.item.qty, l.product.name, l.product.unit, l.unitCost)
+      : [{ batchId: null, qty: l.item.qty, unitCost: l.unitCost }];
+    for (const part of parts) {
+      createStockMovement({
+        productId: l.product.id,
+        serialId: l.serialId,
+        batchId: part.batchId,
+        type: 'sale',
+        qtyChange: -part.qty,
+        unitCost: part.unitCost,
+        refId: orderId,
+        note: code,
+      });
+    }
+    if (l.serialId) setSerialStatus(l.serialId, 'sold', orderId);
+  }
+}
+
+function insertPayment(orderId: ID, method: CheckoutPayment['method'], total: number, paidNow: boolean): void {
+  const pm = newSyncMeta();
+  getDb()
+    .prepare(
+      `INSERT INTO payments (id, created_at, updated_at, deleted_at, version, device_id,
+        order_id, method, amount, status, bank_txn_id, confirmed_at)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, NULL, ?)`,
+    )
+    .run(pm.id, pm.createdAt, pm.updatedAt, pm.deviceId, orderId, method, total, paidNow ? 'confirmed' : 'pending', paidNow ? pm.createdAt : null);
+}
+
 /**
  * Tạo đơn đã thanh toán tiền mặt: ghi đơn + dòng hàng + thanh toán, trừ kho,
  * đánh dấu serial đã bán — tất cả trong một transaction.
@@ -227,67 +341,15 @@ const isMoney = (v: unknown): v is number => Number.isInteger(v) && (v as number
 export function checkout(input: CheckoutInput): CheckoutResult {
   if (!Array.isArray(input.items) || input.items.length === 0) throw new Error('Giỏ hàng trống');
   if (input.items.length > MAX_LINES) throw new Error('Đơn hàng quá nhiều dòng');
-  if (!isMoney(input.discount)) throw new Error('Giảm giá đơn không hợp lệ');
   const payment = input.payment;
-  if (payment?.method !== 'cash' && payment?.method !== 'vietqr') throw new Error('Phương thức thanh toán không hợp lệ');
-  if (payment.method === 'cash' && !isMoney(payment.received)) throw new Error('Số tiền khách đưa không hợp lệ');
-  if (payment.method === 'vietqr' && !getSettings().bankAccountNo) {
-    throw new Error('Chưa cài đặt tài khoản ngân hàng nhận chuyển khoản');
-  }
+  assertPaymentInput(payment, input.discount);
   assertCanCheckout();
 
   return transaction(() => {
     const db = getDb();
     if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
-
-    const usedSerials = new Set<ID>();
-    // Tổng số lượng theo sản phẩm, để một sản phẩm nằm ở nhiều dòng vẫn kiểm tra tồn đúng.
-    const qtyByProduct = new Map<ID, number>();
-
-    const lines = input.items.map((item, i) => {
-      const n = i + 1;
-      const product = getProduct(item.productId);
-      if (!product) throw new Error(`Dòng ${n}: không tìm thấy sản phẩm`);
-      if (!product.isActive) throw new Error(`Dòng ${n}: "${product.name}" đã ngừng bán`);
-      if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > MAX_QTY) {
-        throw new Error(`Dòng ${n}: số lượng không hợp lệ`);
-      }
-      if (!isMoney(item.unitPrice)) throw new Error(`Dòng ${n}: đơn giá không hợp lệ`);
-      if (!isMoney(item.discount)) throw new Error(`Dòng ${n}: giảm giá không hợp lệ`);
-      const gross = item.qty * item.unitPrice;
-      if (item.discount > gross) throw new Error(`Dòng ${n}: giảm giá lớn hơn thành tiền`);
-
-      let unitCost = product.costPrice;
-      let serialId: ID | null = null;
-      if (product.trackingMode === 'serial') {
-        if (!item.serialId) throw new Error(`"${product.name}" cần chọn serial`);
-        if (item.qty !== 1) throw new Error(`Dòng ${n}: mỗi dòng serial chỉ có số lượng 1`);
-        const serial = getSerial(item.serialId);
-        if (!serial || serial.productId !== product.id) throw new Error(`Dòng ${n}: serial không thuộc sản phẩm này`);
-        if (serial.status !== 'in_stock') throw new Error(`Serial ${serial.serial} không còn trong kho`);
-        if (usedSerials.has(serial.id)) throw new Error(`Serial ${serial.serial} bị chọn hai lần`);
-        usedSerials.add(serial.id);
-        serialId = serial.id;
-        unitCost = serial.costPrice;
-      } else if (item.serialId) {
-        throw new Error(`Dòng ${n}: sản phẩm không quản lý theo serial`);
-      }
-
-      const totalQty = (qtyByProduct.get(product.id) ?? 0) + item.qty;
-      qtyByProduct.set(product.id, totalQty);
-      if (product.trackingMode === 'quantity' && !product.isService && totalQty > product.stockQty) {
-        throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
-      }
-
-      return { product, item, serialId, unitCost, lineTotal: gross - item.discount };
-    });
-
-    const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-    if (input.discount > subtotal) throw new Error('Giảm giá đơn lớn hơn tạm tính');
-    const total = subtotal - input.discount;
-    if (payment.method === 'cash' && payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
-    if (payment.method === 'vietqr' && total <= 0) throw new Error('Đơn 0 đồng không cần chuyển khoản');
-    const paidNow = payment.method === 'cash';
+    const lines = prepareLines(input.items);
+    const { subtotal, total, paidNow } = settleTotals(lines, input.discount, payment);
 
     const meta = newSyncMeta();
     const code = nextOrderCode();
@@ -314,39 +376,46 @@ export function checkout(input: CheckoutInput): CheckoutResult {
         meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
         l.lineTotal, l.product.warrantyMonths,
       );
-      // Dịch vụ không trừ kho. Theo lô: trừ lô hết hạn sớm nhất trước (FEFO), mỗi lô một phiếu kho
-      const parts = l.product.isService
-        ? []
-        : l.product.trackBatches
-        ? allocateFefo(l.product.id, l.item.qty, l.product.name, l.product.unit, l.unitCost)
-        : [{ batchId: null, qty: l.item.qty, unitCost: l.unitCost }];
-      for (const part of parts) {
-        createStockMovement({
-          productId: l.product.id,
-          serialId: l.serialId,
-          batchId: part.batchId,
-          type: 'sale',
-          qtyChange: -part.qty,
-          unitCost: part.unitCost,
-          refId: meta.id,
-          note: code,
-        });
-      }
-      if (l.serialId) setSerialStatus(l.serialId, 'sold', meta.id);
     }
-
-    // Hàng được trừ kho ngay cả khi chờ chuyển khoản (giữ hàng); huỷ đơn sẽ trả lại.
-    const pm = newSyncMeta();
-    db.prepare(
-      `INSERT INTO payments (id, created_at, updated_at, deleted_at, version, device_id,
-        order_id, method, amount, status, bank_txn_id, confirmed_at)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, NULL, ?)`,
-    ).run(
-      pm.id, pm.createdAt, pm.updatedAt, pm.deviceId, meta.id, payment.method, total,
-      paidNow ? 'confirmed' : 'pending', paidNow ? pm.createdAt : null,
-    );
+    deductStock(lines, meta.id, code);
+    insertPayment(meta.id, payment.method, total, paidNow);
 
     return { ...getOrder(meta.id)!, change: payment.method === 'cash' ? payment.received - total : 0 };
+  });
+}
+
+/**
+ * Thanh toán đơn gọi tại bàn (draft): kiểm lại giá / tồn, trừ kho lúc này, đơn chuyển sang đã thanh toán
+ * (tiền mặt) hoặc chờ chuyển khoản. Không cần "suất bán": đơn đã mở từ lúc gói còn hạn — không khoá giữa đơn.
+ */
+export function payDraft(input: PayDraftInput): CheckoutResult {
+  const payment = input.payment;
+  assertPaymentInput(payment, input.discount);
+  return transaction(() => {
+    const detail = getOrder(input.orderId);
+    if (!detail) throw new Error('Không tìm thấy đơn hàng');
+    const { order, items } = detail;
+    if (order.status !== 'draft') throw new Error(`Đơn ${order.code} không còn mở`);
+    if (items.length === 0) throw new Error('Đơn chưa có món nào');
+    if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
+    const lines = prepareLines(
+      items.map((i) => ({ productId: i.productId, serialId: i.serialId, qty: i.qty, unitPrice: i.unitPrice, discount: i.discount })),
+      { draft: true },
+    );
+    const { subtotal, total, paidNow } = settleTotals(lines, input.discount, payment);
+    const now = nowIso();
+    getDb()
+      .prepare(
+        `UPDATE orders SET status = ?, customer_id = ?, staff_id = ?, subtotal = ?, discount = ?, total = ?, paid_amount = ?,
+           note = COALESCE(?, note), paid_at = ?, ${BUMP} WHERE id = ?`,
+      )
+      .run(
+        paidNow ? 'paid' : 'pending_payment', input.customerId, getCurrentStaffId(), subtotal, input.discount, total,
+        paidNow ? total : 0, input.note?.trim() || null, paidNow ? now : null, now, getDeviceId(), order.id,
+      );
+    deductStock(lines, order.id, order.code);
+    insertPayment(order.id, payment.method, total, paidNow);
+    return { ...getOrder(order.id)!, change: payment.method === 'cash' ? payment.received - total : 0 };
   });
 }
 
@@ -397,7 +466,10 @@ export function receiveTransfer(orderId: ID, amount: number, bankTxnId: string):
   });
 }
 
-/** Huỷ đơn chờ thanh toán: hoàn kho từng dòng và trả serial về kho. */
+/**
+ * Huỷ đơn chờ thanh toán: hoàn kho từng dòng và trả serial về kho.
+ * Đơn gọi tại bàn thì quay lại "đang phục vụ" (draft) — khách chưa chuyển khoản vẫn còn ngồi bàn.
+ */
 export function cancelOrder(orderId: ID, reason: string | null = null): OrderDetail {
   return transaction(() => {
     const { order, items, payments } = getPendingOrder(orderId);
@@ -434,8 +506,12 @@ export function cancelOrder(orderId: ID, reason: string | null = null): OrderDet
       });
       if (item.serialId) setSerialStatus(item.serialId, 'in_stock', null);
     }
-    const note = [order.note, reason?.trim() && `Huỷ: ${reason.trim()}`].filter(Boolean).join(' · ') || null;
-    db.prepare(`UPDATE orders SET status = 'cancelled', note = ?, ${BUMP} WHERE id = ?`).run(note, now, getDeviceId(), order.id);
+    if (order.tableId) {
+      db.prepare(`UPDATE orders SET status = 'draft', paid_amount = 0, ${BUMP} WHERE id = ?`).run(now, getDeviceId(), order.id);
+    } else {
+      const note = [order.note, reason?.trim() && `Huỷ: ${reason.trim()}`].filter(Boolean).join(' · ') || null;
+      db.prepare(`UPDATE orders SET status = 'cancelled', note = ?, ${BUMP} WHERE id = ?`).run(note, now, getDeviceId(), order.id);
+    }
     for (const p of payments.filter((p) => p.status === 'pending')) {
       db.prepare(`UPDATE payments SET status = 'failed', ${BUMP} WHERE id = ?`).run(now, getDeviceId(), p.id);
     }

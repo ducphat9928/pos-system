@@ -47,6 +47,8 @@ function createWindow(): void {
 // Bản cài: dữ liệu ở %APPDATA%/PosLinhKien (tên ASCII, cố định) để đổi productName sau này không mất DB.
 // Phải đặt trước khi app ready và trước requestSingleInstanceLock.
 if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
+// Kiểm thử tự động: thư mục dữ liệu riêng, không đụng DB thật của máy
+if (process.env['POS_E2E_USER_DATA']) app.setPath('userData', process.env['POS_E2E_USER_DATA']);
 
 initLogging();
 registerImageScheme();

@@ -1121,6 +1121,16 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     assert.deepEqual(pulled.map((x: any) => x.data.batch_no), ['L01']);
   });
 
+  test('bàn / phòng (dining_tables) và đơn tại bàn đồng bộ được giữa các máy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const t = await call(a, 'POST', '/sync/push', { entity: 'dining_tables', rows: [row(a, 'tb1', { name: 'Bàn 1', area: 'Tầng 1', sort_order: 1 })] });
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+    await call(a, 'POST', '/sync/push', { entity: 'orders', rows: [row(a, 'o-tb1', { code: 'HD261003010099', status: 'draft', table_id: 'tb1', total: 0 })] });
+    const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
+    assert.deepEqual(pulled.filter((x: any) => x.entity === 'dining_tables').map((x: any) => x.data.name), ['Bàn 1']);
+    assert.equal(pulled.find((x: any) => x.entity === 'orders' && x.data.id === 'o-tb1')?.data.table_id, 'tb1');
+  });
+
   test('ảnh sản phẩm: tải lên theo mã băm, máy khác cùng shop tải về, shop khác không thấy', async () => {
     const [a, b] = dev as [typeof other, typeof other];
     const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(8, 7)]);

@@ -162,6 +162,13 @@ export function beginSale(): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+/** Mở đơn mới không qua giỏ hàng (gọi món cho bàn trống, nhận món QR): chặn khi gói đang khoá. */
+export function assertCanSell(): void {
+  const s = getLicenseState();
+  if (s.status !== 'active') throw new Error('Máy chưa kích hoạt');
+  if (!s.canSell) throw new Error(lockedReason(s));
+}
+
 /** Gọi trong orders.checkout: cho qua nếu đang được bán, hoặc đơn này đã được cấp suất bán lúc bắt đầu. */
 export function assertCanCheckout(): void {
   const s = getLicenseState();

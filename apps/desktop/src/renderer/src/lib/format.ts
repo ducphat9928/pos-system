@@ -1,7 +1,7 @@
 import type { OrderStatus, PaymentMethod, SerialStatus, StockMovementType } from '@pos/shared-types';
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
-  draft: 'Nháp',
+  draft: 'Đang phục vụ',
   pending_payment: 'Chờ chuyển khoản',
   paid: 'Đã thanh toán',
   cancelled: 'Đã huỷ',

@@ -23,6 +23,8 @@ function sampleOrder(): OrderDetail {
     discount,
     lineTotal: qty * unitPrice - discount,
     warrantyMonths,
+    note: null,
+    kitchenSentAt: null,
   });
   const items = [
     item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'),
@@ -43,11 +45,13 @@ function sampleOrder(): OrderDetail {
       paidAmount: subtotal - 40_000,
       note: null,
       paidAt: now,
+      tableId: null,
     },
     items,
     payments: [{ ...meta, id: 'p', orderId: 'o', method: 'cash', amount: subtotal - 40_000, status: 'confirmed', bankTxnId: null, confirmedAt: now }],
     customer: { ...meta, id: 'c', name: 'Nguyễn Văn An', phone: '0912345678', email: null, address: null, note: null },
     staffName: 'Chủ cửa hàng',
+    tableName: null,
   };
 }
 

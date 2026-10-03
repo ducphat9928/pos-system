@@ -1,0 +1,395 @@
+import type { DiningTable, ID } from '@pos/shared-types';
+import type { OrderDetail, TableInput, TableItemInput, TableItemUpdate, TableView } from '@shared/ipc';
+import type { KitchenLine } from '@shared/kitchen';
+import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
+import { getOrder, nextOrderCode } from './orders';
+import { getProduct } from './products';
+import { getCurrentStaffId } from './staff';
+
+/**
+ * Bàn / phòng và đơn gọi tại bàn (bước I1).
+ * - Bàn đang phục vụ = có đơn `draft` với table_id; thanh toán qua orders.payDraft (trừ kho lúc đó).
+ * - Mỗi lần gọi món là dòng mới chưa gửi bếp (kitchen_sent_at NULL); bấm thêm cùng món chưa gửi thì cộng dồn.
+ * - Món đã gửi bếp: giảm số lượng = trả về phần huỷ để in phiếu HUỶ; tăng = thêm dòng mới chưa gửi.
+ */
+
+const MAX_LINES = 200;
+const MAX_QTY = 1_000;
+const NAME_MAX = 40;
+const NOTE_MAX = 200;
+const OPEN = "status IN ('draft', 'pending_payment') AND deleted_at IS NULL";
+const BUMP = 'updated_at = ?, version = version + 1, device_id = ?, dirty = 1';
+
+interface TableRow extends SyncRow {
+  name: string;
+  area: string | null;
+  sort_order: number;
+}
+
+const fromRow = (r: TableRow): DiningTable => ({ ...syncMetaFromRow(r), name: r.name, area: r.area, sortOrder: r.sort_order });
+
+/** "Bàn 2" trước "Bàn 10". */
+const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+
+const isMoney = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+function cleanNote(note: string | null | undefined): string | null {
+  const n = note?.trim();
+  if (!n) return null;
+  if (n.length > NOTE_MAX) throw new Error(`Ghi chú tối đa ${NOTE_MAX} ký tự`);
+  return n;
+}
+
+function getTable(id: ID): DiningTable | null {
+  const r = getDb().prepare(`SELECT ${SYNC_SELECT}, name, area, sort_order FROM dining_tables WHERE id = ? AND deleted_at IS NULL`).get(id) as
+    | TableRow
+    | undefined;
+  return r ? fromRow(r) : null;
+}
+
+function openOrderRow(tableId: ID): { id: string; status: 'draft' | 'pending_payment' } | undefined {
+  return getDb().prepare(`SELECT id, status FROM orders WHERE table_id = ? AND ${OPEN} ORDER BY created_at DESC LIMIT 1`).get(tableId) as
+    | { id: string; status: 'draft' | 'pending_payment' }
+    | undefined;
+}
+
+/** Bàn đang có đơn mở — mở đơn mới cần kiểm hạn gói (main/ipc.ts). */
+export function hasOpenOrder(tableId: ID): boolean {
+  return openOrderRow(tableId) !== undefined;
+}
+
+// ---------- Bàn ----------
+
+export function listTables(): TableView[] {
+  const db = getDb();
+  const tables = (db.prepare(`SELECT ${SYNC_SELECT}, name, area, sort_order FROM dining_tables WHERE deleted_at IS NULL`).all() as unknown as TableRow[]).map(
+    fromRow,
+  );
+  const orders = db
+    .prepare(
+      `SELECT o.id, o.code, o.status, o.table_id, o.created_at, o.total,
+         COALESCE(SUM(i.line_total), 0) AS items_total, COALESCE(SUM(i.qty), 0) AS item_count,
+         COALESCE(SUM(CASE WHEN i.id IS NOT NULL AND i.kitchen_sent_at IS NULL THEN 1 ELSE 0 END), 0) AS unsent
+       FROM orders o LEFT JOIN order_items i ON i.order_id = o.id AND i.deleted_at IS NULL
+       WHERE o.table_id IS NOT NULL AND o.status IN ('draft', 'pending_payment') AND o.deleted_at IS NULL
+       GROUP BY o.id ORDER BY o.created_at`,
+    )
+    .all() as {
+    id: string;
+    code: string;
+    status: 'draft' | 'pending_payment';
+    table_id: string;
+    created_at: string;
+    total: number;
+    items_total: number;
+    item_count: number;
+    unsent: number;
+  }[];
+  // Cùng bàn có hai đơn mở (hai máy mở cùng lúc khi mất mạng) → hiện đơn mới nhất
+  const byTable = new Map(orders.map((o) => [o.table_id, o]));
+  return tables
+    .map((t) => {
+      const o = byTable.get(t.id);
+      return {
+        ...t,
+        order: o
+          ? {
+              id: o.id,
+              code: o.code,
+              status: o.status,
+              total: o.status === 'draft' ? o.items_total : o.total,
+              itemCount: o.item_count,
+              unsentCount: o.unsent,
+              openedAt: o.created_at,
+            }
+          : null,
+      };
+    })
+    .sort((a, b) => collator.compare(a.area ?? '', b.area ?? '') || a.sortOrder - b.sortOrder || collator.compare(a.name, b.name));
+}
+
+function cleanTableInput(input: TableInput): TableInput {
+  const name = input.name?.trim() ?? '';
+  if (!name) throw new Error('Nhập tên bàn');
+  if (name.length > NAME_MAX) throw new Error(`Tên bàn tối đa ${NAME_MAX} ký tự`);
+  const area = input.area?.trim() || null;
+  if (area && area.length > NAME_MAX) throw new Error(`Tên khu vực tối đa ${NAME_MAX} ký tự`);
+  return { name, area };
+}
+
+function assertNameFree(name: string, exceptId: ID | null): void {
+  const dup = getDb()
+    .prepare('SELECT id FROM dining_tables WHERE deleted_at IS NULL AND lower(name) = lower(?) AND id IS NOT ?')
+    .get(name, exceptId) as { id: string } | undefined;
+  if (dup) throw new Error(`Đã có bàn tên "${name}"`);
+}
+
+export function saveTable(id: ID | null, input: TableInput): DiningTable {
+  const { name, area } = cleanTableInput(input);
+  return transaction(() => {
+    const db = getDb();
+    assertNameFree(name, id);
+    if (id) {
+      if (!getTable(id)) throw new Error('Không tìm thấy bàn');
+      db.prepare(`UPDATE dining_tables SET name = ?, area = ?, ${BUMP} WHERE id = ?`).run(name, area, nowIso(), getDeviceId(), id);
+      return getTable(id)!;
+    }
+    const m = newSyncMeta();
+    const { n } = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM dining_tables').get() as { n: number };
+    db.prepare(
+      `INSERT INTO dining_tables (id, created_at, updated_at, deleted_at, version, device_id, name, area, sort_order)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?)`,
+    ).run(m.id, m.createdAt, m.updatedAt, m.deviceId, name, area, n);
+    return getTable(m.id)!;
+  });
+}
+
+/** Tạo nhanh "Bàn 1…Bàn N": tên đã có thì bỏ qua. */
+export function createTables(names: string[], area: string | null): number {
+  if (!Array.isArray(names) || names.length === 0) throw new Error('Chưa có tên bàn');
+  if (names.length > 200) throw new Error('Tạo tối đa 200 bàn một lần');
+  return transaction(() => {
+    const existing = new Set(
+      (getDb().prepare('SELECT lower(name) AS n FROM dining_tables WHERE deleted_at IS NULL').all() as { n: string }[]).map((r) => r.n),
+    );
+    let created = 0;
+    for (const raw of names) {
+      const input = cleanTableInput({ name: raw, area });
+      if (existing.has(input.name.toLowerCase())) continue;
+      saveTable(null, input);
+      existing.add(input.name.toLowerCase());
+      created++;
+    }
+    return created;
+  });
+}
+
+export function removeTable(id: ID): void {
+  transaction(() => {
+    if (!getTable(id)) throw new Error('Không tìm thấy bàn');
+    if (hasOpenOrder(id)) throw new Error('Bàn đang có khách — thanh toán hoặc huỷ đơn trước khi xoá');
+    const now = nowIso();
+    getDb().prepare(`UPDATE dining_tables SET deleted_at = ?, ${BUMP} WHERE id = ?`).run(now, now, getDeviceId(), id);
+  });
+}
+
+// ---------- Đơn tại bàn ----------
+
+export function getTableOrder(tableId: ID): OrderDetail | null {
+  const row = openOrderRow(tableId);
+  return row ? getOrder(row.id) : null;
+}
+
+/** Tính lại tạm tính của đơn draft; hết món thì xoá đơn (bàn trống lại). Trả về false nếu đơn đã bị xoá. */
+function recalc(orderId: ID): boolean {
+  const db = getDb();
+  const now = nowIso();
+  const { n, total } = db
+    .prepare('SELECT COUNT(*) AS n, COALESCE(SUM(line_total), 0) AS total FROM order_items WHERE order_id = ? AND deleted_at IS NULL')
+    .get(orderId) as { n: number; total: number };
+  if (n === 0) {
+    db.prepare(`UPDATE orders SET deleted_at = ?, ${BUMP} WHERE id = ?`).run(now, now, getDeviceId(), orderId);
+    return false;
+  }
+  db.prepare(`UPDATE orders SET subtotal = ?, total = ?, discount = 0, ${BUMP} WHERE id = ?`).run(total, total, now, getDeviceId(), orderId);
+  return true;
+}
+
+function insertItem(orderId: ID, p: { id: ID; name: string; warrantyMonths: number }, qty: number, unitPrice: number, note: string | null): void {
+  const m = newSyncMeta();
+  getDb()
+    .prepare(
+      `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
+        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, note, kitchen_sent_at)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?, ?, NULL)`,
+    )
+    .run(m.id, m.createdAt, m.updatedAt, m.deviceId, orderId, p.id, p.name, qty, unitPrice, qty * unitPrice, p.warrantyMonths, note);
+}
+
+/** Gọi món cho bàn; bàn trống thì mở đơn mới (draft). */
+export function addTableItems(tableId: ID, items: TableItemInput[]): OrderDetail {
+  if (!Array.isArray(items) || items.length === 0) throw new Error('Chưa chọn món');
+  if (items.length > 50) throw new Error('Gọi tối đa 50 món một lần');
+  return transaction(() => {
+    const db = getDb();
+    const table = getTable(tableId);
+    if (!table) throw new Error('Không tìm thấy bàn');
+    const open = openOrderRow(tableId);
+    if (open?.status === 'pending_payment') throw new Error(`${table.name} đang chờ chuyển khoản — huỷ mã QR trước khi gọi thêm món`);
+
+    let orderId = open?.id;
+    if (!orderId) {
+      const m = newSyncMeta();
+      db.prepare(
+        `INSERT INTO orders (id, created_at, updated_at, deleted_at, version, device_id,
+          code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at, table_id)
+         VALUES (?, ?, ?, NULL, 1, ?, ?, NULL, ?, 'draft', 0, 0, 0, 0, NULL, NULL, ?)`,
+      ).run(m.id, m.createdAt, m.updatedAt, m.deviceId, nextOrderCode(), getCurrentStaffId(), tableId);
+      orderId = m.id;
+    }
+
+    const findUnsent = db.prepare(
+      `SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND deleted_at IS NULL AND kitchen_sent_at IS NULL
+         AND discount = 0 AND unit_price = ? AND note IS ? ORDER BY rowid DESC LIMIT 1`,
+    );
+    for (const [i, item] of items.entries()) {
+      const product = getProduct(item.productId);
+      if (!product) throw new Error(`Món ${i + 1}: không tìm thấy sản phẩm`);
+      if (!product.isActive) throw new Error(`"${product.name}" đã ngừng bán`);
+      if (product.trackingMode === 'serial') throw new Error(`"${product.name}" quản lý theo serial — bán ở màn Bán hàng`);
+      if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > MAX_QTY) throw new Error(`"${product.name}": số lượng không hợp lệ`);
+      const note = cleanNote(item.note);
+      const same = findUnsent.get(orderId, product.id, product.salePrice, note) as { id: string; qty: number } | undefined;
+      if (same) {
+        const qty = same.qty + item.qty;
+        if (qty > MAX_QTY) throw new Error(`"${product.name}": số lượng không hợp lệ`);
+        db.prepare(`UPDATE order_items SET qty = ?, line_total = ? * unit_price, ${BUMP} WHERE id = ?`).run(qty, qty, nowIso(), getDeviceId(), same.id);
+      } else {
+        insertItem(orderId, product, item.qty, product.salePrice, note);
+      }
+    }
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ? AND deleted_at IS NULL').get(orderId) as { n: number };
+    if (n > MAX_LINES) throw new Error('Đơn quá nhiều dòng món');
+    recalc(orderId);
+    return getOrder(orderId)!;
+  });
+}
+
+interface EditableItem {
+  id: string;
+  order_id: string;
+  product_id: string;
+  product_name: string;
+  qty: number;
+  unit_price: number;
+  discount: number;
+  warranty_months: number;
+  note: string | null;
+  kitchen_sent_at: string | null;
+  status: string;
+}
+
+function editableItem(itemId: ID): EditableItem {
+  const item = getDb()
+    .prepare(
+      `SELECT i.id, i.order_id, i.product_id, i.product_name, i.qty, i.unit_price, i.discount, i.warranty_months, i.note, i.kitchen_sent_at, o.status
+       FROM order_items i JOIN orders o ON o.id = i.order_id
+       WHERE i.id = ? AND i.deleted_at IS NULL AND o.deleted_at IS NULL AND o.table_id IS NOT NULL`,
+    )
+    .get(itemId) as EditableItem | undefined;
+  if (!item) throw new Error('Không tìm thấy món');
+  if (item.status === 'pending_payment') throw new Error('Đơn đang chờ chuyển khoản — huỷ mã QR trước khi sửa món');
+  if (item.status !== 'draft') throw new Error('Đơn không còn mở');
+  return item;
+}
+
+/**
+ * Sửa một dòng món. Trả về đơn sau khi sửa (null = hết món, bàn trống) và phần món đã gửi bếp bị huỷ (để in phiếu HUỶ).
+ */
+export function updateTableItem(itemId: ID, patch: TableItemUpdate): { detail: OrderDetail | null; cancelled: KitchenLine[] } {
+  return transaction(() => {
+    const db = getDb();
+    const item = editableItem(itemId);
+    const qty = patch.qty ?? item.qty;
+    if (!Number.isInteger(qty) || qty < 0 || qty > MAX_QTY) throw new Error('Số lượng không hợp lệ');
+    const unitPrice = patch.unitPrice ?? item.unit_price;
+    if (!isMoney(unitPrice)) throw new Error('Đơn giá không hợp lệ');
+    const discount = patch.discount ?? item.discount;
+    if (!isMoney(discount) || discount > qty * unitPrice) throw new Error('Giảm giá không hợp lệ');
+    const sent = item.kitchen_sent_at !== null;
+    // Món đã gửi bếp giữ nguyên ghi chú như trên phiếu đã in
+    const note = sent || patch.note === undefined ? item.note : cleanNote(patch.note);
+    const now = nowIso();
+    const cancelled: KitchenLine[] = [];
+
+    let keepQty = qty;
+    if (sent && qty < item.qty) cancelled.push({ name: item.product_name, qty: item.qty - qty, note: item.note });
+    if (sent && qty > item.qty) {
+      // Gọi thêm món đã gửi bếp → dòng mới chưa gửi, phiếu bếp lần sau chỉ in phần thêm
+      insertItem(item.order_id, { id: item.product_id, name: item.product_name, warrantyMonths: item.warranty_months }, qty - item.qty, unitPrice, item.note);
+      keepQty = item.qty;
+    }
+
+    if (keepQty === 0) {
+      db.prepare(`UPDATE order_items SET deleted_at = ?, ${BUMP} WHERE id = ?`).run(now, now, getDeviceId(), item.id);
+    } else {
+      db.prepare(`UPDATE order_items SET qty = ?, unit_price = ?, discount = ?, line_total = ?, note = ?, ${BUMP} WHERE id = ?`).run(
+        keepQty,
+        unitPrice,
+        Math.min(discount, keepQty * unitPrice),
+        keepQty * unitPrice - Math.min(discount, keepQty * unitPrice),
+        note,
+        now,
+        getDeviceId(),
+        item.id,
+      );
+    }
+    const alive = recalc(item.order_id);
+    return { detail: alive ? getOrder(item.order_id) : null, cancelled };
+  });
+}
+
+/** Các món chưa gửi bếp của đơn (để in phiếu bếp). */
+export function unsentLines(orderId: ID): { ids: ID[]; lines: KitchenLine[]; code: string; tableName: string | null } {
+  const detail = getOrder(orderId);
+  if (!detail || !['draft', 'pending_payment'].includes(detail.order.status)) throw new Error('Đơn không còn mở');
+  const items = detail.items.filter((i) => i.kitchenSentAt === null);
+  return {
+    ids: items.map((i) => i.id),
+    lines: items.map((i) => ({ name: i.productName, qty: i.qty, note: i.note })),
+    code: detail.order.code,
+    tableName: detail.tableName,
+  };
+}
+
+/** Đánh dấu đã gửi bếp (sau khi in xong). Dòng đã bị sửa / xoá trong lúc in thì bỏ qua. */
+export function markSent(ids: ID[]): void {
+  transaction(() => {
+    const now = nowIso();
+    const stmt = getDb().prepare(`UPDATE order_items SET kitchen_sent_at = ?, ${BUMP} WHERE id = ? AND kitchen_sent_at IS NULL AND deleted_at IS NULL`);
+    for (const id of ids) stmt.run(now, now, getDeviceId(), id);
+  });
+}
+
+/** Chuyển bàn; bàn đích đang phục vụ thì gộp món vào đơn của bàn đích. */
+export function moveTable(fromTableId: ID, toTableId: ID): OrderDetail {
+  if (fromTableId === toTableId) throw new Error('Chọn bàn khác để chuyển');
+  return transaction(() => {
+    const db = getDb();
+    const to = getTable(toTableId);
+    if (!getTable(fromTableId) || !to) throw new Error('Không tìm thấy bàn');
+    const src = openOrderRow(fromTableId);
+    if (!src) throw new Error('Bàn này đang trống');
+    if (src.status !== 'draft') throw new Error('Đơn đang chờ chuyển khoản — huỷ mã QR trước khi chuyển bàn');
+    const dst = openOrderRow(toTableId);
+    const now = nowIso();
+    if (!dst) {
+      db.prepare(`UPDATE orders SET table_id = ?, ${BUMP} WHERE id = ?`).run(toTableId, now, getDeviceId(), src.id);
+      return getOrder(src.id)!;
+    }
+    if (dst.status !== 'draft') throw new Error(`${to.name} đang chờ chuyển khoản — không gộp được`);
+    db.prepare(`UPDATE order_items SET order_id = ?, ${BUMP} WHERE order_id = ? AND deleted_at IS NULL`).run(dst.id, now, getDeviceId(), src.id);
+    recalc(src.id); // hết món → đơn cũ bị xoá
+    recalc(dst.id);
+    return getOrder(dst.id)!;
+  });
+}
+
+/** Huỷ cả đơn của bàn (khách về, mở nhầm bàn). Các món đã gửi bếp được trả về để in phiếu HUỶ. */
+export function cancelTableOrder(tableId: ID, reason: string | null = null): { code: string; tableName: string; cancelled: KitchenLine[] } {
+  return transaction(() => {
+    const table = getTable(tableId);
+    if (!table) throw new Error('Không tìm thấy bàn');
+    const open = openOrderRow(tableId);
+    if (!open) throw new Error('Bàn này đang trống');
+    if (open.status !== 'draft') throw new Error('Đơn đang chờ chuyển khoản — huỷ mã QR trước');
+    const detail = getOrder(open.id)!;
+    const note = [detail.order.note, `Huỷ bàn${reason?.trim() ? `: ${reason.trim()}` : ''}`].filter(Boolean).join(' · ');
+    getDb().prepare(`UPDATE orders SET status = 'cancelled', note = ?, ${BUMP} WHERE id = ?`).run(note, nowIso(), getDeviceId(), open.id);
+    return {
+      code: detail.order.code,
+      tableName: table.name,
+      cancelled: detail.items.filter((i) => i.kitchenSentAt !== null).map((i) => ({ name: i.productName, qty: i.qty, note: i.note })),
+    };
+  });
+}
