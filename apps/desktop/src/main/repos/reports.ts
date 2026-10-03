@@ -3,6 +3,7 @@
  * - Chỉ tính đơn đã thanh toán; ngày theo giờ máy (date(created_at, 'localtime')).
  * - Giá vốn = phiếu kho bán của đơn (stock_movements type 'sale', ref_id = order) × unit_cost lúc bán.
  * - Lãi gộp = doanh thu (đã trừ giảm giá đơn) − giá vốn.
+ * - Trả hàng (bước T) tính vào ngày trả: doanh thu − tiền hoàn, giá vốn − giá vốn hàng nhập lại kho.
  */
 import type { DayReport, SalesReport } from '@shared/ipc';
 import { getDb } from '../db/database';
@@ -10,6 +11,11 @@ import { getDb } from '../db/database';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOCAL_DAY = "date(o.created_at, 'localtime')";
 const PAID = `o.deleted_at IS NULL AND o.status = 'paid'`;
+/** Tiền hoàn + giá vốn hàng nhập lại của các phiếu trả theo ngày trả (giờ máy). */
+const RETURNS_BY_DAY = `SELECT date(r.created_at, 'localtime') AS day, SUM(r.refund_amount) AS refunds,
+    SUM(COALESCE((SELECT SUM(m.qty_change * m.unit_cost) FROM stock_movements m WHERE m.ref_id = r.id AND m.type = 'return' AND m.deleted_at IS NULL), 0)) AS restockCost
+  FROM order_returns r WHERE r.deleted_at IS NULL AND date(r.created_at, 'localtime') BETWEEN ? AND ? GROUP BY day`;
+
 /** Giá vốn của một đơn (o). */
 const ORDER_COST = `COALESCE((SELECT SUM(-m.qty_change * m.unit_cost) FROM stock_movements m
   WHERE m.ref_id = o.id AND m.type = 'sale' AND m.deleted_at IS NULL), 0)`;
@@ -48,7 +54,19 @@ export function salesReport(from: string, to: string): SalesReport {
     )
     .all(from, to) as { method: string; amount: number }[];
 
-  const sum = (k: 'orders' | 'revenue' | 'cost') => days.reduce((s, d) => s + d[k], 0);
+  const returns = db.prepare(RETURNS_BY_DAY).all(from, to) as { day: string; refunds: number; restockCost: number }[];
+  // Gộp ngày bán và ngày trả (có ngày chỉ có trả hàng)
+  const byDay = new Map<string, { day: string; orders: number; revenue: number; refunds: number; cost: number; profit: number }>();
+  for (const d of days) byDay.set(d.day, { day: d.day, orders: d.orders, revenue: d.revenue, refunds: 0, cost: d.cost, profit: 0 });
+  for (const r of returns) {
+    const d = byDay.get(r.day) ?? { day: r.day, orders: 0, revenue: 0, refunds: 0, cost: 0, profit: 0 };
+    d.revenue -= r.refunds;
+    d.refunds += r.refunds;
+    d.cost -= r.restockCost;
+    byDay.set(r.day, d);
+  }
+  const merged = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => ({ ...d, profit: d.revenue - d.cost }));
+  const sum = (k: 'orders' | 'revenue' | 'refunds' | 'cost') => merged.reduce((s, d) => s + d[k], 0);
   const revenue = sum('revenue');
   const cost = sum('cost');
   return {
@@ -56,9 +74,10 @@ export function salesReport(from: string, to: string): SalesReport {
     to,
     orders: sum('orders'),
     revenue,
+    refunds: sum('refunds'),
     cost,
     profit: revenue - cost,
-    days: days.map((d) => ({ ...d, profit: d.revenue - d.cost })),
+    days: merged,
     topProducts: topProducts.map((p) => ({ ...p })),
     methods: methods.map((m) => ({ ...m })),
   };
@@ -93,12 +112,15 @@ export function dayReport(date: string): DayReport {
     )
     .all(date) as { id: string; code: string; createdAt: string; total: number; cost: number; itemCount: number; method: string | null; customerName: string | null }[];
 
-  const revenue = orders.reduce((s, o) => s + o.total, 0);
-  const cost = orders.reduce((s, o) => s + o.cost, 0);
+  const ret = db.prepare(RETURNS_BY_DAY).get(date, date) as { refunds: number; restockCost: number } | undefined;
+  const refunds = ret?.refunds ?? 0;
+  const revenue = orders.reduce((s, o) => s + o.total, 0) - refunds;
+  const cost = orders.reduce((s, o) => s + o.cost, 0) - (ret?.restockCost ?? 0);
   return {
     date,
     orderCount: orders.length,
     revenue,
+    refunds,
     cost,
     profit: revenue - cost,
     items: items.map((i) => ({ ...i, profit: i.revenue - i.cost })),

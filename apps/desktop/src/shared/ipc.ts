@@ -392,11 +392,14 @@ export interface SalesReport {
   from: string;
   to: string;
   orders: number;
+  /** Doanh thu thuần = tiền đơn đã thanh toán − tiền hoàn trả hàng (theo ngày trả). */
   revenue: VND;
+  /** Tiền hoàn trả hàng trong khoảng. */
+  refunds: VND;
   /** Giá vốn theo phiếu kho lúc bán. */
   cost: VND;
   profit: VND;
-  days: { day: string; orders: number; revenue: VND; cost: VND; profit: VND }[];
+  days: { day: string; orders: number; revenue: VND; refunds: VND; cost: VND; profit: VND }[];
   topProducts: { name: string; qty: number; revenue: VND }[];
   methods: { method: string; amount: VND }[];
 }
@@ -405,7 +408,9 @@ export interface SalesReport {
 export interface DayReport {
   date: string;
   orderCount: number;
+  /** Đã trừ tiền hoàn trả hàng trong ngày. */
   revenue: VND;
+  refunds: VND;
   cost: VND;
   profit: VND;
   /** revenue mặt hàng = tổng dòng (trước giảm giá cả đơn). */
@@ -428,6 +433,39 @@ export interface LabelSettings {
 export interface LabelItem {
   productId: ID;
   copies: number;
+}
+
+// ---------- Trả hàng (bước T) ----------
+
+export interface ReturnableItem {
+  orderItemId: ID;
+  productId: ID;
+  productName: string;
+  serialNumber: string | null;
+  soldQty: number;
+  returnedQty: number;
+  /** Tiền hoàn gợi ý / đơn vị (đã chia giảm giá cả đơn). */
+  unitRefund: VND;
+}
+
+export interface ReturnInput {
+  orderId: ID;
+  items: { orderItemId: ID; qty: number; refundAmount?: VND }[];
+  refundMethod: 'cash' | 'bank' | 'none';
+  /** true = nhập lại kho; false = hàng lỗi, không nhập lại. */
+  restock: boolean;
+  reason?: string | null;
+}
+
+export interface OrderReturn {
+  id: ID;
+  code: string;
+  createdAt: ISODateString;
+  refundAmount: VND;
+  refundMethod: 'cash' | 'bank' | 'none';
+  restock: boolean;
+  reason: string | null;
+  items: { productName: string; qty: number; refundAmount: VND }[];
 }
 
 export interface PosApi {
@@ -542,6 +580,12 @@ export interface PosApi {
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
   };
+  returns: {
+    /** Các dòng của đơn còn trả được. */
+    returnable(orderId: ID): Promise<ReturnableItem[]>;
+    list(orderId: ID): Promise<OrderReturn[]>;
+    create(input: ReturnInput): Promise<OrderReturn>;
+  };
   labels: {
     getSettings(): Promise<LabelSettings>;
     updateSettings(input: LabelSettings): Promise<LabelSettings>;
@@ -580,6 +624,7 @@ export const IPC_CHANNELS = {
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
+  returns: ['returnable', 'list', 'create'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],

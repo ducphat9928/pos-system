@@ -184,4 +184,28 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE products ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
   `,
+
+  // 8 — trả hàng (bước T): phiếu trả + dòng trả; hoàn kho qua stock_movements (type return, ref_id = phiếu trả)
+  `
+  CREATE TABLE order_returns (${SYNC_COLUMNS},
+    order_id      TEXT NOT NULL REFERENCES orders(id),
+    code          TEXT NOT NULL,
+    refund_amount INTEGER NOT NULL DEFAULT 0,
+    refund_method TEXT NOT NULL CHECK (refund_method IN ('cash', 'bank', 'none')),
+    restock       INTEGER NOT NULL DEFAULT 1,
+    reason        TEXT,
+    staff_id      TEXT NOT NULL REFERENCES staff(id)
+  );
+  CREATE INDEX order_returns_order_idx ON order_returns(order_id);
+  CREATE INDEX order_returns_created_idx ON order_returns(created_at);
+
+  CREATE TABLE order_return_items (${SYNC_COLUMNS},
+    return_id     TEXT NOT NULL REFERENCES order_returns(id),
+    order_item_id TEXT NOT NULL REFERENCES order_items(id),
+    product_id    TEXT NOT NULL REFERENCES products(id),
+    qty           INTEGER NOT NULL,
+    refund_amount INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX order_return_items_return_idx ON order_return_items(return_id);
+  `,
 ];

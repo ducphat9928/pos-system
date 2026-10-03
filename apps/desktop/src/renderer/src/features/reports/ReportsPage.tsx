@@ -20,7 +20,7 @@ function fillDays(r: SalesReport) {
   const map = new Map(r.days.map((d) => [d.day, d]));
   const out: SalesReport['days'] = [];
   for (let d = new Date(`${r.from}T00:00:00`); ymd(d) <= r.to; d.setDate(d.getDate() + 1)) {
-    out.push(map.get(ymd(d)) ?? { day: ymd(d), orders: 0, revenue: 0, cost: 0, profit: 0 });
+    out.push(map.get(ymd(d)) ?? { day: ymd(d), orders: 0, revenue: 0, refunds: 0, cost: 0, profit: 0 });
   }
   return out;
 }
