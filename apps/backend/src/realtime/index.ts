@@ -9,12 +9,17 @@
  * server trả {type:'ready'} rồi đẩy {type:'bank'} (tiền vào tài khoản bán hàng) /
  * {type:'license'} (gói, hạn, thu hồi máy thay đổi → làm mới license ngay).
  * Sai license → đóng mã 4401. Máy chỉ cần "đánh thức" — dữ liệu vẫn lấy qua API như cũ.
+ * Màn hình khách / hộp QR (modules/display.ts) dùng chung đường này: gửi {type:'display-auth', token} →
+ * nhận {type:'display', state} mỗi khi máy POS đã ghép cập nhật.
  */
 import type { Server } from 'node:http';
 import type { PoolClient } from 'pg';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { pool } from '../db/pool.js';
 import { authPos } from '../modules/pos.js';
+import { verifyDisplayToken } from '../auth/jwt.js';
+import { acceptDisplay, addDisplay, removeDisplay } from '../modules/display.js';
+import type { DisplayClaims } from '../auth/jwt.js';
 import { POS_EVENTS_CHANNEL as CHANNEL, type PosEventType } from './notify.js';
 
 const AUTH_TIMEOUT_MS = 5_000;
@@ -69,17 +74,40 @@ export function attachRealtime(server: Server): Realtime {
   };
   void listen();
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     let conn: Conn | null = null;
+    let display: DisplayClaims | null = null; // màn hình khách / hộp QR đã xác thực
     const timer = setTimeout(() => ws.close(4401, 'Chưa xác thực'), AUTH_TIMEOUT_MS);
 
     ws.on('message', (raw) => {
-      if (conn) return; // sau khi xác thực, client không cần gửi gì
+      if (conn || display) return; // sau khi xác thực, client không cần gửi gì
       let msg: { type?: string; token?: string; deviceId?: string };
       try {
         msg = JSON.parse(String(raw));
       } catch {
         return ws.close(4400, 'Sai định dạng');
+      }
+      if (msg.type === 'display-auth') {
+        verifyDisplayToken(msg.token ?? '')
+          .then(async (c) => {
+            await acceptDisplay(c, req.headers['user-agent']);
+            return c;
+          })
+          .then(
+            (c) => {
+              clearTimeout(timer);
+              if (ws.readyState !== ws.OPEN) return;
+              display = c;
+              ws.on('pong', () => undefined);
+              ws.send(JSON.stringify({ type: 'ready' }));
+              addDisplay(c, ws);
+            },
+            (err: Error) => {
+              clearTimeout(timer);
+              ws.close(4401, err.message.slice(0, 120));
+            },
+          );
+        return;
       }
       if (msg.type !== 'auth') return ws.close(4400, 'Cần xác thực trước');
       authPos(msg.token ?? '', msg.deviceId).then(
@@ -102,6 +130,7 @@ export function attachRealtime(server: Server): Realtime {
 
     ws.on('close', () => {
       clearTimeout(timer);
+      if (display) removeDisplay(display, ws);
       if (!conn) return;
       const set = byTenant.get(conn.tenantId);
       set?.delete(conn);

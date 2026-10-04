@@ -18,6 +18,7 @@ import { notificationsRouter } from './modules/notifications.js';
 import { overviewRouter } from './modules/overview.js';
 import { posRouter } from './modules/pos.js';
 import { publicRouter } from './modules/public.js';
+import { posDisplayRouter, publicDisplayRouter } from './modules/display.js';
 import { posQrRouter, publicOrderRouter } from './modules/qr-order.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
@@ -44,7 +45,7 @@ export function createApp() {
   app.use(helmet());
   // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
   // Đặt trước giới hạn tần suất để cả phản hồi 429 cũng có header CORS (app điện thoại đọc được, tự lùi lại).
-  app.use(['/pos', '/sync', '/auth'], posCors);
+  app.use(['/pos', '/sync', '/auth', '/public/display'], posCors);
   // Giới hạn tần suất theo máy, trước khi đọc body (máy spam không tốn CPU giải nén / parse)
   app.use(['/pos', '/sync'], posRateLimit);
   // /sync/push gửi tới 500 dòng mỗi lần; máy POS gửi body nén gzip (content-encoding) — express tự giải nén
@@ -94,6 +95,8 @@ export function createApp() {
   app.use('/portal', portalRouter);
   app.use('/public/order', publicOrderRouter);
   app.use('/auth/zalo', zaloLoginRouter);
+  app.use('/pos', posDisplayRouter);
+  app.use('/public/display', publicDisplayRouter);
   app.use('/public', publicRouter);
   app.use('/webhooks', webhooksRouter);
 

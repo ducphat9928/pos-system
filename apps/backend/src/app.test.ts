@@ -2278,3 +2278,85 @@ describe('Bảo vệ máy chủ: nén dữ liệu, giới hạn tần suất, du
     assert.ok(Array.isArray(r.body.warnings));
   });
 });
+
+describe('Thiết bị quầy: màn hình khách / hộp QR', () => {
+  let device = '';
+  let license = '';
+  const pos = (method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${license}`, 'x-device-id': device },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
+  /** Mở WebSocket như trang /man-hinh-khach: xác thực bằng token thiết bị, gom các tin nhận được. */
+  const openScreen = (token: string) =>
+    new Promise<{ ws: WebSocket; msgs: any[]; closed: Promise<number> }>((resolve, reject) => {
+      const ws = new WebSocket(base.replace('http', 'ws') + '/pos/stream');
+      const msgs: any[] = [];
+      const closed = new Promise<number>((r) => ws.on('close', (code) => r(code)));
+      ws.on('open', () => ws.send(JSON.stringify({ type: 'display-auth', token })));
+      ws.on('message', (raw) => {
+        const m = JSON.parse(String(raw));
+        msgs.push(m);
+        if (m.type === 'ready') resolve({ ws, msgs, closed });
+      });
+      ws.on('error', reject);
+      ws.on('close', (code) => code === 4401 && resolve({ ws, msgs, closed }));
+    });
+  const waitFor = async (pred: () => boolean) => {
+    for (let i = 0; i < 50 && !pred(); i++) await new Promise((r) => setTimeout(r, 40));
+    assert.ok(pred());
+  };
+
+  before(async () => {
+    const tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTDISP', name: 'Quán Hộp QR' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    device = randomUUID();
+    license = (await api('POST', '/pos/activate', { code, deviceId: device }, false)).body.token;
+  });
+
+  test('ghép bằng mã 6 số (dùng một lần) → nhận trạng thái máy POS đẩy lên → quản lý: đổi tên, gỡ', async () => {
+    const pair = await pos('POST', '/pos/display/pair');
+    assert.equal(pair.status, 200, JSON.stringify(pair.body));
+    assert.match(pair.body.code, /^\d{6}$/);
+    assert.equal((await api('POST', '/public/display/claim', { code: '000000' === pair.body.code ? '111111' : '000000' }, false)).status, 400);
+    const claim = await api('POST', '/public/display/claim', { code: pair.body.code }, false);
+    assert.equal(claim.status, 200, JSON.stringify(claim.body));
+    assert.equal(claim.body.shopName, 'Quán Hộp QR');
+    assert.equal(claim.body.name, 'Hộp QR 1');
+    assert.equal((await api('POST', '/public/display/claim', { code: pair.body.code }, false)).status, 400); // đã dùng
+
+    // Máy POS đẩy giỏ hàng trước khi màn hình kết nối → kết nối là nhận ngay trạng thái gần nhất
+    const cart = { kind: 'cart', shopName: 'Quán Hộp QR', lines: [{ name: 'Cà phê', qty: 2, total: 50000 }], itemCount: 2, discount: 0, total: 50000 };
+    assert.equal((await pos('POST', '/pos/display/state', { state: cart })).body.displays, 0);
+    const screen = await openScreen(claim.body.token);
+    await waitFor(() => screen.msgs.some((m) => m.type === 'display' && m.state.kind === 'cart'));
+
+    const qr = { kind: 'qr', shopName: 'Quán Hộp QR', amount: 50000, orderCode: 'HD1', bankBin: '970436', bankName: 'Vietcombank', accountNo: '0011001234567', accountName: 'NGUYEN VAN A' };
+    assert.equal((await pos('POST', '/pos/display/state', { state: qr })).body.displays, 1);
+    await waitFor(() => screen.msgs.some((m) => m.type === 'display' && m.state.kind === 'qr' && m.state.amount === 50000));
+    assert.equal((await pos('POST', '/pos/display/state', { state: { kind: 'qr', amount: -1 } })).status, 400);
+
+    const list = await pos('GET', '/pos/display/devices');
+    assert.equal(list.body.length, 1);
+    assert.equal(list.body[0].online, true);
+    assert.ok(list.body[0].lastSeenAt);
+    const id = list.body[0].id;
+    assert.equal((await pos('PATCH', `/pos/display/devices/${id}`, { name: 'Hộp QR quầy 1' })).status, 200);
+    assert.equal((await pos('GET', '/pos/display/devices')).body[0].name, 'Hộp QR quầy 1');
+
+    // Gỡ → ngắt kết nối ngay, token cũ không vào lại được
+    assert.equal((await pos('DELETE', `/pos/display/devices/${id}`)).status, 200);
+    assert.equal(await screen.closed, 4401);
+    assert.equal((await pos('GET', '/pos/display/devices')).body.length, 0);
+    const again = await openScreen(claim.body.token);
+    assert.equal(await again.closed, 4401);
+  });
+
+  test('token thiết bị giả / thiếu license → bị từ chối', async () => {
+    const fake = await openScreen('abc.def.ghi');
+    assert.equal(await fake.closed, 4401);
+    assert.equal((await api('POST', '/pos/display/pair', {}, false)).status, 401);
+  });
+});

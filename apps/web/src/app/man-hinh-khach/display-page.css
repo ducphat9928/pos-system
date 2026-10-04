@@ -1,0 +1,62 @@
+/* Trang ghép / bắt đầu hộp QR (máy tính bảng / điện thoại) */
+.dpage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(160deg, #eef4ff 0%, #ffffff 60%, #f0fdf4 100%);
+}
+.dpage--start {
+  cursor: pointer;
+}
+.dpage__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 440px;
+  padding: 32px 28px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+.dpage__card h1 {
+  margin: 4px 0 0;
+  font-size: 24px;
+}
+.dpage__card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.dpage__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+}
+.dpage__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+}
+.dpage__code input {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.dpage__hint {
+  font-size: 13px;
+}

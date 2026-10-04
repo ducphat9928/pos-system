@@ -17,7 +17,8 @@ import { PaymentPanel, type PayMethod } from './PaymentPanel';
 import { ProductSearch } from './ProductSearch';
 import { QuickPick } from './QuickPick';
 import { SerialPickerModal } from './SerialPickerModal';
-import { useCart } from './useCart';
+import { lineTotal, useCart } from './useCart';
+import { displayCart, displayPaid } from '../../lib/display';
 import './sales.css';
 
 interface Props {
@@ -51,6 +52,8 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   /** Hiện màn thành công; tự in nếu đã bật trong Cài đặt. */
   const finish = async (result: CheckoutResult) => {
     setDone(result);
+    const cash = result.payments.find((p) => p.method === 'cash' && p.status === 'confirmed');
+    if (cash) displayPaid(settings?.shopName ?? '', result.order.total, 'cash', result.change);
     void loadSummary();
     const printer = await window.pos.printer.getSettings();
     if (printer.autoPrint) void printDone(result);
@@ -77,6 +80,22 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     void loadSummary();
     focusSearch();
   }, [active, loadSummary]);
+
+  // Màn hình khách / hộp QR: hiện giỏ hàng khi đang bán (không đè màn QR / cảm ơn)
+  useEffect(() => {
+    if (pendingQr || done) return;
+    const t = setTimeout(
+      () =>
+        displayCart(
+          settings?.shopName ?? '',
+          cart.lines.map((l) => ({ name: l.product.name, qty: l.qty, total: lineTotal(l) })),
+          discount,
+          total,
+        ),
+      150,
+    );
+    return () => clearTimeout(t);
+  }, [cart.lines, discount, total, pendingQr, done, settings?.shopName]);
 
   // Giỏ trống (xoá giỏ / bỏ hết món / thanh toán xong) → hết "đơn đang bán", cho phép cài bản cập nhật.
   useEffect(() => {

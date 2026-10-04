@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Armchair, BarChart3, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
+import { Armchair, BarChart3, MonitorSmartphone, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
@@ -12,12 +12,13 @@ import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { UpdateBanner } from './features/updates/UpdateBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { DevicesPage } from './features/devices/DevicesPage';
 import { useHotkeys } from '@pos/ui';
 import { useFeature } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'settings';
+type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'devices' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -53,6 +54,7 @@ export function App() {
     { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
     { id: 'reports', label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' },
+    { id: 'devices', label: 'Thiết bị quầy', icon: MonitorSmartphone, shortcut: 'Alt+8' },
     { id: 'settings', label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' },
   ];
 
@@ -89,6 +91,7 @@ export function App() {
       {page === 'products' && <ProductsPage />}
       {page === 'cashbook' && <CashbookPage />}
       {page === 'reports' && <ReportsPage />}
+      {page === 'devices' && <DevicesPage />}
       {page === 'settings' && <SettingsPage />}
       <BankAlerts onOrdersChanged={refreshPending} />
       {tableMap && qrOrder && <QrDock onOrdersChanged={refreshPending} />}

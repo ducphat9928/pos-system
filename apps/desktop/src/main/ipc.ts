@@ -1,5 +1,21 @@
 import { app, ipcMain } from 'electron';
-import { IPC_CHANNELS, type IpcResult, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate } from '@shared/ipc';
+import type { DisplayState } from '@pos/shared-types';
+import {
+  closeCustomerScreen,
+  currentDisplay,
+  getDeviceSettings,
+  listDisplayDevices,
+  listScreens,
+  openCashDrawer,
+  openCustomerScreen,
+  openDrawerAfterCash,
+  pairDisplay,
+  pushDisplay,
+  removeDisplayDevice,
+  renameDisplayDevice,
+  updateDeviceSettings,
+} from './devices';
+import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
@@ -84,7 +100,12 @@ export function registerIpc(dbPath: string): void {
       create: createCustomer,
     },
     orders: {
-      checkout,
+      // Thu tiền mặt xong → tự mở két (nếu bật trong Thiết bị quầy)
+      checkout: (input: CheckoutInput) => {
+        const r = checkout(input);
+        openDrawerAfterCash(r.payments.filter((p) => p.status === 'confirmed').map((p) => p.method));
+        return r;
+      },
       get: getOrder,
       list: listOrders,
       countPending: countPendingOrders,
@@ -138,7 +159,11 @@ export function registerIpc(dbPath: string): void {
           console.warn('[kitchen] không in được phiếu huỷ', e.message),
         );
       },
-      pay: payDraft,
+      pay: (input: PayDraftInput) => {
+        const r = payDraft(input);
+        openDrawerAfterCash(r.payments.filter((p) => p.status === 'confirmed').map((p) => p.method));
+        return r;
+      },
       getKitchenPrinter,
       updateKitchenPrinter,
       printKitchenTest,
@@ -212,6 +237,20 @@ export function registerIpc(dbPath: string): void {
       backupNow,
       openBackupFolder,
       exportLogs,
+    },
+    devices: {
+      getSettings: getDeviceSettings,
+      updateSettings: updateDeviceSettings,
+      openDrawer: openCashDrawer,
+      screens: listScreens,
+      openScreen: openCustomerScreen,
+      closeScreen: closeCustomerScreen,
+      push: (state: DisplayState) => pushDisplay(state),
+      current: currentDisplay,
+      pair: pairDisplay,
+      list: listDisplayDevices,
+      rename: (id: string, name: string) => renameDisplayDevice(id, name),
+      remove: (id: string) => removeDisplayDevice(id),
     },
   };
 
