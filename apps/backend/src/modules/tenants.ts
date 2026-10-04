@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { notFound, route } from '../http/errors.js';
+import { notifyTenant } from '../realtime/notify.js';
 import { audit } from './audit.js';
 
 export const tenantsRouter = Router();
@@ -32,6 +33,8 @@ const tenantInput = z.object({
   note: optionalText,
   tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   assignedTechId: z.uuid().nullish(),
+  /** Chế độ mạng: normal = lên mạng ít nhất 7 ngày/lần, market = 30 ngày (tiểu thương ở chợ, chỉ khi đã trả tiền). */
+  offlineMode: z.enum(['normal', 'market']).optional(),
 });
 
 const listQuery = z.object({
@@ -43,7 +46,7 @@ const listQuery = z.object({
 
 const SELECT = `
   SELECT t.id, t.code, t.name, t.owner_name AS "ownerName", t.phone, t.email, t.address, t.province, t.status,
-         t.assigned_tech_id AS "assignedTechId", t.note, t.tags, t.created_at AS "createdAt", t.updated_at AS "updatedAt",
+         t.assigned_tech_id AS "assignedTechId", t.offline_mode AS "offlineMode", t.note, t.tags, t.created_at AS "createdAt", t.updated_at AS "updatedAt",
          s.id AS "subscriptionId", p.code AS "planCode", p.name AS "planName", s.billing_cycle AS "billingCycle",
          s.current_period_end AS "periodEnd",
          (SELECT COUNT(*)::int FROM pos_installations i WHERE i.tenant_id = t.id AND i.revoked_at IS NULL) AS "posCount"
@@ -124,6 +127,7 @@ tenantsRouter.patch(
       note: patch.note,
       tags: req.body?.tags === undefined ? undefined : patch.tags,
       assigned_tech_id: patch.assignedTechId,
+      offline_mode: patch.offlineMode,
       status: patch.status,
     };
     const entries = Object.entries(cols).filter(([, v]) => v !== undefined);
@@ -133,6 +137,8 @@ tenantsRouter.patch(
         const r = await db.query(`UPDATE tenants SET ${sets} WHERE id = $1`, [req.params['id'], ...entries.map(([, v]) => v)]);
         if (r.rowCount === 0) throw notFound('Không tìm thấy cửa hàng');
         await audit(db, req.admin!.sub, 'tenant.update', 'tenant', String(req.params['id']), Object.fromEntries(entries));
+        // Đổi chế độ mạng / trạng thái → máy POS đang mở làm mới license ngay (realtime)
+        if (patch.offlineMode !== undefined || patch.status !== undefined) await notifyTenant(db, String(req.params['id']), 'license');
       }
       return (await db.query(`${SELECT} WHERE t.id = $1`, [req.params['id']])).rows[0];
     });

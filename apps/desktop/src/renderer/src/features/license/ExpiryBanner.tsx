@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Clock, KeyRound, Lock } from 'lucide-react';
+import { AlertTriangle, Clock, KeyRound, Lock, RefreshCw, WifiOff } from 'lucide-react';
 import { Button, cx } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
@@ -14,7 +14,8 @@ import './license.css';
  * Mở app khi đang khoá mềm (chưa "Dùng tạm hôm nay") → hiện popup một lần.
  */
 export function ExpiryBanner() {
-  const { license } = useLicense();
+  const { license, refresh } = useLicense();
+  const [checking, setChecking] = useState(false);
   const [modal, setModal] = useState<'renew' | 'unlock' | 'locked' | null>(null);
   const [popupShown, setPopupShown] = useState(false);
 
@@ -27,7 +28,34 @@ export function ExpiryBanner() {
   }, [softPending, popupShown]);
 
   if (license?.status !== 'active') return null;
-  const { phase, daysLeft, unlockUntil, softBypassToday } = license;
+  const { phase, daysLeft, unlockUntil, softBypassToday, offline } = license;
+
+  // Bắt buộc lên mạng xác thực định kỳ (chế độ mạng của shop) — ưu tiên báo trước các giai đoạn hạn gói
+  if (offline && (offline.exceeded || offline.daysLeft <= 2) && !unlockUntil) {
+    const retry = async () => {
+      setChecking(true);
+      try {
+        await refresh();
+      } catch {
+        /* vẫn chưa có mạng — dải thông báo giữ nguyên */
+      } finally {
+        setChecking(false);
+      }
+    };
+    return (
+      <div className={cx('expiry-banner', offline.exceeded ? 'expiry-banner--danger' : 'expiry-banner--warning')} role="status">
+        <WifiOff size={17} />
+        <span className="expiry-banner__text">
+          {offline.exceeded
+            ? `Máy đã quá ${offline.maxDays} ngày chưa kết nối Internet — đã khoá tạo đơn mới. Kết nối mạng rồi bấm “Kiểm tra lại”.`
+            : `Còn ${Math.max(offline.daysLeft, 0)} ngày phải kết nối Internet để xác thực (bắt buộc mỗi ${offline.maxDays} ngày) — bật mạng vài giây là đủ.`}
+        </span>
+        <Button size="sm" variant="primary" icon={RefreshCw} loading={checking} onClick={() => void retry()}>
+          Kiểm tra lại
+        </Button>
+      </div>
+    );
+  }
 
   let tone: 'warning' | 'danger' | 'info';
   let Icon = AlertTriangle;

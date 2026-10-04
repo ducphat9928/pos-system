@@ -2171,3 +2171,55 @@ describe('Thông tin cửa hàng dùng chung giữa các máy (bước M3b)', ()
     assert.equal((await req(a, 'PUT', { data: { shopName: 'thiếu trường' }, updatedAt: '2026-10-03T12:00:00.000Z' })).status, 400);
   });
 });
+
+describe('Chế độ mạng: bắt buộc lên mạng xác thực định kỳ', () => {
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.end();
+    }
+  };
+  let tenantId = '';
+  const device = randomUUID();
+  let license = '';
+  const refresh = async () => {
+    const r = await fetch(base + '/pos/license/refresh', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${license}`, 'x-device-id': device },
+      body: JSON.stringify({ deviceId: device }),
+    }).then(async (res) => ({ status: res.status, body: (await res.json()) as any }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    license = r.body.token;
+    return r.body.claims;
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTOFF', name: 'Shop chợ' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const r = await api('POST', '/pos/activate', { code, deviceId: device }, false);
+    license = r.body.token;
+  });
+
+  test('mặc định 7 ngày; chế độ chợ khi đang dùng thử vẫn 7 ngày', async () => {
+    assert.equal((await api('GET', `/admin/tenants/${tenantId}`)).body.offlineMode, 'normal');
+    assert.equal((await refresh()).maxOfflineDays, 7);
+    const p = await api('PATCH', `/admin/tenants/${tenantId}`, { offlineMode: 'market' });
+    assert.equal(p.status, 200, JSON.stringify(p.body));
+    assert.equal(p.body.offlineMode, 'market');
+    assert.equal((await refresh()).maxOfflineDays, 7);
+  });
+
+  test('chế độ chợ + đã trả tiền → 30 ngày; về chế độ thường → 7 ngày', async () => {
+    await su("UPDATE subscriptions SET status = 'active' WHERE tenant_id = $1 AND status = 'trial'", [tenantId]);
+    assert.equal((await refresh()).maxOfflineDays, 30);
+    await api('PATCH', `/admin/tenants/${tenantId}`, { offlineMode: 'normal' });
+    assert.equal((await refresh()).maxOfflineDays, 7);
+  });
+
+  test('giá trị lạ → 400', async () => {
+    assert.equal((await api('PATCH', `/admin/tenants/${tenantId}`, { offlineMode: 'never' })).status, 400);
+  });
+});

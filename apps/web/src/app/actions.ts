@@ -75,9 +75,14 @@ export async function createTenant(_prev: ActionResult | null, form: FormData): 
 export async function updateTenant(id: string, _prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   try {
     const status = form.get('status');
+    const offlineMode = form.get('offlineMode');
     await backend<Tenant>(`/admin/tenants/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: { ...tenantBody(form), ...(typeof status === 'string' && status ? { status } : {}) },
+      body: {
+        ...tenantBody(form),
+        ...(typeof status === 'string' && status ? { status } : {}),
+        ...(offlineMode === 'normal' || offlineMode === 'market' ? { offlineMode } : {}),
+      },
     });
   } catch (err) {
     return toActionError(err, formValues(form));

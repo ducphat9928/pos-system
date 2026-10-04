@@ -46,6 +46,17 @@ export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Pr
           <Input name="province" defaultValue={v('province', tenant?.province)} />
         </Field>
       )}
+      {showStatus && (
+        <Field
+          label="Chế độ mạng"
+          hint="Máy bán hàng phải lên mạng xác thực định kỳ, quá hạn thì khoá đến khi có mạng. Chế độ chợ chỉ áp dụng khi shop đã trả tiền."
+        >
+          <Select name="offlineMode" defaultValue={v('offlineMode', tenant?.offlineMode ?? 'normal')}>
+            <option value="normal">Thường — lên mạng ít nhất 7 ngày / lần</option>
+            <option value="market">Chợ / ít mạng — 30 ngày / lần</option>
+          </Select>
+        </Field>
+      )}
       <Field label="Chủ shop" error={fields['ownerName']}>
         <Input name="ownerName" defaultValue={v('ownerName', tenant?.ownerName)} />
       </Field>

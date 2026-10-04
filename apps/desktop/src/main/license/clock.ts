@@ -17,3 +17,24 @@ export function effectiveTime(real: number, maxSeen: number, serverFloor = 0, to
     nextMaxSeen: Math.max(real, maxSeen),
   };
 }
+
+const DAY = 86_400_000;
+
+export interface OfflineStatus {
+  /** Số ngày tối đa được dùng không kết nối (theo chế độ mạng của shop). */
+  maxDays: number;
+  /** Còn bao nhiêu ngày phải lên mạng xác thực (âm = đã quá). */
+  daysLeft: number;
+  /** Đã quá hạn chưa lên mạng → khoá bán hàng đến khi làm mới license thành công. */
+  exceeded: boolean;
+}
+
+/**
+ * Máy phải lên mạng làm mới license ít nhất mỗi `maxDays` ngày, tính từ lúc máy chủ ký license (`iatMs`).
+ * `now` là giờ đã chống lùi (effectiveTime) nên chỉnh đồng hồ máy không kéo dài được.
+ */
+export function offlineStatus(iatMs: number, maxDays: number | undefined, now: number): OfflineStatus | null {
+  if (!maxDays) return null; // license cũ chưa có giới hạn
+  const deadline = iatMs + maxDays * DAY;
+  return { maxDays, daysLeft: Math.ceil((deadline - now) / DAY), exceeded: now >= deadline };
+}

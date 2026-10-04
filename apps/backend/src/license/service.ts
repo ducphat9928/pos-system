@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import type { LicenseClaims, PlanFeatures, PlanLimits, TenantStatus } from '@pos/shared-types';
+import { OFFLINE_DAYS, type LicenseClaims, type OfflineMode, type PlanFeatures, type PlanLimits, type TenantStatus } from '@pos/shared-types';
 import { computeLockFrom, loadHolidays } from '../billing/expiration.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
@@ -81,8 +81,9 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
     period_end: Date | null;
     features: Partial<PlanFeatures> | null;
     limits: PlanLimits | null;
+    offline_mode: OfflineMode;
   }>(
-    `SELECT t.id AS tenant_id, t.code, t.name, t.status, i.device_id, i.terminal_no,
+    `SELECT t.id AS tenant_id, t.code, t.name, t.status, t.offline_mode, i.device_id, i.terminal_no,
             p.code AS plan_code, p.name AS plan_name, s.billing_cycle, s.status AS sub_status,
             s.current_period_end AS period_end, p.features, p.limits
      FROM pos_installations i
@@ -106,5 +107,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
     lockFrom: row.period_end ? computeLockFrom(row.period_end, await loadHolidays(db)).toISOString() : null,
     features: { ...NO_FEATURES, ...(row.features ?? {}) },
     limits: row.limits ?? { maxPosDevices: 1, maxStaff: 1, maxProducts: 20 },
+    // Chế độ chợ (30 ngày) chỉ cho shop đã trả tiền — dùng thử luôn 7 ngày
+    maxOfflineDays: OFFLINE_DAYS[row.offline_mode === 'market' && row.sub_status === 'active' ? 'market' : 'normal'],
   };
 }

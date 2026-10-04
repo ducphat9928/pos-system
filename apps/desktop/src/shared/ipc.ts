@@ -150,6 +150,11 @@ export type LicenseState =
       /** Đã bấm "Dùng tạm hôm nay" trong ngày (chỉ có nghĩa khi phase = soft_locked). */
       softBypassToday: boolean;
       /**
+       * Bắt buộc lên mạng xác thực định kỳ (chế độ mạng của shop: 7 / 30 ngày). null = license cũ, không giới hạn.
+       * exceeded = quá hạn chưa có mạng → khoá bán hàng đến khi làm mới license thành công.
+       */
+      offline: { maxDays: number; daysLeft: number; exceeded: boolean } | null;
+      /**
        * Được tạo đơn mới & in bill không (ADMIN_PLAN mục 5.2):
        * ok/expiring/grace → có; soft_locked → chỉ khi đã "Dùng tạm hôm nay"; suspended/archived → không;
        * mã mở khoá khẩn cấp còn hạn → luôn có.

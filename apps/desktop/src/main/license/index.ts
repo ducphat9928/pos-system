@@ -4,7 +4,7 @@ import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
 import type { LicenseState, PosBilling } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
-import { effectiveTime } from './clock';
+import { effectiveTime, offlineStatus } from './clock';
 import { verifyLicenseToken, verifyUnlockToken } from './verify';
 
 /**
@@ -91,6 +91,7 @@ export function getLicenseState(): LicenseState {
   const phase = cancelled ? 'suspended' : licensePhase(claims.lockFrom ?? claims.periodEnd, now);
   const unlockUntil = validUnlockUntil(claims.tenant.id, now);
   const softBypassToday = getSetting(K.softBypass) === localDate(now);
+  const offline = offlineStatus(claims.iat * 1000, claims.maxOfflineDays, now);
   return {
     status: 'active',
     ...base,
@@ -101,7 +102,11 @@ export function getLicenseState(): LicenseState {
     clockRollback: rollback,
     unlockUntil,
     softBypassToday,
-    canSell: unlockUntil !== null || SELLING_PHASES.has(phase) || (phase === 'soft_locked' && softBypassToday),
+    offline,
+    // Mã mở khoá khẩn cấp (Admin cấp) thắng mọi khoá; quá hạn chưa lên mạng thì khoá dù gói còn hạn
+    canSell:
+      unlockUntil !== null ||
+      (!offline?.exceeded && (SELLING_PHASES.has(phase) || (phase === 'soft_locked' && softBypassToday))),
   };
 }
 
@@ -152,6 +157,7 @@ const SALE_ALLOWANCE_MS = 12 * 60 * 60_000;
 let saleAllowedUntil = 0;
 
 function lockedReason(s: Extract<LicenseState, { status: 'active' }>): string {
+  if (s.offline?.exceeded) return `Máy đã quá ${s.offline.maxDays} ngày chưa kết nối Internet — bật mạng để xác thực rồi bán tiếp.`;
   if (s.phase === 'soft_locked') return 'Gói cước đã quá hạn. Gia hạn, hoặc bấm “Dùng tạm hôm nay” để tiếp tục bán.';
   return 'Gói cước đã hết hạn — đã khoá tạo đơn mới và in hoá đơn. Gia hạn để tiếp tục bán hàng.';
 }
@@ -373,13 +379,24 @@ export function renew(opts: { planCode?: string; billingCycle?: 'monthly' | 'sem
 }
 
 const AUTO_REFRESH_MS = 6 * 60 * 60_000;
+const CHECK_MS = 15 * 60_000;
 
-/** Làm mới ngầm lúc mở app và mỗi 6 giờ; lỗi mạng thì bỏ qua (offline-first). */
+/**
+ * Làm mới ngầm lúc mở app và mỗi 6 giờ; lỗi mạng thì bỏ qua (offline-first).
+ * Sắp / đã quá hạn bắt buộc lên mạng → thử mỗi 15 phút để có mạng lại là tự mở khoá.
+ */
 export function startLicenseAutoRefresh(): void {
-  const run = () =>
+  let lastTry = 0;
+  const run = () => {
+    lastTry = Date.now();
     void refreshLicense().catch((err: Error) => {
       console.warn('[license] làm mới thất bại (giữ license cũ):', err.message);
     });
+  };
   setTimeout(run, 5_000);
-  setInterval(run, AUTO_REFRESH_MS);
+  setInterval(() => {
+    const s = getLicenseState();
+    const urgent = s.status === 'active' && s.offline !== null && s.offline.daysLeft <= 2;
+    if (urgent || Date.now() - lastTry >= AUTO_REFRESH_MS) run();
+  }, CHECK_MS);
 }
