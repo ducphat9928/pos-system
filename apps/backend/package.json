@@ -13,6 +13,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:admin-password": "tsx src/db/admin-password.ts",
+    "db:seed-demo-catalog": "tsx src/db/seed-demo-catalog.ts",
     "license:keygen": "tsx src/license/keygen.ts",
     "test": "tsx --test src/app.test.ts"
   },

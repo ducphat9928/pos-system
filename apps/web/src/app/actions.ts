@@ -284,10 +284,33 @@ export interface DeviceModelInput {
   salePrice: number;
   warrantyMonths: number;
   isActive: boolean;
+  tracking: 'serial' | 'quantity';
+  unit: string;
+  description: string | null;
 }
 
 export async function saveDeviceModel(id: string | null, input: DeviceModelInput) {
-  return devCall(id ? `/admin/device-models/${encodeURIComponent(id)}` : '/admin/device-models', id ? 'PATCH' : 'POST', input, ['/admin/devices/models']);
+  return devCall<{ id: string }>(
+    id ? `/admin/device-models/${encodeURIComponent(id)}` : '/admin/device-models',
+    id ? 'PATCH' : 'POST',
+    input,
+    ['/admin/devices/models'],
+  );
+}
+
+/** Nhập kho vật tư (giấy in, tem, phụ kiện). */
+export async function stockSupply(modelId: string, qty: number, costPrice: number, note: string) {
+  return devCall<{ stockQty: number }>('/admin/supplies/stock-in', 'POST', { modelId, qty, costPrice, note }, ['/admin/devices/models']);
+}
+
+/** Bán vật tư cho shop → hoá đơn (trừ tồn kho). */
+export async function sellSupplies(tenantId: string, items: { modelId: string; qty: number; price: number }[], createInvoice: boolean, note: string) {
+  return devCall<{ invoice: { id: string; code: string; total: number } | null; total: number }>(
+    '/admin/supplies/sell',
+    'POST',
+    { tenantId, items, createInvoice, note },
+    ['/admin/devices/models', `/admin/tenants/${tenantId}`, '/admin/invoices'],
+  );
 }
 
 export async function stockDevices(modelId: string, serials: string[], note: string) {

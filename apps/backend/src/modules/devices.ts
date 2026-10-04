@@ -1,6 +1,7 @@
 /**
  * Admin: kho thiết bị phần cứng & bảo hành (ADMIN_PLAN mục 4.3, 5.5, 11.3 — chỉ bán đứt).
- * - GET/POST /admin/device-models, PATCH /admin/device-models/:id
+ * - GET /admin/device-models?search&group&type&active&stock, POST /admin/device-models, PATCH /admin/device-models/:id
+ *   (mặt hàng: máy theo serial hoặc vật tư theo số lượng — ảnh, nhập / bán vật tư: modules/supplies.ts)
  * - GET /admin/devices?status&tenantId&modelId&search, GET /admin/devices/alerts, GET /admin/devices/:id
  * - POST /admin/devices/bulk                nhập kho nhiều serial
  * - POST /admin/devices/sell                bán máy cho shop (+ hoá đơn device_sale)
@@ -21,7 +22,12 @@ import { audit } from './audit.js';
 export const devicesRouter = Router();
 devicesRouter.use(requireAdmin());
 
-const DEVICE_TYPES = ['printer_k80', 'printer_label', 'scanner', 'cash_drawer', 'pos_pc', 'display', 'iot', 'other'] as const;
+export const DEVICE_TYPES = [
+  'printer_k80', 'printer_label', 'scanner', 'cash_drawer', 'pos_pc', 'display', 'iot', 'other',
+  'paper', 'label_paper', 'accessory',
+] as const;
+/** Loại mặc định là vật tư tiêu hao (bán theo số lượng) — dùng khi tạo mặt hàng không gửi tracking. */
+const SUPPLY_TYPES: readonly string[] = ['paper', 'label_paper', 'accessory'];
 const STATUSES = ['in_stock', 'installed', 'repairing', 'returned', 'retired'] as const;
 /** Cảnh báo: máy sửa quá số ngày này, bảo hành hết trong số ngày này. */
 const REPAIR_ALERT_DAYS = 7;
@@ -44,17 +50,50 @@ const modelInput = z.object({
   salePrice: money.default(0),
   warrantyMonths: z.number().int().min(0).max(120).default(12),
   isActive: z.boolean().default(true),
+  /** serial: máy có serial (kho = bảng devices); quantity: vật tư theo số lượng (kho = stock_qty). */
+  tracking: z.enum(['serial', 'quantity']).optional(),
+  unit: z.string().trim().min(1).max(20).default('cái'),
+  description: z
+    .string()
+    .trim()
+    .max(1000)
+    .transform((s) => s || null)
+    .nullish(),
 });
 
-const MODEL_SELECT = `SELECT id, type, brand, model, cost_price AS "costPrice", sale_price AS "salePrice", warranty_months AS "warrantyMonths",
-  is_active AS "isActive",
-  (SELECT COUNT(*)::int FROM devices d WHERE d.model_id = m.id AND d.status = 'in_stock') AS "inStock"
+export const MODEL_SELECT = `SELECT id, type, brand, model, cost_price AS "costPrice", sale_price AS "salePrice", warranty_months AS "warrantyMonths",
+  is_active AS "isActive", tracking, unit, image, description,
+  CASE WHEN tracking = 'quantity' THEN stock_qty
+       ELSE (SELECT COUNT(*)::int FROM devices d WHERE d.model_id = m.id AND d.status = 'in_stock') END AS "inStock"
   FROM device_models m`;
+
+const modelQuery = z.object({
+  search: z.string().trim().max(100).optional(),
+  /** device = máy theo serial, supply = vật tư theo số lượng */
+  group: z.enum(['device', 'supply']).optional(),
+  type: z.enum(DEVICE_TYPES).optional(),
+  active: z.enum(['1', '0']).optional(),
+  stock: z.enum(['in', 'out']).optional(),
+});
 
 devicesRouter.get(
   '/device-models',
-  route(async (_req, res) => {
-    res.json(await withAdmin(async (db) => (await db.query(`${MODEL_SELECT} ORDER BY is_active DESC, type, brand, model`)).rows));
+  route(async (req, res) => {
+    const q = modelQuery.parse(req.query);
+    const where: string[] = [];
+    const params: unknown[] = [];
+    const add = (sql: string, v: unknown) => {
+      params.push(v);
+      where.push(sql.replaceAll('?', `$${params.length}`));
+    };
+    if (q.search) add('(m.brand ILIKE ? OR m.model ILIKE ? OR m.description ILIKE ?)', `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    if (q.group) add('m.tracking = ?', q.group === 'supply' ? 'quantity' : 'serial');
+    if (q.type) add('m.type = ?', q.type);
+    if (q.active) add('m.is_active = ?', q.active === '1');
+    const sql = `SELECT * FROM (${MODEL_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}) x
+      ${q.stock ? `WHERE "inStock" ${q.stock === 'in' ? '> 0' : '= 0'}` : ''}
+      ORDER BY "isActive" DESC, tracking, type, brand, model`;
+    res.json(await withAdmin(async (db) => (await db.query(sql, params)).rows));
   }),
 );
 
@@ -64,10 +103,11 @@ devicesRouter.post(
   route(async (req, res) => {
     const b = modelInput.parse(req.body);
     const row = await withAdmin(async (db) => {
+      const tracking = b.tracking ?? (SUPPLY_TYPES.includes(b.type) ? 'quantity' : 'serial');
       const r = await db.query<{ id: string }>(
-        `INSERT INTO device_models (type, brand, model, cost_price, sale_price, warranty_months, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [b.type, b.brand, b.model, b.costPrice, b.salePrice, b.warrantyMonths, b.isActive],
+        `INSERT INTO device_models (type, brand, model, cost_price, sale_price, warranty_months, is_active, tracking, unit, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [b.type, b.brand, b.model, b.costPrice, b.salePrice, b.warrantyMonths, b.isActive, tracking, b.unit, b.description ?? null],
       );
       await audit(db, req.admin!.sub, 'device_model.create', 'device_model', r.rows[0]!.id, b);
       return (await db.query(`${MODEL_SELECT} WHERE id = $1`, [r.rows[0]!.id])).rows[0];
@@ -81,6 +121,8 @@ devicesRouter.patch(
   requireAdmin('super_admin'),
   route(async (req, res) => {
     const id = uuid(req.params['id']);
+    // partial() giữ default() → bỏ trường không gửi để không ghi đè đơn vị / trạng thái
+    const sent = (k: string) => req.body && Object.prototype.hasOwnProperty.call(req.body, k);
     const b = modelInput.partial().parse(req.body);
     const cols: Record<string, unknown> = {
       type: b.type,
@@ -90,8 +132,18 @@ devicesRouter.patch(
       sale_price: b.salePrice,
       warranty_months: b.warrantyMonths,
       is_active: b.isActive,
+      unit: sent('unit') ? b.unit : undefined,
+      description: sent('description') ? (b.description ?? null) : undefined,
     };
     const set = Object.entries(cols).filter(([, v]) => v !== undefined);
+    if (b.tracking) {
+      // Đổi serial ↔ số lượng chỉ khi chưa có máy / chưa xuất nhập (tránh lệch tồn kho)
+      const used = await withAdmin((db) =>
+        db.query('SELECT 1 FROM device_models m WHERE m.id = $1 AND m.tracking <> $2 AND (EXISTS (SELECT 1 FROM devices WHERE model_id = m.id) OR EXISTS (SELECT 1 FROM supply_moves WHERE model_id = m.id))', [id, b.tracking]),
+      );
+      if (used.rowCount) throw new HttpError(409, 'Mặt hàng đã có máy / xuất nhập kho — không đổi cách tính kho được');
+      set.push(['tracking', b.tracking]);
+    }
     const row = await withAdmin(async (db) => {
       if (set.length) {
         const r = await db.query(`UPDATE device_models SET ${set.map(([k], i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`, [
@@ -229,8 +281,9 @@ devicesRouter.post(
     const b = bulkInput.parse(req.body);
     const serials = [...new Set(b.serials.map((s) => s.toUpperCase()))];
     const out = await withAdmin(async (db) => {
-      const model = (await db.query<{ cost_price: number }>('SELECT cost_price FROM device_models WHERE id = $1', [b.modelId])).rows[0];
+      const model = (await db.query<{ cost_price: number; tracking: string }>('SELECT cost_price, tracking FROM device_models WHERE id = $1', [b.modelId])).rows[0];
       if (!model) throw notFound('Không tìm thấy mẫu máy');
+      if (model.tracking !== 'serial') throw new HttpError(409, 'Vật tư tính theo số lượng — dùng "Nhập kho" của mặt hàng, không nhập serial');
       const dup = await db.query<{ serial: string }>('SELECT serial FROM devices WHERE serial = ANY($1)', [serials]);
       if (dup.rowCount) throw new HttpError(409, `Serial đã có trong kho: ${dup.rows.map((r) => r.serial).join(', ')}`);
       const ids: string[] = [];

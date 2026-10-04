@@ -9,7 +9,19 @@ export type ShopScale = 'small' | 'medium' | 'large';
 export type BillingCycle = 'monthly' | 'semiannual' | 'yearly';
 
 /** Trùng device_models.type ở backend. */
-export type DeviceKind = 'printer_k80' | 'printer_label' | 'scanner' | 'cash_drawer' | 'pos_pc' | 'display' | 'iot' | 'other';
+export type DeviceKind =
+  | 'printer_k80'
+  | 'printer_label'
+  | 'scanner'
+  | 'cash_drawer'
+  | 'pos_pc'
+  | 'display'
+  | 'iot'
+  | 'other'
+  // Vật tư tiêu hao (bán theo số lượng)
+  | 'paper'
+  | 'label_paper'
+  | 'accessory';
 
 /** [loại thiết bị, số lượng] */
 type Kit = [DeviceKind, number][];
@@ -208,9 +220,13 @@ export function suggestSetup(
   typeLabel: Record<DeviceKind, string>,
 ): { planCode: string; items: QuoteItem[] } {
   const p = SHOP_TYPES[shopType];
+  const kit = p.devices[scale];
+  // Có máy in bill → kèm giấy in nhiệt (10 cuộn mỗi máy) để shop dùng được ngay
+  const printers = kit.find(([t]) => t === 'printer_k80')?.[1] ?? 0;
+  const withPaper: Kit = printers ? [...kit, ['paper', printers * 10]] : kit;
   return {
     planCode: p.plans[scale],
-    items: p.devices[scale].map(([type, qty]) => {
+    items: withPaper.map(([type, qty]) => {
       const m = defaultModel(models, type);
       return m
         ? { modelId: m.id, type, name: quoteModelName(m), qty, unitPrice: m.salePrice }
