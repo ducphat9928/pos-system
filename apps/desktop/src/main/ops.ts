@@ -12,6 +12,7 @@ import { getDb, getDeviceId } from './db/database';
 import { askSavePath, rememberExport, stamp } from './exporting';
 import { getLicenseState } from './license';
 import { readLogs } from './logging';
+import { BRAND } from '@pos/shared-types';
 
 const KEEP_BACKUPS = 7;
 const FIRST_RUN_DELAY_MS = 60_000;
@@ -95,7 +96,7 @@ export async function exportLogs(): Promise<ExportResult> {
   if (!path) return { path: null };
   const lic = getLicenseState();
   const header = [
-    `POS Linh kiện v${app.getVersion()} · Electron ${process.versions.electron}`,
+    `${BRAND.name} v${app.getVersion()} · Electron ${process.versions.electron}`,
     `Máy: ${hostname()} · ${process.platform} ${release()} · mã máy ${getDeviceId()}`,
     `Cửa hàng: ${lic.status === 'active' ? `${lic.claims.tenant.name} (${lic.claims.tenant.code}) · ${lic.phase}` : lic.status} · máy chủ ${lic.serverUrl}`,
     `Sao lưu tự động: ${JSON.stringify(getAutoBackupStatus())}`,

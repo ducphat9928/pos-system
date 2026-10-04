@@ -160,7 +160,10 @@
   top: 0;
   z-index: 40;
 }
+/* Thanh trên nằm trên thanh tab: menu "Đăng nhập" xổ xuống đè lên tab, không bị chữ / gạch chân tab che */
 .site-topbar {
+  position: relative;
+  z-index: 2;
   background: rgb(255 255 255 / 0.92);
   backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--s-line);
@@ -177,25 +180,15 @@
   align-items: center;
   gap: 10px;
 }
-.site-brand__logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--s-blue), #7c3aed);
-  color: #fff;
-}
 .site-brand__name {
   font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
 .site-brand__name b {
-  margin-left: 4px;
-  font-weight: 600;
-  color: var(--s-blue);
+  margin-left: 5px;
+  font-weight: 800;
+  color: #d7232f;
 }
 .site-topbar__actions {
   display: flex;
@@ -255,6 +248,8 @@
   cursor: pointer;
 }
 .site-tabs {
+  position: relative;
+  z-index: 1;
   background: var(--s-blue-soft);
   border-bottom: 1px solid #dbe6fb;
 }
@@ -885,6 +880,9 @@
 }
 .site-footer .site-brand__name {
   color: #fff;
+}
+.site-footer .site-brand__name b {
+  color: #ffc83d;
 }
 .site-footer__brand p {
   max-width: 320px;

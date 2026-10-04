@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import type { ExportResult } from '@shared/ipc';
 import { getDb } from './db/database';
 import { getSettings } from './repos/settings';
+import { BRAND } from '@pos/shared-types';
 
 /**
  * Xuất dữ liệu: luôn được phép kể cả khi hết hạn gói (dữ liệu là của shop — ADMIN_PLAN mục 11.1).
@@ -102,7 +103,7 @@ export async function exportExcel(): Promise<ExportResult> {
   if (!path) return { path: null };
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'POS Linh kiện';
+  wb.creator = BRAND.name;
   wb.created = new Date();
   const counts: Record<string, number> = {};
 

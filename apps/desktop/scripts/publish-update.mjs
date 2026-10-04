@@ -9,7 +9,7 @@ const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const src = join(root, 'release', version);
 const dest = resolve(process.argv[2] ?? join(root, '../backend/updates'));
 
-const exe = `PosLinhKien-Setup-${version}.exe`;
+const exe = `MoHang-Setup-${version}.exe`;
 const files = ['latest.yml', exe, `${exe}.blockmap`];
 for (const f of files) {
   if (!existsSync(join(src, f))) {

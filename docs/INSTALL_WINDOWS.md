@@ -9,7 +9,7 @@ pnpm dist:desktop
 MAIN_VITE_DEFAULT_SERVER=https://api.<tên miền> pnpm dist:desktop
 ```
 
-Kết quả: `apps/desktop/release/<version>/PosLinhKien-Setup-<version>.exe` (~110 MB, x64).
+Kết quả: `apps/desktop/release/<version>/MoHang-Setup-<version>.exe` (~110 MB, x64).
 `pnpm --filter @pos/desktop dist:dir` chỉ tạo thư mục `win-unpacked/` để chạy thử nhanh, không tạo bộ cài.
 
 - Phiên bản lấy từ `version` trong `apps/desktop/package.json` — tăng trước mỗi lần phát hành.
@@ -21,7 +21,7 @@ Kết quả: `apps/desktop/release/<version>/PosLinhKien-Setup-<version>.exe` (~
 
 ## 2. Cài trên máy cửa hàng
 
-1. Chạy `PosLinhKien-Setup-<version>.exe`.
+1. Chạy `MoHang-Setup-<version>.exe`.
 2. Windows SmartScreen báo "Windows protected your PC" (do chưa ký số) → bấm **More info** → **Run anyway**.
 3. Chọn cài cho người dùng hiện tại, chọn thư mục (mặc định `%LOCALAPPDATA%\Programs\pos-linh-kien`) → Cài đặt.
 4. Mở app từ shortcut Desktop / Start Menu → nhập mã kích hoạt do nhà cung cấp gửi (kiểm địa chỉ máy chủ ở dòng "Máy chủ … · đổi").
@@ -43,7 +43,7 @@ Phát hành bản mới:
 
 ## 4. Dữ liệu
 
-- CSDL: `%APPDATA%\PosLinhKien\pos.sqlite` (cố định, không phụ thuộc tên app).
+- CSDL: `%APPDATA%\PosLinhKien\pos.sqlite` (cố định, không phụ thuộc tên app — vẫn là thư mục cũ dù app đã đổi tên thành Mở Hàng).
 - Sao lưu tự động: mỗi ngày 1 bản `%APPDATA%\PosLinhKien\backups\pos-YYYYMMDD.sqlite`, giữ 7 bản (Cài đặt → "Sao lưu tự động & hỗ trợ"). Khôi phục: tắt app, chép bản muốn dùng đè lên `pos.sqlite` (xoá `pos.sqlite-wal`, `pos.sqlite-shm` nếu có).
 - Log lỗi: `%APPDATA%\PosLinhKien\logs\main.log` (xoay vòng 5 file × 1 MB). Khách gửi bằng nút "Xuất log gửi hỗ trợ" (Cài đặt, hoặc ngay màn Kích hoạt khi kích hoạt lỗi).
 - Gỡ app **không xoá** dữ liệu; cài lại / cài bản mới dùng tiếp dữ liệu cũ.

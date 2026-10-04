@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarOff, Cpu, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
-import { Button, cx } from '@pos/ui';
+import { CalendarOff, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
+import { BRAND } from '@pos/shared-types';
+import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
 import { logout } from '../actions';
 
@@ -27,11 +28,9 @@ export function AdminSidebar({ user }: { user: AdminUser }) {
   return (
     <nav className="sidebar">
       <div className="sidebar__brand">
-        <div className="sidebar__logo">
-          <Cpu size={20} />
-        </div>
+        <BrandMark size={36} />
         <div>
-          <div className="sidebar__title">POS Admin</div>
+          <div className="sidebar__title">{BRAND.name}</div>
           <div className="sidebar__sub">Quản lý hệ thống</div>
         </div>
       </div>

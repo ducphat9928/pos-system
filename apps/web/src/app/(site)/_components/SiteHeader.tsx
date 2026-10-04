@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Cpu, Menu, Smartphone, Store, X } from 'lucide-react';
+import { ChevronDown, Menu, Smartphone, Store, X } from 'lucide-react';
+import { BrandMark } from '@pos/ui';
 import { TABS } from './tabs';
 
 export function SiteHeader() {
@@ -21,11 +22,9 @@ export function SiteHeader() {
       <div className="site-topbar">
         <div className="site-container site-topbar__inner">
           <Link href="/" className="site-brand" aria-label="Trang chủ">
-            <span className="site-brand__logo">
-              <Cpu size={20} />
-            </span>
+            <BrandMark size={36} />
             <span className="site-brand__name">
-              POS<b>Linh kiện</b>
+              Mở<b>Hàng</b>
             </span>
           </Link>
 

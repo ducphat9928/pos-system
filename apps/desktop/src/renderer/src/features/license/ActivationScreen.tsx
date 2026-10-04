@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Cpu, KeyRound, Server, ShieldX } from 'lucide-react';
-import { Alert, Button, Field, Input, Stack } from '@pos/ui';
+import { KeyRound, Server, ShieldX } from 'lucide-react';
+import { BRAND } from '@pos/shared-types';
+import { Alert, BrandMark, Button, Field, Input, Stack } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import './license.css';
 
@@ -46,8 +47,14 @@ export function ActivationScreen() {
         }}
       >
         <div className="activation__head">
-          <div className="activation__logo">{revoked ? <ShieldX size={28} /> : <Cpu size={28} />}</div>
-          <h1>{revoked ? 'Máy đã bị thu hồi' : 'Kích hoạt POS'}</h1>
+          {revoked ? (
+            <div className="activation__logo">
+              <ShieldX size={28} />
+            </div>
+          ) : (
+            <BrandMark size={56} />
+          )}
+          <h1>{revoked ? 'Máy đã bị thu hồi' : `Kích hoạt ${BRAND.name}`}</h1>
           <p className="muted">
             {revoked
               ? `Máy này không còn quyền sử dụng${license.tenantName ? ` cho ${license.tenantName}` : ''}. Nhập mã kích hoạt mới để dùng lại.`

@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'vn.poslinhkien.banhang',
-  appName: 'POS bán hàng',
+  appName: 'Mở Hàng',
   webDir: 'cap-www',
   server: {
     androidScheme: 'https',
