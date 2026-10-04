@@ -1,4 +1,5 @@
 /** Kiểu dữ liệu trả về từ backend /admin (khớp SELECT trong apps/backend/src/modules). */
+import type { HardwareQuote, ShopScale, ShopType } from '@pos/shared-types';
 
 export type TenantStatus = 'lead' | 'trial' | 'active' | 'overdue_grace' | 'soft_locked' | 'suspended' | 'archived' | 'cancelled';
 
@@ -25,6 +26,14 @@ export interface Tenant {
   billingCycle: 'monthly' | 'semiannual' | 'yearly' | null;
   periodEnd: string | null;
   posCount: number;
+  /** Loại hình + quy mô (packages/shared-types/src/shop-types.ts). */
+  shopType: ShopType;
+  shopScale: ShopScale;
+  /** Gói đã chọn lúc tạo shop: dùng thử theo gói này + mặc định khi đăng ký. */
+  preferredPlanId: string | null;
+  preferredPlanCode: string | null;
+  /** Báo giá khởi đầu (gói + thiết bị) đã báo khách. */
+  hardwareQuote: HardwareQuote | null;
 }
 
 export interface PlanLimits {

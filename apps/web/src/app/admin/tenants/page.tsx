@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SHOP_SCALES, SHOP_TYPES, type ShopType } from '@pos/shared-types';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
 import { backend } from '@/lib/backend';
-import { CYCLE_LABEL, TENANT_STATUS, type Tenant, type TenantStatus } from '@/lib/types';
+import { CYCLE_LABEL, TENANT_STATUS, type DeviceModel, type Plan, type Tenant, type TenantStatus } from '@/lib/types';
 import { ClickableRow } from './ClickableRow';
 import { CreateTenantButton } from './CreateTenantButton';
 import { EmptyTenants } from './EmptyTenants';
@@ -12,18 +13,23 @@ export const metadata: Metadata = { title: 'Cửa hàng' };
 
 const dateFmt = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
-export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string }> }) {
-  const { status = '', search = '' } = await searchParams;
+export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; type?: string }> }) {
+  const { status = '', search = '', type = '' } = await searchParams;
   const qs = new URLSearchParams();
   if (status in TENANT_STATUS) qs.set('status', status);
+  if (type in SHOP_TYPES) qs.set('shopType', type);
   if (search.trim()) qs.set('search', search.trim());
-  const tenants = await backend<Tenant[]>(`/admin/tenants?${qs}`);
+  const [tenants, plans, models] = await Promise.all([
+    backend<Tenant[]>(`/admin/tenants?${qs}`),
+    backend<Plan[]>('/admin/plans'),
+    backend<DeviceModel[]>('/admin/device-models'),
+  ]);
   const filtered = qs.size > 0;
 
   return (
     <div className="page">
-      <PageHeader title="Cửa hàng" subtitle={`${tenants.length} cửa hàng${filtered ? ' (đang lọc)' : ''}`} actions={<CreateTenantButton />} />
-      <TenantFilters status={status as TenantStatus | ''} search={search} />
+      <PageHeader title="Cửa hàng" subtitle={`${tenants.length} cửa hàng${filtered ? ' (đang lọc)' : ''}`} actions={<CreateTenantButton plans={plans} models={models} />} />
+      <TenantFilters status={status as TenantStatus | ''} shopType={type as ShopType | ''} search={search} />
 
       <TableWrap>
         {tenants.length === 0 ? (
@@ -33,6 +39,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
             <thead>
               <tr>
                 <th>Cửa hàng</th>
+                <th>Loại hình</th>
                 <th>Chủ shop</th>
                 <th>Gói cước</th>
                 <th>Hết hạn</th>
@@ -51,6 +58,12 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
                         {t.province && ` · ${t.province}`}
                       </div>
                     </Link>
+                  </td>
+                  <td className="nowrap">
+                    <span className="shop-type-cell">
+                      <span aria-hidden>{SHOP_TYPES[t.shopType].emoji}</span> {SHOP_TYPES[t.shopType].label}
+                    </span>
+                    <div className="cell-sub">Quy mô {SHOP_SCALES[t.shopScale].label.toLowerCase()}</div>
                   </td>
                   <td>
                     {t.ownerName ?? <span className="muted">—</span>}

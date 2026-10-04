@@ -161,6 +161,45 @@ describe('Cửa hàng (tenants)', () => {
     assert.deepEqual(p.body.tags, ['shop PC']); // không gửi tags thì giữ nguyên
   });
 
+  test('chọn loại hình + quy mô → tự gợi ý gói; chọn lại được; lưu báo giá; lọc theo loại hình', async () => {
+    const plans = (await api('GET', '/admin/plans')).body as any[];
+    const planId = (code: string) => plans.find((p) => p.code === code).id;
+
+    const cafe = await api('POST', '/admin/tenants', { code: 'ZZTCAFE', name: 'Cafe Thử', shopType: 'cafe' });
+    assert.equal(cafe.status, 201, JSON.stringify(cafe.body));
+    assert.equal(cafe.body.shopType, 'cafe');
+    assert.equal(cafe.body.shopScale, 'small');
+    assert.equal(cafe.body.preferredPlanCode, 'fnb_basic');
+    assert.equal(cafe.body.hardwareQuote, null);
+
+    const big = await api('POST', '/admin/tenants', { code: 'ZZTCAFE2', name: 'Cafe Lớn', shopType: 'cafe', shopScale: 'large' });
+    assert.equal(big.body.preferredPlanCode, 'fnb_pro');
+
+    // Admin chọn lại gói khác gợi ý + lưu báo giá thiết bị
+    const quote = { cycle: 'yearly', items: [{ modelId: null, type: 'printer_k80', name: 'Máy in bill K80', qty: 2, unitPrice: 900000 }] };
+    const nail = await api('POST', '/admin/tenants', {
+      code: 'ZZTNAIL',
+      name: 'Nail Thử',
+      shopType: 'beauty',
+      shopScale: 'medium',
+      preferredPlanId: planId('fnb_basic'),
+      hardwareQuote: quote,
+    });
+    assert.equal(nail.body.preferredPlanCode, 'fnb_basic');
+    assert.deepEqual(nail.body.hardwareQuote, quote);
+
+    const p = await api('PATCH', `/admin/tenants/${cafe.body.id}`, { shopType: 'restaurant', preferredPlanId: planId('fnb_pro') });
+    assert.equal(p.body.shopType, 'restaurant');
+    assert.equal(p.body.preferredPlanCode, 'fnb_pro');
+
+    const list = (await api('GET', '/admin/tenants?shopType=beauty')).body as any[];
+    assert.ok(list.some((t) => t.id === nail.body.id));
+    assert.ok(list.every((t) => t.shopType === 'beauty'));
+    assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai loại', shopType: 'karaoke' })).status, 400);
+    const badQty = { cycle: 'yearly', items: [{ modelId: null, type: 'scanner', name: 'Máy quét', qty: 0, unitPrice: 1 }] };
+    assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai SL', hardwareQuote: badQty })).status, 400);
+  });
+
   test('id sai định dạng → 400, không tồn tại → 404', async () => {
     assert.equal((await api('GET', '/admin/tenants/abc')).status, 400);
     assert.equal((await api('GET', '/admin/tenants/00000000-0000-0000-0000-000000000000')).status, 404);
@@ -256,6 +295,25 @@ describe('Kích hoạt máy POS & license', () => {
     payload.features.kds = true;
     const forged = `${h}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.${s}`;
     assert.equal((await refresh(forged)).status, 401);
+  });
+
+  test('shop có loại hình → dùng thử theo gói gợi ý, license mang loại hình; đổi gói khi đang dùng thử → đổi luôn', async () => {
+    const t = (await api('POST', '/admin/tenants', { code: 'ZZTLICF', name: 'Quán Cafe License', shopType: 'cafe' })).body;
+    const code = (await api('POST', `/admin/tenants/${t.id}/activation-codes`)).body.code as string;
+    const dev = randomUUID();
+    const r = await activate(code, dev);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.claims.tenant.shopType, 'cafe');
+    assert.equal(r.body.claims.plan.code, 'fnb_basic');
+    assert.equal(r.body.claims.plan.isTrial, true);
+    assert.equal(r.body.claims.features.tableMap, true);
+
+    const pro = ((await api('GET', '/admin/plans')).body as any[]).find((p) => p.code === 'fnb_pro');
+    const p = await api('PATCH', `/admin/tenants/${t.id}`, { preferredPlanId: pro.id });
+    assert.equal(p.body.planCode, 'fnb_pro');
+    const again = await refresh(r.body.token, dev);
+    assert.equal(again.body.claims.plan.code, 'fnb_pro');
+    assert.equal(again.body.claims.plan.isTrial, true);
   });
 
   test('vượt giới hạn máy của gói → 409', async () => {

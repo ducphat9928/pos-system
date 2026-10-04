@@ -6,6 +6,7 @@ import { CalendarOff, FileText, LayoutDashboard, LogOut, MessageSquare, Package,
 import { BRAND } from '@pos/shared-types';
 import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
+import { ChangePasswordButton } from '@/components/ChangePasswordButton';
 import { logout } from '../actions';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
@@ -45,6 +46,7 @@ export function AdminSidebar({ user }: { user: AdminUser }) {
         <span>
           {user.email} · {ROLE_LABEL[user.role]}
         </span>
+        <ChangePasswordButton className="sidebar__logout" />
         <form action={logout}>
           <Button type="submit" variant="ghost" size="sm" icon={LogOut} className="sidebar__logout">
             Đăng xuất

@@ -13,26 +13,31 @@ interface Props {
   tenantId: string;
   plans: Plan[];
   currentPlanCode: string | null;
+  /** Gói đã chọn lúc tạo shop (theo loại hình) — mặc định khi chưa có gói trả tiền. */
+  preferredPlanId?: string | null;
+  defaultCycle?: Cycle;
   /** Đang có kỳ đã trả tiền còn hạn → đổi gói sẽ được trừ tiền cũ chưa dùng. */
   hasPaidPeriod: boolean;
 }
 
 /** Đăng ký / đổi gói → tạo hoá đơn (gói có hiệu lực khi hoá đơn được thanh toán). */
-export function SubscribeButton({ tenantId, plans, currentPlanCode, hasPaidPeriod }: Props) {
+export function SubscribeButton({ tenantId, plans, currentPlanCode, preferredPlanId, defaultCycle, hasPaidPeriod }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" variant="primary" icon={currentPlanCode ? Repeat : FileText} onClick={() => setOpen(true)}>
         {currentPlanCode ? 'Gia hạn / đổi gói' : 'Đăng ký gói'}
       </Button>
-      {open && <SubscribeModal {...{ tenantId, plans, currentPlanCode, hasPaidPeriod }} onClose={() => setOpen(false)} />}
+      {open && <SubscribeModal {...{ tenantId, plans, currentPlanCode, preferredPlanId, defaultCycle, hasPaidPeriod }} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function SubscribeModal({ tenantId, plans, currentPlanCode, hasPaidPeriod, onClose }: Props & { onClose: () => void }) {
-  const [planId, setPlanId] = useState(plans.find((p) => p.code === currentPlanCode)?.id ?? plans[0]?.id ?? '');
-  const [cycle, setCycle] = useState<Cycle>('yearly');
+function SubscribeModal({ tenantId, plans, currentPlanCode, preferredPlanId, defaultCycle, hasPaidPeriod, onClose }: Props & { onClose: () => void }) {
+  // Đang trả tiền → mặc định gói hiện tại (gia hạn); dùng thử / chưa có gói → gói đã chọn cho shop
+  const current = plans.find((p) => p.code === currentPlanCode)?.id;
+  const [planId, setPlanId] = useState((hasPaidPeriod ? current : preferredPlanId || current) ?? plans[0]?.id ?? '');
+  const [cycle, setCycle] = useState<Cycle>(defaultCycle ?? 'yearly');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const plan = plans.find((p) => p.id === planId);

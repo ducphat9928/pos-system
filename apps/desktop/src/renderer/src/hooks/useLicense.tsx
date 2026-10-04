@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { PlanFeatures } from '@pos/shared-types';
+import { shopTypePreset, type PlanFeatures, type ShopTypePreset } from '@pos/shared-types';
 import type { LicenseState } from '@shared/ipc';
 
 interface Ctx {
@@ -62,4 +62,10 @@ export function useLicense(): Ctx {
 export function useFeature(key: keyof PlanFeatures): boolean {
   const { license } = useLicense();
   return license?.status === 'active' && license.claims.features[key];
+}
+
+/** Cách hiển thị theo loại hình cửa hàng (Admin chọn) — màn mở đầu, gọi "Bàn" hay "Ghế". Chưa có license = mặc định. */
+export function useShopType(): ShopTypePreset {
+  const { license } = useLicense();
+  return shopTypePreset(license?.status === 'active' ? license.claims.tenant.shopType : null);
 }

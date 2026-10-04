@@ -1,7 +1,8 @@
 'use client';
 
 import { Field, FormGrid, Input, Select, Textarea } from '@pos/ui';
-import { TENANT_STATUS, type Tenant } from '@/lib/types';
+import { TENANT_STATUS, type DeviceModel, type Plan, type Tenant } from '@/lib/types';
+import { ShopSetupFields } from './ShopSetupFields';
 
 interface Props {
   tenant?: Tenant;
@@ -10,6 +11,12 @@ interface Props {
   /** Giá trị vừa gửi khi bị lỗi — ưu tiên hơn dữ liệu gốc để không mất chữ đã gõ. */
   values?: Record<string, string>;
   showStatus?: boolean;
+}
+
+interface SetupProps {
+  tenant?: Tenant;
+  plans: Plan[];
+  models: DeviceModel[];
 }
 
 /** Các ô nhập dùng chung cho form tạo và sửa cửa hàng (form không kiểm soát — server action đọc FormData). */
@@ -81,5 +88,23 @@ export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Pr
         <Textarea name="note" rows={3} defaultValue={v('note', tenant?.note)} />
       </Field>
     </FormGrid>
+  );
+}
+
+/** Khối cấu hình (loại hình, quy mô, gói, thiết bị) — đặt riêng để form tạo hiện nó trước thông tin liên hệ. */
+export function TenantSetupFields({ tenant, plans, models }: SetupProps) {
+  return (
+    <ShopSetupFields
+      plans={plans}
+      models={models}
+      initial={
+        tenant && {
+          shopType: tenant.shopType,
+          shopScale: tenant.shopScale,
+          preferredPlanId: tenant.preferredPlanId,
+          hardwareQuote: tenant.hardwareQuote,
+        }
+      }
+    />
   );
 }

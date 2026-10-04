@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { Wrench } from 'lucide-react';
 import { backend, getToken } from '@/lib/backend';
 import type { AdminUser } from '@/lib/types';
-import { ChangePasswordButton } from './ChangePasswordButton';
+import { ChangePasswordButton } from '@/components/ChangePasswordButton';
 import { LogoutButton } from './LogoutButton';
 
 export const metadata: Metadata = { title: { default: 'Kỹ thuật', template: '%s · Kỹ thuật' } };

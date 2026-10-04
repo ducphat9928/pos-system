@@ -665,3 +665,119 @@ a.row-link {
   gap: 8px;
   cursor: pointer;
 }
+
+/* ---------- Loại hình + quy mô + báo giá khởi đầu (admin/tenants/ShopSetupFields.tsx) ---------- */
+.shop-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.shop-types {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.shop-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.shop-type:hover {
+  border-color: var(--primary);
+}
+.shop-type--on {
+  border-color: var(--primary);
+  background: var(--primary-soft, #eef4ff);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  font-weight: 600;
+}
+.shop-type__emoji {
+  font-size: 20px;
+  line-height: 1;
+}
+.shop-type__label {
+  line-height: 1.25;
+}
+.shop-setup__row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.shop-setup__box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2, #f8fafc);
+}
+.shop-setup__empty {
+  margin: 0;
+  font-size: 13.5px;
+}
+.shop-quote {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.shop-quote th {
+  padding: 0 6px 6px;
+  color: var(--text-muted, #64748b);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.shop-quote th.num,
+.shop-quote td.num {
+  text-align: right;
+}
+.shop-quote td {
+  padding: 4px 6px;
+  vertical-align: middle;
+}
+.shop-total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 13.5px;
+}
+.shop-total dt {
+  color: var(--text-muted, #64748b);
+}
+.shop-total dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.shop-total .shop-total__sum {
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+.shop-type-cell {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .shop-types {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
