@@ -52,7 +52,18 @@ export interface LicenseClaims {
   lockFrom: ISODateString | null;
   features: PlanFeatures;
   limits: PlanLimits;
+  /**
+   * Máy phải lên mạng làm mới license ít nhất mỗi N ngày (tính từ `iat` — giờ máy chủ ký), quá thì khoá bán hàng
+   * đến khi có mạng. Chặn máy cố tình offline để né thu hồi / khoá từ Admin. License cũ không có = không giới hạn.
+   */
+  maxOfflineDays?: number;
 }
+
+/** Chế độ mạng của cửa hàng (Admin chọn): số ngày tối đa được dùng không cần kết nối. */
+export type OfflineMode = 'normal' | 'market';
+export const OFFLINE_DAYS: Record<OfflineMode, number> = { normal: 7, market: 30 };
+/** Còn ≤ N ngày là nhắc "kết nối Internet để xác thực". */
+export const OFFLINE_WARN_DAYS = 2;
 
 /**
  * Mã mở khoá khẩn cấp (JWS EdDSA, header typ "pos-unlock", hết hạn sau 72 giờ).

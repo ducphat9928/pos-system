@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Minus, Plus, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
 import { Alert, Button, formatVnd, Input, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
-import type { CheckoutResult, OrderDetail, ShopSettings } from '@shared/ipc';
+import type { CheckoutResult, LicenseState, OrderDetail, ShopSettings } from '@shared/ipc';
 import { CustomerPicker } from '../../../desktop/src/renderer/src/features/sales/CustomerPicker';
 import { lineTotal, useCart, type Cart } from '../../../desktop/src/renderer/src/features/sales/useCart';
 import { pos } from '../api';
+import { LicenseNotice, lockReason } from '../components/LicenseNotice';
 import { Scanner } from '../components/Scanner';
 import { Sheet } from '../components/Sheet';
 import { Thumb } from '../components/Thumb';
@@ -25,7 +26,16 @@ const GRID_LIMIT = 60;
  * Màn bán hàng mobile (bước M3): lưới chọn nhanh (sản phẩm ghim trước) + tìm / quét camera → giỏ → tiền mặt / VietQR.
  * Cùng hàm checkout của desktop chạy trong Worker — đơn, tồn kho, serial, lô FEFO giống hệt máy tính tiền.
  */
-export function SalesScreen({ settings, canSell }: { settings: ShopSettings; canSell: boolean }) {
+export function SalesScreen({
+  settings,
+  license,
+  onLicense,
+}: {
+  settings: ShopSettings;
+  license: Extract<LicenseState, { status: 'active' }>;
+  onLicense: (s: LicenseState) => void;
+}) {
+  const canSell = license.canSell;
   const toast = useToast();
   const cart = useCart();
   const [products, setProducts] = useState<Product[]>([]);
@@ -83,7 +93,7 @@ export function SalesScreen({ settings, canSell }: { settings: ShopSettings; can
 
   const add = useCallback(
     async (product: Product, serial: ProductSerial | null = null) => {
-      if (!canSell) return toast.error('Gói cước đã hết hạn — chưa tạo được đơn mới.');
+      if (!canSell) return toast.error(lockReason(license));
       if (product.trackingMode === 'serial' && !serial) return setSerialFor(product);
       if (cart.lines.length === 0) {
         const r = await pos.license.beginSale();
@@ -92,7 +102,7 @@ export function SalesScreen({ settings, canSell }: { settings: ShopSettings; can
       cart.add(product, serial);
       navigator.vibrate?.(20);
     },
-    [canSell, cart, toast],
+    [canSell, cart, toast, license],
   );
 
   /** Mã quét / gõ: serial → mã vạch / SKU khớp chính xác → kết quả duy nhất (giống ô quét desktop). */
@@ -149,7 +159,7 @@ export function SalesScreen({ settings, canSell }: { settings: ShopSettings; can
         <Button variant="secondary" icon={ScanBarcode} onClick={() => setScanning(true)} aria-label="Quét mã" />
       </div>
 
-      {!canSell && <Alert tone="warning">Gói cước đã hết hạn — chưa tạo được đơn mới. Chủ shop gia hạn ở Cổng chủ shop.</Alert>}
+      <LicenseNotice license={license} onChange={onLicense} />
 
       {shown.length === 0 ? (
         <div className="m-empty m-muted">{results ? 'Không có sản phẩm khớp' : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm hoặc máy tính tiền.'}</div>

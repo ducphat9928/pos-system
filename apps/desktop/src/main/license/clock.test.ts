@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { effectiveTime, ROLLBACK_TOLERANCE_MS } from './clock';
+import { effectiveTime, offlineStatus, ROLLBACK_TOLERANCE_MS } from './clock';
 
 const H = 60 * 60_000;
 const D = 24 * H;
@@ -30,5 +30,25 @@ describe('Giờ tính hạn license (chống chỉnh lùi giờ máy)', () => {
     assert.equal(r.rollback, false);
     assert.equal(r.now, 1000 * D);
     assert.ok(5 * 60_000 < ROLLBACK_TOLERANCE_MS);
+  });
+});
+
+describe('Bắt buộc lên mạng xác thực định kỳ (chế độ mạng của shop)', () => {
+  const iat = 1000 * D;
+  test('license cũ không có giới hạn → không khoá', () => {
+    assert.equal(offlineStatus(iat, undefined, 2000 * D), null);
+  });
+  test('chế độ thường 7 ngày: ngày thứ 6 còn 1 ngày, ngày thứ 7 khoá', () => {
+    assert.deepEqual(offlineStatus(iat, 7, iat + 6 * D), { maxDays: 7, daysLeft: 1, exceeded: false });
+    assert.equal(offlineStatus(iat, 7, iat + 7 * D)!.exceeded, true);
+  });
+  test('chế độ chợ 30 ngày: 20 ngày offline vẫn bán', () => {
+    const s = offlineStatus(iat, 30, iat + 20 * D)!;
+    assert.equal(s.exceeded, false);
+    assert.equal(s.daysLeft, 10);
+  });
+  test('lùi giờ máy không kéo dài được: giờ tính hạn không nhỏ hơn iat', () => {
+    const { now } = effectiveTime(iat - 30 * D, 0, iat);
+    assert.equal(offlineStatus(iat, 7, now)!.daysLeft, 7);
   });
 });

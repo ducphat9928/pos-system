@@ -13,6 +13,8 @@ export interface Tenant {
   province: string | null;
   status: TenantStatus;
   assignedTechId: string | null;
+  /** normal: máy POS phải lên mạng ít nhất 7 ngày/lần; market (chợ / ít mạng): 30 ngày, chỉ khi đã trả tiền. */
+  offlineMode: 'normal' | 'market';
   note: string | null;
   tags: string[];
   createdAt: string;

@@ -116,7 +116,7 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
   return (
     <div className="m-shell">
       <main className="m-shell__main">
-        {tab === 'sell' && <SalesScreen settings={settings} canSell={license.canSell} />}
+        {tab === 'sell' && <SalesScreen settings={settings} license={license} onLicense={onLicense} />}
         {tab === 'orders' && <OrdersScreen settings={settings} />}
         {tab === 'products' && isOwner && <ProductsScreen />}
         {tab === 'report' && <ReportScreen isOwner={isOwner} />}

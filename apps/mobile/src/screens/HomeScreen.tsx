@@ -5,6 +5,7 @@ import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shar
 import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
+import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
 import { isNative } from '../native';
@@ -85,7 +86,7 @@ export function HomeScreen({
       </header>
 
       <Stack gap={12}>
-        {!license.canSell && <Alert tone="warning">Gói cước đã hết hạn — chưa tạo được đơn mới. Chủ shop gia hạn ở Cổng chủ shop.</Alert>}
+        <LicenseNotice license={license} onChange={onChange} />
         {!c.features.cloudSync && <Alert tone="warning">Gói hiện tại chưa có đồng bộ đám mây — app điện thoại không lấy được sản phẩm từ máy tính tiền. Nâng gói ở Cổng chủ shop.</Alert>}
 
         <Card title="Hôm nay">
