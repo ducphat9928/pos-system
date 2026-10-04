@@ -75,11 +75,15 @@ async function compute(): Promise<StorageReport> {
   const dir = uploadsDir();
   const uploads = await dirSize(dir);
   let disk: StorageReport['disk'] = null;
-  try {
-    const s = await statfs(dir);
-    disk = { totalBytes: s.blocks * s.bsize, freeBytes: s.bavail * s.bsize };
-  } catch {
-    disk = null; // thư mục chưa tạo / hệ thống không hỗ trợ
+  // Thư mục ảnh chưa tạo (chưa ai tải ảnh) → đo ổ đĩa tại thư mục chạy backend (cùng ổ)
+  for (const p of [dir, process.cwd()]) {
+    try {
+      const st = await statfs(p);
+      disk = { totalBytes: st.blocks * st.bsize, freeBytes: st.bavail * st.bsize };
+      break;
+    } catch {
+      disk = null; // hệ thống không hỗ trợ
+    }
   }
   const warnings: string[] = [];
   if (disk && disk.totalBytes > 0 && disk.freeBytes / disk.totalBytes < DISK_WARN_FREE_RATIO) {
