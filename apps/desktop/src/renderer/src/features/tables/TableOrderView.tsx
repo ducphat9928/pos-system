@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRightLeft, ChefHat, Minus, Plus, Printer, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, ChefHat, CupSoda, Minus, Plus, Printer, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
 import type { Product } from '@pos/shared-types';
 import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView } from '@shared/ipc';
 import { Alert, Badge, Button, EmptyState, formatVnd, IconButton, Modal, useHotkeys, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { usePrinter } from '../printing/usePrinter';
+import { useCupLabels } from '../printing/useCupLabels';
 import { CheckoutSuccessModal } from '../sales/CheckoutSuccessModal';
 import { ProductSearch } from '../sales/ProductSearch';
 import { QuickPick } from '../sales/QuickPick';
@@ -34,6 +35,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const kitchen = useFeature('kitchenPrint');
   const { settings } = useShopSettings();
   const { printing, printOrder } = usePrinter();
+  const { cupLabelsEnabled, printingCups, printCups, reportAuto } = useCupLabels();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [noteFor, setNoteFor] = useState<OrderItemDetail | null>(null);
@@ -87,6 +89,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     if (!r) return;
     if (r.sent === 0) toast.show({ tone: 'info', title: 'Không có món mới cần gửi bếp' });
     else toast.success(r.printed ? `Đã gửi bếp ${r.sent} món` : `Đã đánh dấu gửi bếp ${r.sent} món`, r.printed ? undefined : 'Chưa bật máy in bếp ở Thiết bị quầy.');
+    reportAuto(r.cupLabels);
     void load();
   };
 
@@ -208,6 +211,11 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
                 <Button icon={Printer} loading={printing} onClick={() => detail && void printOrder(detail.order.id)}>
                   In tạm tính
                 </Button>
+                {cupLabelsEnabled && (
+                  <Button icon={CupSoda} loading={printingCups} disabled={!items.length} onClick={() => detail && void printCups(detail.order.id)}>
+                    In tem ly
+                  </Button>
+                )}
                 <Button icon={ArrowRightLeft} onClick={() => setMoving(true)}>
                   Chuyển / gộp bàn
                 </Button>

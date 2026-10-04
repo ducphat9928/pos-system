@@ -23,6 +23,7 @@ import type {
   DisplayState,
 } from '@pos/shared-types';
 import type { LicensePhase } from '@pos/shared-types';
+import type { CupLabelSettings } from './cup-label';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -270,6 +271,8 @@ export interface OrderListItem extends Order {
 export interface CheckoutResult extends OrderDetail {
   /** Tiền thừa trả khách. */
   change: VND;
+  /** Tem dán ly tự in sau thanh toán (null = chưa bật). */
+  cupLabels?: AutoCupLabels | null;
 }
 
 export interface OrderQuery {
@@ -575,6 +578,14 @@ export interface KitchenSendResult {
   sent: number;
   /** false = chưa bật máy in bếp, chỉ đánh dấu đã gửi. */
   printed: boolean;
+  /** Tem dán ly tự in kèm (null = chưa bật). */
+  cupLabels?: AutoCupLabels | null;
+}
+
+/** Kết quả tự in tem dán ly sau thanh toán / gửi bếp — lỗi máy in tem không làm hỏng thao tác chính. */
+export interface AutoCupLabels {
+  printed: number;
+  error?: string;
 }
 
 // ---------- Gọi món QR tại bàn (bước I1+) ----------
@@ -777,6 +788,16 @@ export interface PosApi {
     list(orderId: ID): Promise<OrderReturn[]>;
     create(input: ReturnInput): Promise<OrderReturn>;
   };
+  /** Tem dán ly / món (cafe, trà sữa) — in bằng máy in tem. */
+  cupLabels: {
+    getSettings(): Promise<CupLabelSettings>;
+    updateSettings(input: CupLabelSettings): Promise<CupLabelSettings>;
+    /** HTML tem mẫu theo cài đặt đang chỉnh (chưa lưu). */
+    preview(input: CupLabelSettings): Promise<string>;
+    printTest(): Promise<void>;
+    /** In tem cả đơn hoặc vài món; trả số tem đã gửi in. */
+    printOrder(orderId: ID, itemIds?: ID[]): Promise<number>;
+  };
   labels: {
     getSettings(): Promise<LabelSettings>;
     updateSettings(input: LabelSettings): Promise<LabelSettings>;
@@ -836,6 +857,7 @@ export const IPC_CHANNELS = {
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
+  cupLabels: ['getSettings', 'updateSettings', 'preview', 'printTest', 'printOrder'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
