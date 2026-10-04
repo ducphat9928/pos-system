@@ -62,7 +62,7 @@ public class BtPrinterPlugin extends Plugin {
     @PermissionCallback
     private void listAfterPermission(PluginCall call) {
         if (needsPermission()) {
-            call.reject("Chưa cho phép app dùng Bluetooth (Cài đặt → Ứng dụng → POS bán hàng → Quyền)");
+            call.reject("Chưa cho phép app dùng Bluetooth (Cài đặt → Ứng dụng → Mở Hàng → Quyền)");
             return;
         }
         doList(call);

@@ -3,6 +3,7 @@
 // CSS không import ở đây — app tự import '@pos/ui/styles.css' một lần ở gốc.
 // Hàm thuần cho Server Component: import từ '@pos/ui/utils'.
 
+export { BrandLogo, BrandMark } from './Brand';
 export { Button, IconButton, type ButtonProps, type ButtonVariant } from './Button';
 export { cx } from './cx';
 export { Alert, Badge, EmptyState, type Tone } from './Feedback';

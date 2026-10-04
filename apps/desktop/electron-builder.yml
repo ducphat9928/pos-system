@@ -1,8 +1,9 @@
 # Đóng gói bản cài Windows: pnpm --filter @pos/desktop dist → release/<version>/
 appId: vn.poslinhkien.desktop
-productName: POS Linh kiện
-copyright: Copyright © 2026 POS Linh kiện
+productName: Mở Hàng
+copyright: Copyright © 2026 Mở Hàng
 # Tên package trong bản cài → thư mục cài %LOCALAPPDATA%/Programs/pos-linh-kien (mặc định lấy "@pos/desktop" thành "@posdesktop").
+# appId, tên package và thư mục dữ liệu giữ tên cũ (không hiện cho khách) — đổi là máy đã cài mất đường cập nhật / dữ liệu.
 extraMetadata:
   name: pos-linh-kien
 directories:
@@ -23,10 +24,10 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: POS Linh kiện
+  shortcutName: Mở Hàng
   # Dữ liệu bán hàng nằm ở %APPDATA%/PosLinhKien — gỡ app không được xoá.
   deleteAppDataOnUninstall: false
-  artifactName: PosLinhKien-Setup-${version}.${ext}
+  artifactName: MoHang-Setup-${version}.${ext}
   installerLanguages:
     - vi_VN
   language: "1066"

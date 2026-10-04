@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { Cpu } from 'lucide-react';
-import { Alert } from '@pos/ui';
+import { BRAND } from '@pos/shared-types';
+import { Alert, BrandMark } from '@pos/ui';
 import { ZaloLoginButton } from '@/components/ZaloButtons';
 import { zaloApps } from '@/lib/zalo';
 import { LoginForm } from './LoginForm';
@@ -14,10 +14,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="login">
       <div className="login__card">
         <div className="login__head">
-          <div className="sidebar__logo" style={{ width: 48, height: 48 }}>
-            <Cpu size={26} />
-          </div>
-          <h1>POS Admin</h1>
+          <BrandMark size={48} />
+          <h1>{BRAND.name} · Quản trị</h1>
           <p className="muted">Quản lý cửa hàng, gói cước & thiết bị</p>
         </div>
         {zalo_error && <Alert className="login__zalo-error">{zalo_error}</Alert>}

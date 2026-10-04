@@ -47,7 +47,7 @@ const schema = z.object({
   // SMS dự phòng qua eSMS.vn khi Zalo ZNS lỗi / chưa cấu hình. Bỏ trống = không gửi SMS.
   ESMS_API_KEY: z.string().default(''),
   ESMS_SECRET_KEY: z.string().default(''),
-  /** Brandname CSKH đã đăng ký với eSMS (vd POSLINHKIEN). */
+  /** Brandname CSKH đã đăng ký với eSMS (vd MOHANG). */
   ESMS_BRANDNAME: z.string().default(''),
   /** 1 = chế độ thử của eSMS (không gửi thật, không tính tiền). */
   ESMS_SANDBOX: z.stringbool().default(false),

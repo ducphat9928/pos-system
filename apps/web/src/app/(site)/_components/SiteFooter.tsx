@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { ArrowRight, Cpu, MessageCircle, Phone } from 'lucide-react';
+import { ArrowRight, MessageCircle, Phone } from 'lucide-react';
+import { BRAND } from '@pos/shared-types';
+import { BrandMark } from '@pos/ui';
 import { TABS } from './tabs';
 
 /** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang. */
@@ -32,11 +34,9 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
         <div className="site-container site-footer__inner">
           <div className="site-footer__brand">
             <span className="site-brand">
-              <span className="site-brand__logo">
-                <Cpu size={18} />
-              </span>
+              <BrandMark size={36} />
               <span className="site-brand__name">
-                POS<b>Linh kiện</b>
+                Mở<b>Hàng</b>
               </span>
             </span>
             <p>Phần mềm bán hàng giá tốt cho shop nhỏ: bán lẻ, linh kiện, điện thoại, F&B, spa, nail.</p>
@@ -68,7 +68,7 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
             </a>
           </div>
         </div>
-        <div className="site-container site-footer__copy">© {new Date().getFullYear()} POS Linh kiện</div>
+        <div className="site-container site-footer__copy">© {new Date().getFullYear()} {BRAND.name} · {BRAND.slogan}</div>
       </footer>
     </>
   );

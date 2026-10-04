@@ -1,6 +1,6 @@
 {
-  "name": "POS bán hàng",
-  "short_name": "POS",
+  "name": "Mở Hàng — bán hàng",
+  "short_name": "Mở Hàng",
   "description": "Bán hàng trên điện thoại / máy POS Android — chạy được khi mất mạng, tự đồng bộ với máy tính tiền của shop",
   "start_url": "./",
   "scope": "./",

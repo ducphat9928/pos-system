@@ -13,6 +13,7 @@ import { handleImageScheme, registerImageScheme } from './product-images';
 import { startAutoBackup } from './ops';
 import { startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
+import { BRAND } from '@pos/shared-types';
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -22,7 +23,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     autoHideMenuBar: true,
-    title: 'POS Linh kiện PC',
+    title: BRAND.name,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -46,7 +47,7 @@ function createWindow(): void {
   }
 }
 
-// Bản cài: dữ liệu ở %APPDATA%/PosLinhKien (tên ASCII, cố định) để đổi productName sau này không mất DB.
+// Bản cài: dữ liệu ở %APPDATA%/PosLinhKien (tên ASCII, cố định từ trước khi đổi tên Mở Hàng) — giữ nguyên để máy đã cài không mất DB.
 // Phải đặt trước khi app ready và trước requestSingleInstanceLock.
 if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
 // Kiểm thử tự động: thư mục dữ liệu riêng, không đụng DB thật của máy

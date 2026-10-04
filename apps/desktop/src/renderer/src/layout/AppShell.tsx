@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Cpu, type LucideIcon } from 'lucide-react';
-import { cx } from '@pos/ui';
+import type { LucideIcon } from 'lucide-react';
+import { BRAND } from '@pos/shared-types';
+import { BrandMark, cx } from '@pos/ui';
 import './layout.css';
 
 export interface NavItem<T extends string> {
@@ -28,11 +29,9 @@ export function AppShell<T extends string>({ nav, active, onNavigate, shopName, 
     <div className="shell">
       <nav className="sidebar">
         <div className="sidebar__brand">
-          <div className="sidebar__logo">
-            <Cpu size={20} />
-          </div>
+          <BrandMark size={36} />
           <div style={{ minWidth: 0 }}>
-            <div className="sidebar__title">POS Linh kiện</div>
+            <div className="sidebar__title">{BRAND.name}</div>
             <div className="sidebar__shop" title={shopName}>
               {shopName || 'Chưa đặt tên cửa hàng'}
             </div>

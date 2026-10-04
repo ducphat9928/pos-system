@@ -1,4 +1,5 @@
 import type { OrderDetail, ShopSettings } from './ipc';
+import { BRAND } from '@pos/shared-types';
 
 /**
  * Mẫu hoá đơn nhiệt (K80 / K58) dạng HTML — hàm thuần, dùng chung cho:
@@ -146,7 +147,7 @@ export function testPageHtml(shop: ShopSettings, paperWidth: PaperWidth, printer
   @page { margin: 0; } body { margin: 0; padding: 2mm 0 6mm; width: ${PRINTABLE_MM[paperWidth]}mm; font-family: Arial, sans-serif; font-size: 12.5px; }
   .c { text-align: center; } .ruler { border: 1px solid #000; height: 8px; margin: 6px 0; }
   </style></head><body><div class="c">
-  <b style="font-size:16px">IN THỬ</b><br>${e(shop.shopName || 'POS Linh kiện')}<br>${e(printerName)} · khổ ${paperWidth}mm
+  <b style="font-size:16px">IN THỬ</b><br>${e(shop.shopName || BRAND.name)}<br>${e(printerName)} · khổ ${paperWidth}mm
   <div class="ruler"></div>
   Tiếng Việt: ăâđêôơư ĂÂĐÊÔƠƯ<br>Hoá đơn · Bảo hành · Cảm ơn quý khách!<br>
   0123456789 · 1.234.567 đ

@@ -56,11 +56,14 @@ export default async function PlansPage() {
                     )}
                   </div>
                   <ul>
-                    {(Object.keys(FEATURE_LABEL) as PlanFeatureKey[]).map((k) => (
-                      <li key={k} className={p.features[k] ? '' : 'off'}>
-                        {p.features[k] ? '✓' : '–'} {FEATURE_LABEL[k]}
-                      </li>
-                    ))}
+                    {/* Tính năng có trong gói lên trước, tính năng không có (gạch) xuống cuối — giữ thứ tự gốc trong từng nhóm */}
+                    {(Object.keys(FEATURE_LABEL) as PlanFeatureKey[])
+                      .sort((a, b) => Number(p.features[b]) - Number(p.features[a]))
+                      .map((k) => (
+                        <li key={k} className={p.features[k] ? '' : 'off'}>
+                          {p.features[k] ? '✓' : '–'} {FEATURE_LABEL[k]}
+                        </li>
+                      ))}
                   </ul>
                 </article>
               ))}

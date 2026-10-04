@@ -2,11 +2,12 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import '@fontsource-variable/inter';
 import '@pos/ui/styles.css';
+import { BRAND } from '@pos/shared-types';
 import { ToastProvider } from '@pos/ui';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'POS Admin', template: '%s · POS Admin' },
+  title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
   description: 'Quản lý cửa hàng, gói cước và thiết bị',
   robots: { index: false, follow: false },
 };

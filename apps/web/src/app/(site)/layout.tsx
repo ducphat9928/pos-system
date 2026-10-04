@@ -6,13 +6,14 @@ import '@fontsource/be-vietnam-pro/500.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
+import { BRAND } from '@pos/shared-types';
 import './site.css';
 import { contact } from './_data';
 import { SiteFooter } from './_components/SiteFooter';
 import { SiteHeader } from './_components/SiteHeader';
 
 export const metadata: Metadata = {
-  title: { default: 'POS bán hàng giá tốt — VietQR tự động, in bill K80, chạy cả khi mất mạng', template: '%s · POS bán hàng giá tốt' },
+  title: { default: `${BRAND.name} — phần mềm bán hàng cho tiệm nhỏ: VietQR tự động, in bill, mất mạng vẫn bán`, template: `%s · ${BRAND.name}` },
   description: 'Phần mềm bán hàng cho shop linh kiện, điện thoại, tạp hoá, F&B, spa. Không phí khởi tạo, đóng theo tháng, VietQR tự gạch nợ, bán trên máy tính / điện thoại / máy POS.',
   // Trang giới thiệu cho Google đọc (phần quản trị trong layout gốc vẫn noindex)
   robots: { index: true, follow: true },

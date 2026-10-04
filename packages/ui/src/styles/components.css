@@ -808,3 +808,29 @@
 .ui-range__sep {
   color: var(--muted);
 }
+
+/* ---------- Logo thương hiệu (Brand.tsx) ---------- */
+.ui-brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+.ui-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  color: #1f2937;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ui-brand__name b {
+  color: #d7232f;
+  font-weight: 800;
+}
+.ui-brand--dark {
+  color: #fff;
+}
+.ui-brand--dark .ui-brand__name b {
+  color: #ffc83d;
+}

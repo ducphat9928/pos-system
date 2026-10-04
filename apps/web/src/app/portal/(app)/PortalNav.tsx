@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BarChart3, KeyRound, LayoutDashboard, LogOut, Users } from 'lucide-react';
-import { Alert, Button, cx } from '@pos/ui';
+import { Alert, BrandMark, Button, cx } from '@pos/ui';
 import { portalLogout } from '../actions';
-import { StoreLogo } from '../StoreLogo';
 
 const NAV = [
   { href: '/portal', label: 'Tổng quan', icon: LayoutDashboard },
@@ -20,7 +19,7 @@ export function PortalNav({ shopName, userName, mustChangePassword }: { shopName
     <>
       <header className="portal__bar">
         <div className="portal__brand">
-          <StoreLogo size={36} />
+          <BrandMark size={36} />
           <div style={{ minWidth: 0 }}>
             <div className="portal__shop">{shopName}</div>
             <div className="muted" style={{ fontSize: 12.5 }}>
