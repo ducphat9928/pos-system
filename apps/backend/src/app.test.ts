@@ -46,6 +46,7 @@ async function cleanup() {
     const zz = "(SELECT id FROM tenants WHERE code LIKE 'ZZT%')";
     const inv = `(SELECT id FROM invoices WHERE tenant_id IN ${zz})`;
     const zzDev = "(SELECT d.id FROM devices d JOIN device_models m ON m.id = d.model_id WHERE m.brand LIKE 'ZZT%')";
+    await db.query(`DELETE FROM supply_moves WHERE tenant_id IN ${zz} OR model_id IN (SELECT id FROM device_models WHERE brand LIKE 'ZZT%')`);
     await db.query(`DELETE FROM device_events WHERE device_id IN ${zzDev}`);
     await db.query(`UPDATE devices SET loan_for_id = NULL WHERE id IN ${zzDev}`);
     await db.query(`DELETE FROM devices WHERE id IN ${zzDev}`);
@@ -1737,6 +1738,79 @@ describe('API công khai', () => {
     assert.equal(await yml.text(), 'version: 9.9.9\n');
     assert.equal((await fetch(base + '/updates/')).status, 404);
     assert.equal((await fetch(base + '/updates/khong-co.exe')).status, 404);
+  });
+});
+
+describe('Danh mục thiết bị & vật tư (giấy in, tem, phụ kiện)', () => {
+  let tenantId = '';
+  let paperId = '';
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTSUP', name: 'Shop Vật Tư' })).body.id;
+  });
+
+  test('vật tư mặc định tính theo số lượng; lọc theo nhóm / loại / tồn kho', async () => {
+    const r = await api('POST', '/admin/device-models', {
+      type: 'paper', brand: 'ZZT Hanel', model: 'Giấy K80 Ø45', unit: 'cuộn', costPrice: 9000, salePrice: 15000, warrantyMonths: 0,
+      description: 'Giấy in nhiệt 80mm',
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    paperId = r.body.id;
+    assert.equal(r.body.tracking, 'quantity');
+    assert.equal(r.body.unit, 'cuộn');
+    assert.equal(r.body.inStock, 0);
+
+    // DB dev có thể có sẵn hàng mẫu cùng tên → chỉ kiểm mặt hàng thử có trong kết quả và mọi kết quả đúng nhóm
+    const supplies = (await api('GET', '/admin/device-models?group=supply&search=k80%20%C3%B845')).body as any[];
+    assert.ok(supplies.some((m) => m.id === paperId));
+    assert.ok(supplies.every((m) => m.tracking === 'quantity'));
+    assert.ok(!((await api('GET', '/admin/device-models?group=device')).body as any[]).some((m) => m.id === paperId));
+    assert.ok(((await api('GET', '/admin/device-models?type=paper&stock=out')).body as any[]).some((m) => m.id === paperId));
+    assert.equal((await api('GET', '/admin/device-models?type=karaoke')).status, 400);
+
+    // Vật tư không nhập theo serial
+    assert.equal((await api('POST', '/admin/devices/bulk', { modelId: paperId, serials: ['ZZPAPER1'] })).status, 409);
+  });
+
+  test('nhập kho → tồn tăng, giá nhập cập nhật; bán cho shop → hoá đơn + trừ tồn; bán quá tồn → 409', async () => {
+    const s = await api('POST', '/admin/supplies/stock-in', { modelId: paperId, qty: 50, costPrice: 9500, note: 'Lô thử' });
+    assert.equal(s.status, 201, JSON.stringify(s.body));
+    assert.equal(s.body.stockQty, 50);
+    const m = ((await api('GET', '/admin/device-models?type=paper&stock=in')).body as any[]).find((x) => x.id === paperId);
+    assert.equal(m.inStock, 50);
+    assert.equal(m.costPrice, 9500);
+
+    const sell = await api('POST', '/admin/supplies/sell', { tenantId, items: [{ modelId: paperId, qty: 6 }, { modelId: paperId, qty: 4, price: 14000 }] });
+    assert.equal(sell.status, 201, JSON.stringify(sell.body));
+    // 2 dòng cùng mặt hàng gộp lại: 10 cuộn, giá sửa tay của dòng sau
+    assert.equal(sell.body.invoice.total, 140000);
+    assert.equal(sell.body.total, 140000);
+
+    const moves = (await api('GET', `/admin/supplies/moves?tenantId=${tenantId}`)).body as any[];
+    assert.deepEqual(moves.map((x) => [x.kind, x.qty, x.unitPrice, x.invoiceCode]), [['sale', -10, 14000, sell.body.invoice.code]]);
+
+    const over = await api('POST', '/admin/supplies/sell', { tenantId, items: [{ modelId: paperId, qty: 41 }], createInvoice: false });
+    assert.equal(over.status, 409);
+    assert.match(over.body.error, /chỉ còn 40 cuộn/);
+    const after = ((await api('GET', '/admin/device-models?type=paper')).body as any[]).find((x) => x.id === paperId);
+    assert.equal(after.inStock, 40);
+  });
+
+  test('ảnh mặt hàng: tải lên, xem lại cần đăng nhập, đổi ảnh xoá ảnh cũ khỏi danh sách', async () => {
+    const up = (body: Buffer) =>
+      fetch(`${base}/admin/device-models/${paperId}/image`, { method: 'POST', headers: { 'content-type': 'image/png', authorization: `Bearer ${token}` }, body });
+    const r1 = await up(png);
+    assert.equal(r1.status, 201);
+    const file1 = ((await r1.json()) as any).image as string;
+    const get = (f: string, auth = true) => fetch(`${base}/admin/device-models/image/${f}`, { headers: auth ? { authorization: `Bearer ${token}` } : {} });
+    assert.equal((await get(file1)).status, 200);
+    assert.equal((await get(file1, false)).status, 401);
+    const file2 = ((await (await up(png)).json()) as any).image as string;
+    assert.notEqual(file1, file2);
+    assert.equal((await get(file1)).status, 404);
+    assert.equal((await up(Buffer.from('GIF89a......'))).status, 400);
+    assert.equal(((await api('GET', '/admin/device-models?type=paper')).body as any[]).find((x) => x.id === paperId).image, file2);
   });
 });
 

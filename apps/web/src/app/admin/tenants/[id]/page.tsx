@@ -19,6 +19,7 @@ import {
   type PosInstallation,
   type ShopBankEvent,
   type ShopBankWebhook,
+  type SupplyMove,
   type Tenant,
 } from '@/lib/types';
 import { BankWebhookCard } from './BankWebhookCard';
@@ -50,7 +51,7 @@ export default async function TenantDetailPage({
     if (err instanceof BackendError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [installations, codes, plans, invoices, bankWebhook, bankEvents, devices, stock, models, cloud, owners] = await Promise.all([
+  const [installations, codes, plans, invoices, bankWebhook, bankEvents, devices, stock, models, cloud, owners, supplies] = await Promise.all([
     backend<PosInstallation[]>(`/admin/tenants/${tenant.id}/installations`),
     backend<ActivationCodeInfo[]>(`/admin/tenants/${tenant.id}/activation-codes`),
     backend<Plan[]>('/admin/plans'),
@@ -62,6 +63,7 @@ export default async function TenantDetailPage({
     backend<DeviceModel[]>('/admin/device-models'),
     backend<CloudData>(`/admin/tenants/${tenant.id}/cloud-data`),
     backend<OwnerAccount[]>(`/admin/tenants/${tenant.id}/owners`),
+    backend<SupplyMove[]>(`/admin/supplies/moves?tenantId=${tenant.id}&limit=20`),
   ]);
   const portalUrl = `${(process.env['PUBLIC_WEB_URL'] || 'http://localhost:3000').replace(/\/+$/, '')}/portal`;
   const plan = plans.find((p) => p.code === tenant.planCode);
@@ -143,7 +145,7 @@ export default async function TenantDetailPage({
             )}
           </Card>
           <PosDevicesCard tenantId={tenant.id} maxDevices={plan?.limits.maxPosDevices ?? null} installations={installations} codes={codes} />
-          <TenantDevicesCard tenantId={tenant.id} devices={devices} stock={stock} models={models} />
+          <TenantDevicesCard tenantId={tenant.id} devices={devices} stock={stock} models={models} supplies={supplies} />
           <BankWebhookCard tenantId={tenant.id} webhook={bankWebhook} events={bankEvents} planAllows={!!plan?.features.bankWebhook} />
           <OwnerAccountsCard tenantId={tenant.id} owners={owners} portalUrl={portalUrl} />
           <CloudDataCard tenantId={tenant.id} data={cloud} />

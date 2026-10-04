@@ -1,5 +1,5 @@
 /** Kiểu dữ liệu trả về từ backend /admin (khớp SELECT trong apps/backend/src/modules). */
-import type { HardwareQuote, ShopScale, ShopType } from '@pos/shared-types';
+import type { DeviceKind, HardwareQuote, ShopScale, ShopType } from '@pos/shared-types';
 
 export type TenantStatus = 'lead' | 'trial' | 'active' | 'overdue_grace' | 'soft_locked' | 'suspended' | 'archived' | 'cancelled';
 
@@ -197,7 +197,8 @@ export interface ShopBankEvent {
 
 // ---------- Thiết bị phần cứng (bước G) ----------
 
-export type DeviceType = 'printer_k80' | 'printer_label' | 'scanner' | 'cash_drawer' | 'pos_pc' | 'display' | 'iot' | 'other';
+/** Trùng DeviceKind (shared-types) — 3 loại cuối là vật tư bán theo số lượng. */
+export type DeviceType = DeviceKind;
 export type DeviceStatus = 'in_stock' | 'installed' | 'repairing' | 'returned' | 'retired';
 
 export const DEVICE_TYPE: Record<DeviceType, string> = {
@@ -208,8 +209,14 @@ export const DEVICE_TYPE: Record<DeviceType, string> = {
   pos_pc: 'Máy POS / PC',
   display: 'Màn hình phụ',
   iot: 'Loa / IoT',
-  other: 'Khác',
+  other: 'Thiết bị khác',
+  paper: 'Giấy in nhiệt',
+  label_paper: 'Giấy in tem / decal',
+  accessory: 'Phụ kiện',
 };
+
+/** Loại mặc định bán theo số lượng (vật tư) khi thêm mặt hàng. */
+export const SUPPLY_TYPES: DeviceType[] = ['paper', 'label_paper', 'accessory'];
 
 export const DEVICE_STATUS: Record<DeviceStatus, { label: string; tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' }> = {
   in_stock: { label: 'Trong kho', tone: 'primary' },
@@ -241,7 +248,33 @@ export interface DeviceModel {
   salePrice: number;
   warrantyMonths: number;
   isActive: boolean;
+  /** Tồn kho: số máy trong kho (serial) hoặc số lượng vật tư (quantity). */
   inStock: number;
+  /** serial: máy có serial; quantity: vật tư tính theo số lượng (giấy in, tem, phụ kiện). */
+  tracking: 'serial' | 'quantity';
+  unit: string;
+  /** Tên file ảnh — xem qua /api/device-models/image/<file>. */
+  image: string | null;
+  description: string | null;
+}
+
+export interface SupplyMove {
+  id: string;
+  kind: 'stock_in' | 'sale' | 'adjust';
+  qty: number;
+  unitPrice: number;
+  note: string | null;
+  createdAt: string;
+  modelId: string;
+  brand: string;
+  model: string;
+  unit: string;
+  image: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
+  invoiceId: string | null;
+  invoiceCode: string | null;
+  actorName: string | null;
 }
 
 export interface Device {
