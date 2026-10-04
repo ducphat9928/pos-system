@@ -6,6 +6,7 @@ import { ZaloLinkCard, ZaloNotice } from '@/components/ZaloButtons';
 import { zaloApps, zaloCall, type ZaloLink } from '@/lib/zalo';
 import { DEVICE_STATUS, type Device } from '@/lib/types';
 import { ScanBox } from './ScanBox';
+import { SerialText } from '@/components/SerialText';
 
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -17,7 +18,9 @@ function DeviceList({ devices, empty }: { devices: Device[]; empty: string }) {
         <li key={d.id}>
           <Link href={`/tech/devices/${d.id}`}>
             <span>
-              <b className="mono">{d.serial}</b>
+              <b className="mono">
+                <SerialText serial={d.serial} />
+              </b>
               <span className="cell-sub">
                 {d.brand} {d.model}
                 {d.tenantName ? ` · ${d.tenantName}` : ''}

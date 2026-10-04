@@ -3,7 +3,8 @@
  * - GET /admin/device-models?search&group&type&active&stock, POST /admin/device-models, PATCH /admin/device-models/:id
  *   (mặt hàng: máy theo serial hoặc vật tư theo số lượng — ảnh, nhập / bán vật tư: modules/supplies.ts)
  * - GET /admin/devices?status&tenantId&modelId&search, GET /admin/devices/alerts, GET /admin/devices/:id
- * - POST /admin/devices/bulk                nhập kho nhiều serial
+ * - POST /admin/devices/bulk                nhập kho nhiều serial, hoặc theo số lượng (tự cấp mã tạm KSN-…)
+ * - PATCH /admin/devices/:id/serial         đổi mã tạm / serial nhập sai sang serial thật
  * - POST /admin/devices/sell                bán máy cho shop (+ hoá đơn device_sale)
  * - POST /admin/devices/:id/warranty-in     nhận máy bảo hành (có thể cho mượn máy khác)
  * - POST /admin/devices/:id/warranty-out    trả máy (thu hồi máy mượn, phí sửa → hoá đơn service)
@@ -11,8 +12,10 @@
  * - POST /admin/devices/:id/notes
  * Ảnh thiết bị: modules/device-photos.ts
  */
+import { randomInt } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
+import { TEMP_SERIAL_PREFIX } from '@pos/shared-types';
 import { createInvoice } from '../billing/service.js';
 import { withAdmin, type Db } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
@@ -267,19 +270,44 @@ async function event(db: Db, deviceId: string, tenantId: string | null, type: st
   ]);
 }
 
-const bulkInput = z.object({
-  modelId: z.uuid(),
-  serials: z.array(z.string().trim().min(3, 'Serial quá ngắn').max(64)).min(1).max(500),
-  costPrice: money.optional(),
-  note,
-});
+const serialText = z.string().trim().min(3, 'Serial quá ngắn').max(64);
+
+const bulkInput = z
+  .object({
+    modelId: z.uuid(),
+    /** Nhập theo serial (quét / dán). */
+    serials: z.array(serialText).min(1).max(500).optional(),
+    /** Hoặc nhập theo số lượng: mỗi máy được cấp mã tạm KSN-…, điền serial thật sau. */
+    qty: z.number().int().min(1).max(500).optional(),
+    costPrice: money.optional(),
+    note,
+  })
+  .refine((b) => !!b.serials !== !!b.qty, 'Gửi danh sách serial hoặc số lượng (một trong hai)');
+
+// Bỏ I, O, 0, 1 cho dễ đọc khi dán tem / đọc qua điện thoại
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Mã tạm KSN-yyMMdd-XXXXX cho máy chưa có serial (ngày nhập + 5 ký tự ngẫu nhiên). */
+function tempSerial(): string {
+  const d = new Date(Date.now() + 7 * 3_600_000).toISOString(); // giờ Việt Nam
+  const day = d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10);
+  let r = '';
+  for (let i = 0; i < 5; i++) r += CODE_CHARS[randomInt(CODE_CHARS.length)];
+  return `${TEMP_SERIAL_PREFIX}${day}-${r}`;
+}
 
 devicesRouter.post(
   '/devices/bulk',
   requireAdmin('super_admin'),
   route(async (req, res) => {
     const b = bulkInput.parse(req.body);
-    const serials = [...new Set(b.serials.map((s) => s.toUpperCase()))];
+    const serials = b.serials ? [...new Set(b.serials.map((s) => s.toUpperCase()))] : [];
+    if (b.qty) {
+      // Mã tạm gần như không trùng (32^5 mỗi ngày) — vẫn sinh dư rồi lọc trùng cho chắc
+      const set = new Set<string>();
+      while (set.size < b.qty) set.add(tempSerial());
+      serials.push(...set);
+    }
     const out = await withAdmin(async (db) => {
       const model = (await db.query<{ cost_price: number; tracking: string }>('SELECT cost_price, tracking FROM device_models WHERE id = $1', [b.modelId])).rows[0];
       if (!model) throw notFound('Không tìm thấy mẫu máy');
@@ -297,7 +325,7 @@ devicesRouter.post(
         ids.push(r.rows[0]!.id);
         await event(db, r.rows[0]!.id, null, 'stocked', req.admin!.sub, b.note ?? null);
       }
-      await audit(db, req.admin!.sub, 'device.bulk_stock', 'device_model', b.modelId, { count: ids.length });
+      await audit(db, req.admin!.sub, 'device.bulk_stock', 'device_model', b.modelId, { count: ids.length, bySerial: !b.qty });
       return { created: ids.length, ids };
     });
     res.status(201).json(out);
@@ -438,6 +466,26 @@ devicesRouter.post(
       await db.query('UPDATE devices SET status = $2 WHERE id = $1', [id, b.to]);
       await event(db, id, null, b.to, req.admin!.sub, b.note ?? null);
       await audit(db, req.admin!.sub, `device.${b.to}`, 'device', id, b);
+      return getDevice(db, id);
+    });
+    res.json(out);
+  }),
+);
+
+devicesRouter.patch(
+  '/devices/:id/serial',
+  route(async (req, res) => {
+    const id = uuid(req.params['id']);
+    const serial = serialText.parse(req.body?.serial).toUpperCase();
+    if (serial.startsWith(TEMP_SERIAL_PREFIX)) throw new HttpError(400, `Serial thật không bắt đầu bằng ${TEMP_SERIAL_PREFIX}`);
+    const out = await withAdmin(async (db) => {
+      const d = await getDevice(db, id, true);
+      if (d['serial'] === serial) return d;
+      const dup = await db.query('SELECT 1 FROM devices WHERE serial = $1 AND id <> $2', [serial, id]);
+      if (dup.rowCount) throw new HttpError(409, `Serial ${serial} đã có trong kho`);
+      await db.query('UPDATE devices SET serial = $2 WHERE id = $1', [id, serial]);
+      await event(db, id, d['tenantId'], 'note', req.admin!.sub, `Đổi serial ${d['serial']} → ${serial}`);
+      await audit(db, req.admin!.sub, 'device.serial', 'device', id, { from: d['serial'], to: serial });
       return getDevice(db, id);
     });
     res.json(out);

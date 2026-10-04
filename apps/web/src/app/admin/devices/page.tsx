@@ -6,6 +6,7 @@ import { DEVICE_STATUS, DEVICE_TYPE, type Device, type DeviceModel, type DeviceS
 import { ClickableRow } from '../tenants/ClickableRow';
 import { DeviceFilters, SellDevicesButton, StockDevicesButton } from './DeviceControls';
 import { ModelsLink } from './ModelsLink';
+import { SerialText } from '@/components/SerialText';
 
 export const metadata: Metadata = { title: 'Thiết bị' };
 
@@ -56,7 +57,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                 <span key={d.id}>
                   {i > 0 && ', '}
                   <Link href={`/admin/devices/${d.id}`} className="mono">
-                    {d.serial}
+                    <SerialText serial={d.serial} />
                   </Link>{' '}
                   ({d.tenantName}, từ {fmt(d.repairSince)})
                 </span>
@@ -70,7 +71,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                 <span key={d.id}>
                   {i > 0 && ', '}
                   <Link href={`/admin/devices/${d.id}`} className="mono">
-                    {d.serial}
+                    <SerialText serial={d.serial} />
                   </Link>{' '}
                   ({d.tenantName}, {fmt(d.warrantyUntil)})
                 </span>
@@ -103,7 +104,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                 <ClickableRow key={d.id} href={`/admin/devices/${d.id}`}>
                   <td>
                     <Link href={`/admin/devices/${d.id}`} className="row-link mono" style={{ fontWeight: 600 }}>
-                      {d.serial}
+                      <SerialText serial={d.serial} />
                     </Link>
                   </td>
                   <td>

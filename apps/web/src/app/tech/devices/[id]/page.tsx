@@ -6,6 +6,8 @@ import { backend, BackendError } from '@/lib/backend';
 import { PhotoStrip } from '@/components/DevicePhotos';
 import { DEVICE_EVENT, DEVICE_STATUS, DEVICE_TYPE, type Device, type DeviceDetail } from '@/lib/types';
 import { TechActions } from './TechActions';
+import { EditSerialButton } from '@/app/admin/devices/DeviceControls';
+import { SerialText } from '@/components/SerialText';
 
 export const metadata: Metadata = { title: 'Thiết bị' };
 
@@ -32,7 +34,9 @@ export default async function TechDevicePage({ params }: { params: Promise<{ id:
       </Link>
       <div>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <h1 className="mono tech__serial">{d.serial}</h1>
+          <h1 className="mono tech__serial">
+            <SerialText serial={d.serial} />
+          </h1>
           <Badge tone={st.tone}>{st.label}</Badge>
         </div>
         <div className="muted">
@@ -73,6 +77,7 @@ export default async function TechDevicePage({ params }: { params: Promise<{ id:
         )}
       </dl>
 
+      <EditSerialButton device={d} block />
       <TechActions device={d} stock={stock.filter((s) => s.id !== d.id)} />
 
       <Card title={`Nhật ký · ${d.events.length}`}>

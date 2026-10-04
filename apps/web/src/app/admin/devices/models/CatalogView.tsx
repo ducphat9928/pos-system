@@ -5,6 +5,7 @@ import { Boxes, LayoutGrid, List, Search } from 'lucide-react';
 import { Badge, EmptyState, Input, Segmented, Select, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { DEVICE_TYPE, SUPPLY_TYPES, type DeviceModel, type DeviceType } from '@/lib/types';
+import { StockDevicesButton } from '../DeviceControls';
 import { EditModelButton, ModelThumb, StockSupplyButton } from './ModelControls';
 
 type Group = 'all' | 'device' | 'supply';
@@ -145,7 +146,7 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
                   <StockBadge m={m} />
                   {!m.isActive && <Badge tone="neutral">Ngừng bán</Badge>}
                   <span className="spacer" />
-                  {m.tracking === 'quantity' && <StockSupplyButton model={m} />}
+                  {m.tracking === 'quantity' ? <StockSupplyButton model={m} /> : m.isActive && <StockDevicesButton models={models} modelId={m.id} />}
                   <EditModelButton model={m} />
                 </div>
               </div>
@@ -201,7 +202,7 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
                     <StockBadge m={m} />
                   </td>
                   <td className="nowrap" style={{ width: 80, textAlign: 'right' }}>
-                    {m.tracking === 'quantity' && <StockSupplyButton model={m} />}
+                    {m.tracking === 'quantity' ? <StockSupplyButton model={m} /> : m.isActive && <StockDevicesButton models={models} modelId={m.id} />}
                     <EditModelButton model={m} />
                   </td>
                 </tr>
