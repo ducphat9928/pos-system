@@ -13,3 +13,4 @@ process.env['BILLING_ACCOUNT_NAME'] = 'POS TEST';
 process.env['SYNC_SETTLE_SECONDS'] = '0';
 process.env['UPDATES_DIR'] = mkdtempSync(join(tmpdir(), 'pos-updates-'));
 process.env['UPLOADS_DIR'] = mkdtempSync(join(tmpdir(), 'pos-uploads-'));
+process.env['POS_RATE_PER_MIN'] = '100000'; // bộ test gọi /pos rất dày từ cùng IP — test riêng hạ ngưỡng bằng setPosRateLimit

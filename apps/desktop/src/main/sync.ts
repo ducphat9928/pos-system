@@ -5,6 +5,7 @@ import { downloadMissingImages, uploadImages } from './product-images';
 import { getLicenseState, posRequest } from './license';
 import { applyRemoteShopSettings, markShopSettingsSent, pendingShopSettings } from './repos/settings';
 import type { ShopSettings } from '@shared/ipc';
+import { nextSyncDelay } from './sync-schedule';
 
 /**
  * Đồng bộ SQLite ↔ cloud (backend /sync, bước H).
@@ -18,12 +19,13 @@ import type { ShopSettings } from '@shared/ipc';
  */
 
 const BATCH = 200;
-const INTERVAL_MS = 30_000;
 const CURSOR_KEY = 'sync_pull_cursor';
 const LAST_KEY = 'sync_last_at';
 
 const status: Omit<SyncStatus, 'pending' | 'merged' | 'recentMerges'> = { enabled: false, running: false, lastSyncAt: null, lastError: null, blocked: null, conflicts: 0 };
 let timer: NodeJS.Timeout | null = null;
+/** Số lượt lỗi liên tiếp (mất mạng, máy chủ quá tải) — để lùi dần nhịp đồng bộ. */
+let failures = 0;
 
 function setting(key: string): string | null {
   const r = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -108,12 +110,16 @@ async function run(): Promise<void> {
     await syncShopSettings();
     await downloadMissingImages();
     status.lastError = null;
+    failures = 0;
     const now = new Date().toISOString();
     status.lastSyncAt = now;
     setSetting(LAST_KEY, now);
   } catch (err) {
     if ([402, 403].includes(httpStatus(err))) status.blocked = (err as Error).message;
-    else status.lastError = (err as Error).message;
+    else {
+      status.lastError = (err as Error).message;
+      failures++;
+    }
   } finally {
     status.running = false;
   }
@@ -121,7 +127,7 @@ async function run(): Promise<void> {
 
 function schedule(ms: number): void {
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => void run().finally(() => schedule(INTERVAL_MS)), ms);
+  timer = setTimeout(() => void run().finally(() => schedule(nextSyncDelay(failures))), ms);
 }
 
 export function startSync(): void {
@@ -132,13 +138,15 @@ export function startSync(): void {
 /** Đồng bộ ngay (nút "Đồng bộ ngay", máy khác vừa đẩy dữ liệu qua realtime). */
 export async function syncNow(): Promise<SyncStatus> {
   if (timer) clearTimeout(timer);
+  failures = 0; // người dùng bấm "Đồng bộ ngay" → thử lại ngay, bỏ lùi
   await run();
-  schedule(INTERVAL_MS);
+  schedule(nextSyncDelay(failures));
   return getSyncStatus();
 }
 
+/** Máy khác vừa đẩy dữ liệu (realtime) → kéo về sớm; lệch 1–4 giây để các máy của shop không gọi cùng lúc. */
 export function pokeSync(): void {
-  schedule(1_000);
+  schedule(1_000 + Math.round(Math.random() * 3_000));
 }
 
 export function getSyncStatus(): SyncStatus {

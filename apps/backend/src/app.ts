@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { errorHandler, HttpError } from './http/errors.js';
+import { posRateLimit } from './http/rate-limit.js';
 import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
 import { adminUsersRouter } from './modules/admin-users.js';
@@ -22,6 +23,7 @@ import { ownerAdminRouter, portalRouter } from './modules/portal.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
 import { syncRouter } from './modules/sync.js';
+import { storageRouter } from './modules/storage.js';
 import { zaloAdminRouter, zaloLoginRouter } from './modules/zalo-login.js';
 import { tenantsRouter } from './modules/tenants.js';
 
@@ -30,7 +32,7 @@ const posCors: express.RequestHandler = (req, res, next) => {
   res.setHeader('cross-origin-resource-policy', 'cross-origin');
   if (req.method !== 'OPTIONS') return next();
   res.setHeader('access-control-allow-methods', 'GET, POST, PUT, OPTIONS');
-  res.setHeader('access-control-allow-headers', 'authorization, content-type, x-device-id');
+  res.setHeader('access-control-allow-headers', 'authorization, content-type, content-encoding, x-device-id');
   res.setHeader('access-control-max-age', '86400');
   res.status(204).end();
 };
@@ -40,7 +42,12 @@ export function createApp() {
   app.disable('x-powered-by');
   if (config.TRUST_PROXY > 0) app.set('trust proxy', config.TRUST_PROXY);
   app.use(helmet());
-  // /sync/push gửi tới 500 dòng mỗi lần
+  // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
+  // Đặt trước giới hạn tần suất để cả phản hồi 429 cũng có header CORS (app điện thoại đọc được, tự lùi lại).
+  app.use(['/pos', '/sync', '/auth'], posCors);
+  // Giới hạn tần suất theo máy, trước khi đọc body (máy spam không tốn CPU giải nén / parse)
+  app.use(['/pos', '/sync'], posRateLimit);
+  // /sync/push gửi tới 500 dòng mỗi lần; máy POS gửi body nén gzip (content-encoding) — express tự giải nén
   app.use(express.json({ limit: '5mb' }));
 
   app.get('/health', async (_req, res) => {
@@ -80,8 +87,7 @@ export function createApp() {
   app.use('/admin', overviewRouter);
   app.use('/admin', adminUsersRouter);
   app.use('/admin/integrations', zaloAdminRouter);
-  // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
-  app.use(['/pos', '/sync', '/auth'], posCors);
+  app.use('/admin/storage', storageRouter);
   app.use('/pos', posRouter);
   app.use('/pos', posQrRouter);
   app.use('/sync', syncRouter);

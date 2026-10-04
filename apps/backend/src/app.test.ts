@@ -20,6 +20,8 @@ import { enqueueNotification, sendQueued, setNotifyHttp, toZnsPhone } from './no
 import { toSmsText } from './notify/sms.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
 import { setZaloHttp } from './modules/zalo-login.js';
+import { setPosRateLimit } from './http/rate-limit.js';
+import { gzipSync } from 'node:zlib';
 import WebSocket from 'ws';
 
 let base = '';
@@ -2221,5 +2223,58 @@ describe('Chế độ mạng: bắt buộc lên mạng xác thực định kỳ'
 
   test('giá trị lạ → 400', async () => {
     assert.equal((await api('PATCH', `/admin/tenants/${tenantId}`, { offlineMode: 'never' })).status, 400);
+  });
+});
+
+describe('Bảo vệ máy chủ: nén dữ liệu, giới hạn tần suất, dung lượng', () => {
+  let device = '';
+  let license = '';
+  const hdr = () => ({ authorization: `Bearer ${license}`, 'x-device-id': device });
+
+  before(async () => {
+    const tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTGUARD', name: 'Shop bảo vệ' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    device = randomUUID();
+    license = (await api('POST', '/pos/activate', { code, deviceId: device }, false)).body.token;
+  });
+
+  after(() => setPosRateLimit(100000));
+
+  test('máy POS gửi body nén gzip → máy chủ tự giải nén, ghi đủ', async () => {
+    const at = new Date().toISOString();
+    const rows = Array.from({ length: 120 }, (_, i) => ({ id: `gz-${i}`, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: device, name: `Khách ${i}`, phone: `09${String(i).padStart(8, '0')}` }));
+    const text = JSON.stringify({ entity: 'customers', rows });
+    const gz = gzipSync(text);
+    assert.ok(gz.length < text.length / 3);
+    const res = await fetch(base + '/sync/push', { method: 'POST', headers: { ...hdr(), 'content-type': 'application/json', 'content-encoding': 'gzip' }, body: gz });
+    const body = (await res.json()) as any;
+    assert.equal(res.status, 200, JSON.stringify(body));
+    assert.equal(body.accepted, 120);
+  });
+
+  test('gọi quá nhiều trong 1 phút → 429 + Retry-After (máy khác không bị ảnh hưởng); preflight CORS không tính', async () => {
+    setPosRateLimit(5);
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await fetch(base + '/sync/pull?after=0&limit=1', { headers: hdr() })).status);
+    assert.deepEqual(statuses.slice(0, 5), [200, 200, 200, 200, 200]);
+    const blocked = await fetch(base + '/sync/pull?after=0&limit=1', { headers: { ...hdr(), origin: 'https://shop.example' } });
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
+    // App điện thoại (khác tên miền) vẫn đọc được 429 nhờ header CORS
+    assert.equal(blocked.headers.get('access-control-allow-origin'), '*');
+    assert.equal((await fetch(base + '/sync/pull', { method: 'OPTIONS', headers: { ...hdr(), origin: 'https://shop.example' } })).status, 204);
+    // Máy khác vẫn gọi bình thường
+    assert.equal((await fetch(base + '/sync/pull?after=0&limit=1', { headers: { ...hdr(), 'x-device-id': randomUUID() } })).status, 401);
+    setPosRateLimit(100000);
+  });
+
+  test('Admin xem dung lượng: database, bảng đồng bộ, top shop', async () => {
+    const r = await api('GET', '/admin/storage?refresh=1');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.database.bytes > 0);
+    assert.ok(r.body.database.syncBytes > 0);
+    assert.ok(r.body.topTenants.some((t: any) => t.code === 'ZZTGUARD' && t.rows >= 120));
+    assert.ok(r.body.disk === null || r.body.disk.totalBytes > 0);
+    assert.ok(Array.isArray(r.body.warnings));
   });
 });

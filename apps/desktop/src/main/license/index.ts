@@ -5,6 +5,7 @@ import type { LicenseState, PosBilling } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
 import { effectiveTime, offlineStatus } from './clock';
+import { GZIP_MIN_BYTES, gzipText } from '../sync-schedule';
 import { verifyLicenseToken, verifyUnlockToken } from './verify';
 
 /**
@@ -350,12 +351,19 @@ export async function refreshLicense(): Promise<LicenseState> {
 export async function posRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, offlineMessage = 'Không kết nối được máy chủ'): Promise<T> {
   const token = getSetting(K.token);
   if (!token) throw new Error('Máy chưa kích hoạt');
+  const headers: Record<string, string> = { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-device-id': getDeviceId() };
+  let payload: string | Uint8Array | undefined = body === undefined ? undefined : JSON.stringify(body);
+  // Body lớn (đẩy đồng bộ 200 dòng…) → nén gzip, máy chủ tự giải nén: giảm ~70–80% dữ liệu gửi đi
+  if (typeof payload === 'string' && payload.length >= GZIP_MIN_BYTES && typeof CompressionStream !== 'undefined') {
+    payload = await gzipText(payload);
+    headers['content-encoding'] = 'gzip';
+  }
   let res: Response;
   try {
     res = await fetch(`${serverUrl()}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-device-id': getDeviceId() },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers,
+      body: payload as BodyInit | undefined,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {

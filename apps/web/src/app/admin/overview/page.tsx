@@ -5,6 +5,7 @@ import { formatVnd } from '@pos/ui/utils';
 import { backend } from '@/lib/backend';
 import { CYCLE_LABEL, TENANT_STATUS, type Overview, type TenantStatus } from '@/lib/types';
 import { ClickableRow } from '../tenants/ClickableRow';
+import { StorageCard, type StorageReport } from './StorageCard';
 
 export const metadata: Metadata = { title: 'Tổng quan' };
 
@@ -28,13 +29,18 @@ function changeHint(now: number, before: number): string {
 }
 
 export default async function OverviewPage() {
-  const o = await backend<Overview>('/admin/overview');
+  const [o, storage] = await Promise.all([
+    backend<Overview>('/admin/overview'),
+    // Dung lượng lỗi (vd quét bảng quá lâu) không được làm hỏng trang Tổng quan
+    backend<StorageReport>('/admin/storage').catch(() => null),
+  ]);
   const customers = (o.tenantsByStatus.active ?? 0) + (o.tenantsByStatus.overdue_grace ?? 0) + (o.tenantsByStatus.soft_locked ?? 0);
   const alerts = [
     o.alerts.failedMessages > 0 && { href: '/admin/notifications?status=failed', text: `${o.alerts.failedMessages} tin nhắn Zalo gửi lỗi trong 30 ngày` },
     o.alerts.repairOverdue > 0 && { href: '/admin/devices?status=repairing', text: `${o.alerts.repairOverdue} máy bảo hành quá 7 ngày chưa trả` },
     o.alerts.warrantySoon > 0 && { href: '/admin/devices', text: `${o.alerts.warrantySoon} máy hết bảo hành trong 30 ngày` },
     o.openInvoices.overdue > 0 && { href: '/admin/invoices?status=open', text: `${o.openInvoices.overdue} hoá đơn đã quá hạn thanh toán` },
+    ...(storage?.warnings ?? []).map((text) => ({ href: '/admin/overview#dung-luong', text })),
   ].filter((a): a is { href: string; text: string } => !!a);
 
   return (
@@ -133,6 +139,12 @@ export default async function OverviewPage() {
           {Object.keys(o.tenantsByStatus).length === 0 && <span className="muted">Chưa có cửa hàng nào.</span>}
         </div>
       </Card>
+
+      {storage && (
+        <div id="dung-luong">
+          <StorageCard s={storage} />
+        </div>
+      )}
     </div>
   );
 }
