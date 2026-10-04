@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Armchair, Clock, Settings2 } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
 import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
-import { useFeature } from '../../hooks/useLicense';
+import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
 import { TableOrderView } from './TableOrderView';
@@ -19,6 +19,7 @@ interface Props {
 
 /** Sơ đồ bàn (bước I1): bấm bàn để gọi món / thanh toán. Dữ liệu lấy lại định kỳ (máy khác có thể vừa gọi món). */
 export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
+  const seat = useShopType().seatLabel.toLowerCase(); // "bàn" / "ghế" theo loại hình cửa hàng
   const [tables, setTables] = useState<TableView[] | null>(null);
   const [area, setArea] = useState<string>('__all');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -69,12 +70,12 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
   return (
     <div className="page tables-page">
       <PageHeader
-        title="Sơ đồ bàn"
+        title={`Sơ đồ ${seat}`}
         actions={
           <Row gap={8}>
             {tables && tables.length > 0 && <Stat label="Đang phục vụ" value={`${busy}/${tables.length}`} />}
             <Button icon={Settings2} onClick={() => setManaging(true)}>
-              Quản lý bàn
+              Quản lý {seat}
             </Button>
           </Row>
         }

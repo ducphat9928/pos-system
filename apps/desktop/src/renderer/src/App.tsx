@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Armchair, BarChart3, MonitorSmartphone, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
@@ -14,7 +14,7 @@ import { UpdateBanner } from './features/updates/UpdateBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { DevicesPage } from './features/devices/DevicesPage';
 import { useHotkeys } from '@pos/ui';
-import { useFeature } from './hooks/useLicense';
+import { useFeature, useShopType } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
@@ -30,6 +30,15 @@ export function App() {
   const { settings } = useShopSettings();
   const tableMap = useFeature('tableMap');
   const qrOrder = useFeature('qrOrder');
+  const shop = useShopType();
+
+  // Quán cafe / quán ăn / nail (gói có sơ đồ bàn): mở app là vào thẳng sơ đồ bàn — chỉ lần đầu, không giành lại khi đang dùng
+  const startPicked = useRef(false);
+  useEffect(() => {
+    if (startPicked.current || !tableMap) return;
+    startPicked.current = true;
+    if (shop.startPage === 'tables') setPage((p) => (p === 'sales' ? 'tables' : p));
+  }, [tableMap, shop.startPage]);
 
   const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
 
@@ -49,7 +58,7 @@ export function App() {
   const nav: NavItem<Page>[] = [
     { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
     // Gói F&B / Spa: sơ đồ bàn (Alt+7 để không đổi phím tắt quen thuộc của các trang khác)
-    ...(tableMap ? [{ id: 'tables' as const, label: 'Bàn', icon: Armchair, shortcut: 'Alt+7' }] : []),
+    ...(tableMap ? [{ id: 'tables' as const, label: shop.seatLabel, icon: Armchair, shortcut: 'Alt+7' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
     { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },

@@ -3,10 +3,13 @@
 import { useState, useTransition } from 'react';
 import { KeyRound } from 'lucide-react';
 import { Alert, Button, Field, IconButton, Input, Modal, Stack, useToast } from '@pos/ui';
-import { changeOwnPassword } from '../actions';
+import { changeOwnPassword } from '@/app/actions';
 
-/** Đổi mật khẩu của chính mình (sau khi nhận mật khẩu tạm từ Admin). */
-export function ChangePasswordButton() {
+/**
+ * Đổi mật khẩu của chính mình (Quản trị / Kỹ thuật viên — /admin/auth/password).
+ * className có thì hiện nút chữ (thanh bên Admin), không thì nút icon (thanh trên trang kỹ thuật).
+ */
+export function ChangePasswordButton({ className }: { className?: string }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
@@ -27,7 +30,13 @@ export function ChangePasswordButton() {
 
   return (
     <>
-      <IconButton icon={KeyRound} label="Đổi mật khẩu" variant="ghost" size="sm" onClick={() => setOpen(true)} />
+      {className ? (
+        <Button variant="ghost" size="sm" icon={KeyRound} className={className} onClick={() => setOpen(true)}>
+          Đổi mật khẩu
+        </Button>
+      ) : (
+        <IconButton icon={KeyRound} label="Đổi mật khẩu" variant="ghost" size="sm" onClick={() => setOpen(true)} />
+      )}
       {open && (
         <Modal
           title="Đổi mật khẩu"

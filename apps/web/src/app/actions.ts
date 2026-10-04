@@ -58,6 +58,15 @@ function tenantBody(form: FormData) {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean),
+    // Khối loại hình / quy mô / gói / thiết bị (ShopSetupFields) — chỉ gửi khi form có khối này
+    ...(form.has('shopType')
+      ? {
+          shopType: text('shopType'),
+          shopScale: text('shopScale'),
+          preferredPlanId: text('preferredPlanId') || null,
+          hardwareQuote: JSON.parse(text('hardwareQuote') || 'null'),
+        }
+      : {}),
   };
 }
 

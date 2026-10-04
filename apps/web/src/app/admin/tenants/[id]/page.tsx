@@ -89,7 +89,7 @@ export default async function TenantDetailPage({
 
       <div className="detail-grid">
         <Card title="Thông tin cửa hàng">
-          <EditTenantForm tenant={tenant} justCreated={created === '1'} />
+          <EditTenantForm tenant={tenant} justCreated={created === '1'} plans={plans} models={models} />
         </Card>
 
         <div className="stack" style={{ gap: 20 }}>
@@ -97,7 +97,14 @@ export default async function TenantDetailPage({
             title="Gói cước"
             actions={
               tenant.status !== 'cancelled' && (
-                <SubscribeButton tenantId={tenant.id} plans={plans} currentPlanCode={tenant.planCode} hasPaidPeriod={tenant.status === 'active'} />
+                <SubscribeButton
+                  tenantId={tenant.id}
+                  plans={plans}
+                  currentPlanCode={tenant.planCode}
+                  preferredPlanId={tenant.preferredPlanId}
+                  defaultCycle={tenant.hardwareQuote?.cycle}
+                  hasPaidPeriod={tenant.status === 'active'}
+                />
               )
             }
           >

@@ -1,4 +1,5 @@
 import type { ID, ISODateString } from './common.js';
+import type { ShopType } from './shop-types.js';
 
 /** Trạng thái shop ở backend (ADMIN_PLAN mục 5.2). */
 export type TenantStatus = 'lead' | 'trial' | 'active' | 'overdue_grace' | 'soft_locked' | 'suspended' | 'archived' | 'cancelled';
@@ -37,7 +38,8 @@ export interface LicenseClaims {
   /** id bản ghi pos_installations */
   sub: ID;
   iat: number;
-  tenant: { id: ID; code: string; name: string; status: TenantStatus };
+  /** shopType: loại hình cửa hàng (shop-types.ts) — license cũ không có = 'other'. */
+  tenant: { id: ID; code: string; name: string; status: TenantStatus; shopType?: ShopType };
   /** device_id của máy desktop (bảng settings) — token chỉ dùng được trên đúng máy này. */
   deviceId: ID;
   /** Số máy POS trong shop (1–99), ghép vào mã đơn. License cũ (trước migration 007) không có. */

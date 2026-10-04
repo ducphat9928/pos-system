@@ -4,11 +4,11 @@ import { useActionState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Save } from 'lucide-react';
 import { Alert, Button, Stack, useToast } from '@pos/ui';
-import type { Tenant } from '@/lib/types';
+import type { DeviceModel, Plan, Tenant } from '@/lib/types';
 import { updateTenant } from '../../../actions';
-import { TenantFormFields } from '../TenantFormFields';
+import { TenantFormFields, TenantSetupFields } from '../TenantFormFields';
 
-export function EditTenantForm({ tenant, justCreated }: { tenant: Tenant; justCreated: boolean }) {
+export function EditTenantForm({ tenant, justCreated, plans, models }: { tenant: Tenant; justCreated: boolean; plans: Plan[]; models: DeviceModel[] }) {
   const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -31,6 +31,7 @@ export function EditTenantForm({ tenant, justCreated }: { tenant: Tenant; justCr
     <form action={action} key={tenant.updatedAt}>
       <Stack gap={18}>
         {error && <Alert>{error.error}</Alert>}
+        <TenantSetupFields tenant={tenant} plans={plans} models={models} />
         <TenantFormFields tenant={tenant} fields={error?.fields} values={error?.values} showStatus />
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button type="submit" variant="primary" icon={Save} loading={pending}>

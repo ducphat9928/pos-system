@@ -1,10 +1,10 @@
 import { createHash, randomInt } from 'node:crypto';
-import { OFFLINE_DAYS, type LicenseClaims, type OfflineMode, type PlanFeatures, type PlanLimits, type TenantStatus } from '@pos/shared-types';
+import { OFFLINE_DAYS, type LicenseClaims, type OfflineMode, type PlanFeatures, type PlanLimits, type ShopType, type TenantStatus } from '@pos/shared-types';
 import { computeLockFrom, loadHolidays } from '../billing/expiration.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 
-/** Dùng thử: gói Pro đầy đủ trong 14 ngày (ADMIN_PLAN mục 5.1). */
+/** Dùng thử 14 ngày (ADMIN_PLAN mục 5.1): theo gói đã chọn cho shop (tenants.preferred_plan_id), chưa chọn thì gói này. */
 export const TRIAL_PLAN_CODE = 'retail_pro';
 export const TRIAL_DAYS = 14;
 export const ACTIVATION_CODE_DAYS = 7;
@@ -47,8 +47,12 @@ const NO_FEATURES: PlanFeatures = {
 export async function ensureTrialSubscription(db: Db, tenantId: string): Promise<void> {
   const live = await db.query("SELECT 1 FROM subscriptions WHERE tenant_id = $1 AND status <> 'cancelled'", [tenantId]);
   if (live.rowCount) return;
-  const plan = await db.query<{ id: string }>('SELECT id FROM plans WHERE code = $1', [TRIAL_PLAN_CODE]);
-  if (!plan.rows[0]) throw new HttpError(500, `Thiếu gói ${TRIAL_PLAN_CODE} — chạy pnpm db:seed`);
+  // Dùng thử theo gói đã chọn cho shop (theo loại hình), chưa chọn thì gói mặc định
+  const plan = await db.query<{ id: string | null }>(
+    'SELECT COALESCE((SELECT preferred_plan_id FROM tenants WHERE id = $1), (SELECT id FROM plans WHERE code = $2)) AS id',
+    [tenantId, TRIAL_PLAN_CODE],
+  );
+  if (!plan.rows[0]?.id) throw new HttpError(500, `Thiếu gói ${TRIAL_PLAN_CODE} — chạy pnpm db:seed`);
   await db.query(
     `INSERT INTO subscriptions (tenant_id, plan_id, billing_cycle, price, status, current_period_start, current_period_end)
      VALUES ($1, $2, 'monthly', 0, 'trial', now(), now() + make_interval(days => $3))`,
@@ -82,8 +86,9 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
     features: Partial<PlanFeatures> | null;
     limits: PlanLimits | null;
     offline_mode: OfflineMode;
+    shop_type: ShopType;
   }>(
-    `SELECT t.id AS tenant_id, t.code, t.name, t.status, t.offline_mode, i.device_id, i.terminal_no,
+    `SELECT t.id AS tenant_id, t.code, t.name, t.status, t.offline_mode, t.shop_type, i.device_id, i.terminal_no,
             p.code AS plan_code, p.name AS plan_name, s.billing_cycle, s.status AS sub_status,
             s.current_period_end AS period_end, p.features, p.limits
      FROM pos_installations i
@@ -96,7 +101,7 @@ export async function buildLicensePayload(db: Db, installationId: string): Promi
   const row = r.rows[0];
   if (!row) throw new HttpError(404, 'Không tìm thấy máy POS');
   return {
-    tenant: { id: row.tenant_id, code: row.code, name: row.name, status: row.status },
+    tenant: { id: row.tenant_id, code: row.code, name: row.name, status: row.status, shopType: row.shop_type },
     deviceId: row.device_id,
     terminalNo: row.terminal_no,
     plan:
