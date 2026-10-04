@@ -4,6 +4,7 @@ import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
 import type { LicenseState, PosBilling } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
+import { effectiveTime } from './clock';
 import { verifyLicenseToken, verifyUnlockToken } from './verify';
 
 /**
@@ -28,8 +29,6 @@ const SELLING_PHASES = new Set(['ok', 'expiring', 'grace']);
 // Bản cài đặt địa chỉ máy chủ thật lúc build: MAIN_VITE_DEFAULT_SERVER=https://... pnpm --filter @pos/desktop dist
 const DEFAULT_SERVER = import.meta.env?.MAIN_VITE_DEFAULT_SERVER || 'http://localhost:4000';
 const REQUEST_TIMEOUT_MS = 10_000;
-/** Giờ máy lùi quá 1 giờ so với mốc đã thấy → coi là chỉnh giờ. */
-const ROLLBACK_TOLERANCE_MS = 60 * 60_000;
 
 function getSetting(key: string): string | null {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
@@ -51,12 +50,15 @@ function serverUrl(): string {
   return getSetting(K.serverUrl) ?? DEFAULT_SERVER;
 }
 
-/** Giờ dùng để tính hạn: không bao giờ lùi về trước mốc lớn nhất từng thấy. */
-function effectiveNow(): { now: number; rollback: boolean } {
-  const real = Date.now();
+/**
+ * Giờ dùng để tính hạn (license/clock.ts): không lùi về trước mốc lớn nhất từng thấy, cũng không trước
+ * thời điểm máy chủ ký license (`iatMs`) — chặn chỉnh lùi giờ máy để kéo dài hạn khi offline.
+ */
+function effectiveNow(iatMs = 0): { now: number; rollback: boolean } {
   const maxSeen = Number(getSetting(K.maxSeen) ?? 0);
-  if (real > maxSeen) setSetting(K.maxSeen, String(real));
-  return { now: Math.max(real, maxSeen), rollback: real < maxSeen - ROLLBACK_TOLERANCE_MS };
+  const t = effectiveTime(Date.now(), maxSeen, iatMs);
+  if (t.nextMaxSeen > maxSeen) setSetting(K.maxSeen, String(t.nextMaxSeen));
+  return { now: t.now, rollback: t.rollback };
 }
 
 export function getLicenseState(): LicenseState {
@@ -83,7 +85,7 @@ export function getLicenseState(): LicenseState {
   // Chép DB sang máy khác: deviceId khác → không dùng được license.
   if (claims.deviceId !== base.deviceId) return { status: 'none', ...base };
 
-  const { now, rollback } = effectiveNow();
+  const { now, rollback } = effectiveNow(claims.iat * 1000);
   const cancelled = claims.tenant.status === 'cancelled';
   // Mốc khoá = hạn đã lùi qua kỳ nghỉ (lockFrom); license cũ chưa có lockFrom thì dùng periodEnd.
   const phase = cancelled ? 'suspended' : licensePhase(claims.lockFrom ?? claims.periodEnd, now);
@@ -131,7 +133,7 @@ export function applyUnlock(code: string): LicenseState {
     throw new Error('Mã mở khoá không hợp lệ — sao chép lại đầy đủ từ tin nhắn');
   }
   if (u.tenantId !== s.claims.tenant.id) throw new Error('Mã mở khoá không dành cho cửa hàng này');
-  if (u.exp * 1000 <= effectiveNow().now) throw new Error('Mã mở khoá đã hết hạn — xin mã mới');
+  if (u.exp * 1000 <= effectiveNow(s.claims.iat * 1000).now) throw new Error('Mã mở khoá đã hết hạn — xin mã mới');
   setSetting(K.unlock, code.replace(/\s+/g, ''));
   return getLicenseState();
 }
@@ -139,7 +141,7 @@ export function applyUnlock(code: string): LicenseState {
 export function useSoftLockToday(): LicenseState {
   const s = getLicenseState();
   if (s.status !== 'active' || s.phase !== 'soft_locked') return s;
-  setSetting(K.softBypass, localDate(effectiveNow().now));
+  setSetting(K.softBypass, localDate(effectiveNow(s.claims.iat * 1000).now));
   return getLicenseState();
 }
 
