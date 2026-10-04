@@ -1,0 +1,31 @@
+/* Thiết bị quầy: khung ghép hộp QR */
+.pair-box {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px;
+  border: 1px dashed var(--primary);
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+}
+.pair-box img {
+  flex: none;
+  border-radius: 12px;
+  background: #fff;
+}
+.pair-box > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pair-box__code {
+  font-family: var(--font-mono);
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--primary);
+}
+.device-ua {
+  font-size: 12px;
+}

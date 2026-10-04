@@ -20,6 +20,7 @@ import type {
   StockMovement,
   TrackingMode,
   VND,
+  DisplayState,
 } from '@pos/shared-types';
 import type { LicensePhase } from '@pos/shared-types';
 
@@ -333,12 +334,52 @@ export const LICENSE_CHANGED_CHANNEL = 'license:changed';
 /** Trạng thái tự cập nhật thay đổi (main → renderer). */
 export const UPDATE_STATE_CHANNEL = 'update:state';
 
+/** Trạng thái hiển thị cho màn hình khách trên màn hình thứ 2 (main → cửa sổ màn hình khách). */
+export const DISPLAY_STATE_CHANNEL = 'display:state';
+
+// ---------- Thiết bị quầy: két tiền, màn hình khách, hộp QR ----------
+
+export interface CounterDeviceSettings {
+  cashDrawer: {
+    /** Tự mở két ngay khi thanh toán tiền mặt xong. */
+    autoOpen: boolean;
+    /** Máy in nối két (két cắm cổng RJ11 của máy in); '' = máy in hoá đơn. */
+    printerName: string;
+  };
+  customerScreen: {
+    /** Màn hình khách trên màn hình thứ 2 của máy POS. */
+    enabled: boolean;
+    /** id màn hình (Electron screen); null = tự chọn màn hình không phải màn hình chính. */
+    displayId: number | null;
+  };
+  /** Đã ghép hộp QR / máy tính bảng → đẩy trạng thái lên máy chủ. */
+  remoteDisplays: boolean;
+}
+
+export interface ScreenInfo {
+  id: number;
+  label: string;
+  primary: boolean;
+}
+
+/** Hộp QR / máy tính bảng đã ghép với máy POS này (backend display_devices). */
+export interface DisplayDevice {
+  id: ID;
+  name: string;
+  userAgent: string | null;
+  createdAt: ISODateString;
+  lastSeenAt: ISODateString | null;
+  online: boolean;
+}
+
 export interface PosEvents {
   /** Trả về hàm huỷ đăng ký. */
   onBankEvent(cb: (e: BankEventNotice) => void): () => void;
   onLicenseChanged(cb: () => void): () => void;
   onUpdateState(cb: (s: UpdateState) => void): () => void;
   onQrRequests(cb: (s: QrFeedState) => void): () => void;
+  /** Cửa sổ màn hình khách: trạng thái mới từ quầy. */
+  onDisplayState(cb: (s: DisplayState) => void): () => void;
 }
 
 // ---------- Tự cập nhật app (bước K2) ----------
@@ -756,6 +797,24 @@ export interface PosApi {
     /** Lưu log lỗi + thông tin máy ra file .txt để gửi hỗ trợ. */
     exportLogs(): Promise<ExportResult>;
   };
+  /** Thiết bị quầy: két tiền, màn hình khách (màn hình thứ 2), hộp QR / máy tính bảng. */
+  devices: {
+    getSettings(): Promise<CounterDeviceSettings>;
+    updateSettings(input: CounterDeviceSettings): Promise<CounterDeviceSettings>;
+    openDrawer(): Promise<void>;
+    screens(): Promise<ScreenInfo[]>;
+    openScreen(): Promise<void>;
+    closeScreen(): Promise<void>;
+    /** Đẩy trạng thái (giỏ hàng, mã QR, đã thanh toán…) tới màn hình khách + hộp QR. */
+    push(state: DisplayState): Promise<void>;
+    /** Trạng thái gần nhất (cửa sổ màn hình khách vừa mở). */
+    current(): Promise<DisplayState | null>;
+    /** Mã ghép 6 số + đường dẫn trang màn hình khách (kèm mã) để máy tính bảng quét. */
+    pair(): Promise<{ code: string; expiresAt: ISODateString; url: string }>;
+    list(): Promise<DisplayDevice[]>;
+    rename(id: ID, name: string): Promise<void>;
+    remove(id: ID): Promise<void>;
+  };
 }
 
 /** Tên kênh IPC dạng "nhóm:hàm", sinh từ PosApi để không gõ tay sai. */
@@ -780,6 +839,7 @@ export const IPC_CHANNELS = {
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
+  devices: ['getSettings', 'updateSettings', 'openDrawer', 'screens', 'openScreen', 'closeScreen', 'push', 'current', 'pair', 'list', 'rename', 'remove'],
 } as const satisfies { [G in keyof PosApi]: readonly (keyof PosApi[G])[] };
 
 // Lỗi biên dịch ở đây nghĩa là PosApi có hàm chưa được liệt kê trong IPC_CHANNELS.

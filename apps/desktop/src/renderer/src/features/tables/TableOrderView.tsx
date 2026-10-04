@@ -86,7 +86,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     const r = await run(() => window.pos.tables.sendToKitchen(detail.order.id), 'Không in được phiếu bếp');
     if (!r) return;
     if (r.sent === 0) toast.show({ tone: 'info', title: 'Không có món mới cần gửi bếp' });
-    else toast.success(r.printed ? `Đã gửi bếp ${r.sent} món` : `Đã đánh dấu gửi bếp ${r.sent} món`, r.printed ? undefined : 'Chưa bật máy in bếp ở Cài đặt.');
+    else toast.success(r.printed ? `Đã gửi bếp ${r.sent} món` : `Đã đánh dấu gửi bếp ${r.sent} món`, r.printed ? undefined : 'Chưa bật máy in bếp ở Thiết bị quầy.');
     void load();
   };
 

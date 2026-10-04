@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { DisplayState } from '@pos/shared-types';
 import {
   BANK_EVENT_CHANNEL,
+  DISPLAY_STATE_CHANNEL,
   IPC_CHANNELS,
   LICENSE_CHANGED_CHANNEL,
   QR_EVENT_CHANNEL,
@@ -48,6 +50,11 @@ const events: PosEvents = {
     const listener = (_e: Electron.IpcRendererEvent, s: QrFeedState) => cb(s);
     ipcRenderer.on(QR_EVENT_CHANNEL, listener);
     return () => void ipcRenderer.removeListener(QR_EVENT_CHANNEL, listener);
+  },
+  onDisplayState(cb) {
+    const listener = (_e: Electron.IpcRendererEvent, s: DisplayState) => cb(s);
+    ipcRenderer.on(DISPLAY_STATE_CHANNEL, listener);
+    return () => void ipcRenderer.removeListener(DISPLAY_STATE_CHANNEL, listener);
   },
 };
 contextBridge.exposeInMainWorld('posEvents', events);

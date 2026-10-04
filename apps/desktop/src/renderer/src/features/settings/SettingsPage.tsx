@@ -161,10 +161,6 @@ export function SettingsPage() {
       </div>
 
       <Stack gap={20} style={{ marginTop: 20 }}>
-        <PrinterSettingsCard shop={form} />
-        {kitchenPrint && <KitchenPrinterCard />}
-        <LabelSettingsCard />
-        <SpeakerSettingsCard />
         <SyncCard />
         <DataExportCard />
         <OpsCard />

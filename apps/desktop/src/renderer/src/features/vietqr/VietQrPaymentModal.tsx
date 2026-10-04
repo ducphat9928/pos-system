@@ -4,6 +4,7 @@ import type { OrderDetail, ShopSettings } from '@shared/ipc';
 import { findBank } from '@pos/shared-types';
 import { formatVnd } from '@pos/ui';
 import { Button, Modal, VietQrImage } from '@pos/ui';
+import { displayIdle, displayPaid, displayQr } from '../../lib/display';
 import './vietqr.css';
 
 interface Props {
@@ -28,7 +29,17 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
   /** Tổng khách đã chuyển (cộng dồn các lần) khi còn thiếu. */
   const [short, setShort] = useState<number | null>(order.paidAmount > 0 ? order.paidAmount : null);
   const onPaidRef = useRef(onPaid);
-  onPaidRef.current = onPaid;
+  // Đã nhận tiền (ngân hàng báo / thu ngân bấm) → màn hình khách hiện cảm ơn, hộp QR đọc "Đã nhận … đồng"
+  onPaidRef.current = (d: OrderDetail) => {
+    displayPaid(settings.shopName, d.order.total, 'vietqr');
+    onPaid(d);
+  };
+
+  // Mở màn thu chuyển khoản → màn hình khách / hộp QR hiện mã QR đúng số tiền
+  useEffect(() => {
+    displayQr(detail, settings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order.id]);
 
   useEffect(() => {
     void window.pos.bank.poke();
@@ -44,9 +55,10 @@ export function VietQrPaymentModal({ detail, settings, onPaid, onCancelled, onEr
     if (busy) return;
     setBusy(kind);
     try {
-      if (kind === 'confirm') onPaid(await window.pos.orders.confirmPayment(order.id));
+      if (kind === 'confirm') onPaidRef.current(await window.pos.orders.confirmPayment(order.id));
       else {
         await window.pos.orders.cancel(order.id, 'Khách không chuyển khoản');
+        displayIdle(settings.shopName);
         onCancelled();
       }
     } catch (e) {

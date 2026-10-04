@@ -6,6 +6,7 @@ import { startBankFeed } from './bank-feed';
 import { startQrFeed } from './qr-orders';
 import { startRealtime } from './realtime';
 import { startSync } from './sync';
+import { startCustomerScreen } from './devices';
 import { startAutoUpdate } from './updater';
 import { initLogging } from './logging';
 import { handleImageScheme, registerImageScheme } from './product-images';
@@ -80,6 +81,7 @@ if (!app.requestSingleInstanceLock()) {
     startBankFeed();
     startRealtime();
     startSync();
+    startCustomerScreen();
     startQrFeed();
     startAutoUpdate();
     startAutoBackup();

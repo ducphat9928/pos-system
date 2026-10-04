@@ -4,6 +4,7 @@ import type { CheckoutResult, OrderDetail } from '@shared/ipc';
 import { Modal, Stack, useToast } from '@pos/ui';
 import { CustomerPicker } from '../sales/CustomerPicker';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
+import { displayPaid } from '../../lib/display';
 
 interface Props {
   detail: OrderDetail;
@@ -28,14 +29,15 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
     if (paying) return;
     setPaying(true);
     try {
-      onPaid(
-        await window.pos.tables.pay({
-          orderId: detail.order.id,
-          customerId: customer?.id ?? null,
-          discount: Math.min(discount, subtotal),
-          payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
-        }),
-      );
+      const res = await window.pos.tables.pay({
+        orderId: detail.order.id,
+        customerId: customer?.id ?? null,
+        discount: Math.min(discount, subtotal),
+        payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
+      });
+      // Tiền mặt xong → màn hình khách / hộp QR hiện cảm ơn (chuyển khoản: màn QR lo phần này)
+      if (method === 'cash') displayPaid((await window.pos.settings.get()).shopName, res.order.total, 'cash', res.change);
+      onPaid(res);
     } catch (e) {
       toast.error('Không thanh toán được', (e as Error).message);
     } finally {

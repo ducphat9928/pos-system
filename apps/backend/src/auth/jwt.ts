@@ -57,3 +57,32 @@ export async function verifyOwnerToken(token: string): Promise<OwnerClaims> {
   if (typeof payload.sub !== 'string' || typeof payload['tenantId'] !== 'string') throw new Error('Token không hợp lệ');
   return { sub: payload.sub, tenantId: payload['tenantId'], email: String(payload['email'] ?? '') };
 }
+
+// ---------- Màn hình khách / hộp QR (thiết bị quầy) — chỉ nhận trạng thái hiển thị của đúng một máy POS ----------
+
+const DISPLAY_AUDIENCE = 'pos-display';
+
+export interface DisplayClaims {
+  /** id thiết bị (display_devices) */
+  sub: string;
+  tenantId: string;
+  /** id máy POS (pos_installations) mà màn hình này đi theo */
+  installationId: string;
+}
+
+export function signDisplayToken(claims: DisplayClaims): Promise<string> {
+  return new SignJWT({ tenantId: claims.tenantId, installationId: claims.installationId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(claims.sub)
+    .setIssuer(ISSUER)
+    .setAudience(DISPLAY_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('400d')
+    .sign(secret);
+}
+
+export async function verifyDisplayToken(token: string): Promise<DisplayClaims> {
+  const { payload } = await jwtVerify(token, secret, { issuer: ISSUER, audience: DISPLAY_AUDIENCE, algorithms: ['HS256'] });
+  if (typeof payload.sub !== 'string' || typeof payload['tenantId'] !== 'string' || typeof payload['installationId'] !== 'string') throw new Error('Token không hợp lệ');
+  return { sub: payload.sub, tenantId: payload['tenantId'], installationId: payload['installationId'] };
+}
