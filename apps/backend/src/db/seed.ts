@@ -69,7 +69,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     name: 'F&B / Spa Chuyên nghiệp',
     vertical: 'fnb',
     monthly: 189_000,
-    description: 'Đa quầy, tiền về tự xác nhận, loa đọc tiền, chấm công & tính lương nhân viên',
+    description: 'Đa quầy, nhiều thu ngân, chấm công & tính lương nhân viên',
     limits: { maxPosDevices: 3, maxStaff: 20, maxProducts: null },
     features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, kds: true, recipes: true, commissions: true, bankWebhook: true, tts: true, payroll: true, timeBilling: true, reservations: true },
   },

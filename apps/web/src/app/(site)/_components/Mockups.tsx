@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   Banknote,
   Bluetooth,
+  CheckCircle2,
   Cloud,
   Laptop,
   Monitor,
@@ -17,7 +18,6 @@ import {
   Store,
   TabletSmartphone,
   Undo2,
-  Volume2,
   WifiOff,
 } from 'lucide-react';
 
@@ -68,7 +68,7 @@ export function HeroPos() {
               </span>
               <span>
                 <b>VietQR</b>
-                <small>đúng số tiền · tự xác nhận</small>
+                <small>đúng số tiền từng đơn</small>
               </span>
             </div>
           </div>
@@ -77,11 +77,11 @@ export function HeroPos() {
 
       <div className="mock-float mock-float--tr">
         <span className="mock-float__icon mock-float__icon--green">
-          <Volume2 size={18} />
+          <CheckCircle2 size={18} />
         </span>
         <span>
-          <b>Đã nhận {vnd(total)} đồng</b>
-          <small>Tiền về · đơn tự xác nhận</small>
+          <b>Đã thanh toán {vnd(total)}đ</b>
+          <small>In bill · trừ kho · vào sổ quỹ</small>
         </span>
       </div>
       <div className="mock-float mock-float--br mock-stats">

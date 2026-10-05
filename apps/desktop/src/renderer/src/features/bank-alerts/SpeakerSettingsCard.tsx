@@ -9,7 +9,10 @@ import { announceMoney, getSpeakerPrefs, isVietnamese, loadVoices, setSpeakerPre
 
 const SAMPLE = bankVoiceClips(150_000);
 
-/** Cài đặt loa đọc tiền + trạng thái webhook ngân hàng (theo từng máy). */
+/**
+ * Cài đặt loa đọc tiền + trạng thái kết nối ngân hàng (theo từng máy). Kết nối ngân hàng là dịch vụ thêm (phí bên trung gian
+ * do shop trả) → chỉ hiện khi gói của shop có bankWebhook / tts (DevicesPage), không quảng cáo nâng gói ở đây.
+ */
 export function SpeakerSettingsCard() {
   const [prefs, setPrefs] = useState<SpeakerPrefs>(getSpeakerPrefs);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -51,16 +54,9 @@ export function SpeakerSettingsCard() {
       }
     >
       <Stack gap={14}>
-        {(!tts || !bankWebhook) && (
-          <Alert tone="info">
-            Gói hiện tại chưa có {!bankWebhook ? 'tự xác nhận đơn khi tiền về' : ''}
-            {!bankWebhook && !tts ? ' và ' : ''}
-            {!tts ? 'loa đọc tiền' : ''} — có ở gói Bán lẻ Nâng cao. Đơn chuyển khoản vẫn xác nhận bằng nút “Đã nhận tiền”.
-          </Alert>
-        )}
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Landmark size={16} />
-          <span>Webhook ngân hàng:</span>
+          <span>Kết nối ngân hàng:</span>
           {feed?.configured === true ? (
             <Badge tone="success">{feed.realtime ? 'Đang nhận · tức thì' : 'Đang nhận'}</Badge>
           ) : feed?.configured === false ? (
@@ -71,7 +67,10 @@ export function SpeakerSettingsCard() {
           {feed?.lastOkAt && <span className="muted" style={{ fontSize: 12.5 }}>kiểm tra lúc {formatDateTime(feed.lastOkAt)}</span>}
         </div>
         {feed?.configured === false && (
-          <Alert tone="info">Shop chưa bật webhook ngân hàng — liên hệ nhà cung cấp phần mềm để bật. Trong lúc chờ, đơn chuyển khoản vẫn xác nhận bằng nút “Đã nhận tiền”.</Alert>
+          <Alert tone="info">
+            Chưa kết nối tài khoản ngân hàng của cửa hàng — dịch vụ thêm, phí đơn vị kết nối ngân hàng do cửa hàng trả; liên hệ nhà cung cấp phần mềm để cài.
+            Trong lúc chờ: dùng loa thanh toán của ngân hàng và bấm “Đã nhận tiền” khi tiền về.
+          </Alert>
         )}
         {feed?.lastError && feed.configured !== null && <Alert tone="warning">Mất kết nối máy chủ: {feed.lastError}. Đơn sẽ tự xác nhận khi có mạng lại.</Alert>}
 
