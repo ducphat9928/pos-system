@@ -155,6 +155,53 @@ Trên web, `/admin/devices` và `/tech/devices` chỉ quản lý **kho / bảo h
   - Chạy trên Chrome Android và APK.
   - **Không** chạy trên iOS Safari.
 
+## Danh sách thiết bị nhập về để test
+
+Mỗi dòng là một món cần có để test được tính năng đã làm. Mẫu máy chỉ là ví dụ phổ biến; loại nào cùng kiểu kết nối đều dùng được.
+
+### Bắt buộc (bộ quầy cơ bản)
+
+| # | Thiết bị | Yêu cầu khi mua | Ví dụ | Test gì |
+|---|----------|-----------------|-------|---------|
+| 1 | Máy tính Windows 10/11 | Có cổng HDMI ra màn thứ 2 | PC / laptop sẵn có | Chạy app bán hàng |
+| 2 | Máy in hoá đơn K80 | USB **và** LAN, **có cổng két RJ11**, có driver Windows | Xprinter XP-N160II, Epson TM-T82III | In thử, khổ 80, tự in, 1–5 liên, in lại, bill chờ chuyển khoản có VietQR |
+| 3 | Két tiền | Cắm **RJ11** vào máy in (loại 24V thông dụng) | Két 4–5 ngăn đi kèm máy in | Nút "Mở két thử", tự mở sau khi thu tiền mặt |
+| 4 | Máy quét mã vạch | **USB kiểu bàn phím (HID)**; nên lấy loại 2D để đọc cả QR | Honeywell, Zebra, Winson | Quét ở màn bán hàng và ô mã vạch khi tạo sản phẩm |
+| 5 | Giấy in nhiệt K80 | Cuộn 80 mm | — | — |
+
+### Nên có (tính năng đã làm, chưa test trên thiết bị thật)
+
+| # | Thiết bị | Yêu cầu khi mua | Ví dụ | Test gì |
+|---|----------|-----------------|-------|---------|
+| 6 | Máy in hoá đơn K58 | USB, có driver Windows | Xprinter XP-58IIH | Khổ 58 trên desktop |
+| 7 | Máy in tem mã vạch + cuộn tem | USB, có driver Windows; tem **40×30**, **50×30**, **35×22** mm | Xprinter XP-365B, Godex | Tem sản phẩm (EAN-13 / Code 128, giá, tên shop), tem ly |
+| 8 | Màn hình phụ cho khách | HDMI, hoặc máy POS Windows 2 màn hình | Màn 10–15" bất kỳ | Màn khách: chờ → giỏ hàng → QR → đã thanh toán, tự mở khi khởi động |
+| 9 | Máy tính bảng Android cũ | Chạy được Chrome bản mới, có Wi-Fi | Tablet Samsung / Lenovo | Hộp QR: ghép bằng mã 6 số / quét QR, đọc "Đã nhận … đồng", giữ màn sáng |
+| 10 | Loa cho máy tính | Loa thường; cài giọng tiếng Việt cho Windows | — | Loa đọc tiền về (cần tài khoản ngân hàng đã nối webhook) |
+| 11 | Máy in K80 thứ 2, cổng **LAN** | Có driver Windows | Xprinter XP-Q80 LAN | Máy in bếp / bar: phiếu gửi bếp, phiếu huỷ món (license phải có `kitchenPrint`) |
+
+### Cho app điện thoại (APK)
+
+| # | Thiết bị | Yêu cầu khi mua | Ví dụ | Test gì |
+|---|----------|-----------------|-------|---------|
+| 12 | Điện thoại Android | Có Bluetooth, camera, Chrome | Máy sẵn có | Cài APK, quét mã vạch bằng camera |
+| 13 | Máy in Bluetooth mini 58 mm | **Bluetooth Classic (SPP)**; **không** lấy loại chỉ có BLE | Máy in nhiệt cầm tay 58 mm | Ghép đôi trong cài đặt Android → chọn trong app → in hoá đơn |
+| 14 | Máy POS Sunmi có máy in liền (tuỳ chọn) | Android | Sunmi V2 / V2s | In ra máy in liền (`InnerPrinter`) |
+| 15 | iPhone (tuỳ chọn) | — | — | PWA trên Safari: xác nhận báo lỗi rõ ràng khi quét camera |
+
+### Không cần mua lúc này (app chưa hỗ trợ)
+- Máy quẹt thẻ / NFC
+- Cân điện tử
+- Màn hình VFD / pole
+- Máy quét hoặc máy in chỉ có cổng **COM (RS-232)**
+- Máy in chỉ có BLE
+
+### Lưu ý khi test
+- **Driver**: phải cài driver hãng trên Windows và in được trang thử từ Windows trước, rồi mới chọn máy in trong app.
+- **Máy in tem**: chỉnh khổ giấy trong driver trùng với khổ tem chọn trong app.
+- **Két tiền**: nếu máy in dùng cho két khác máy in hoá đơn, chọn đúng máy in ở thẻ Ngăn kéo đựng tiền.
+- **Máy quét**: đặt bàn phím máy tính ở kiểu gõ tiếng Anh (tắt Unikey hoặc gõ không dấu), tránh sai ký tự khi quét.
+
 ## Không phải thiết bị nhưng liên quan
 - **Thanh toán VietQR**: mã QR hiện trên màn hình, màn khách, hộp QR, hoặc in trên hoá đơn. Thông tin ngân hàng lấy từ cài đặt shop (`bankBin`, `bankAccountNo`, `bankAccountName`); xác nhận tiền về qua webhook ngân hàng (xem `BANK_CONNECT.md`).
 
