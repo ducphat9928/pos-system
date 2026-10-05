@@ -38,9 +38,43 @@ function fromPg(err: { code?: string; constraint?: string }): HttpError | null {
   return null;
 }
 
+// Thông báo mặc định của zod bằng tiếng Việt (“Quá lớn: mong đợi …”) thay vì tiếng Anh
+z.config(z.locales.vi());
+
+/** Tên ô hay gặp — ghép vào trước thông báo mặc định của zod để người dùng biết ô nào sai. */
+const FIELD_LABEL: Record<string, string> = {
+  name: 'Tên',
+  phone: 'Số điện thoại',
+  email: 'Email',
+  password: 'Mật khẩu',
+  address: 'Địa chỉ',
+  position: 'Chức vụ',
+  note: 'Ghi chú',
+  message: 'Nội dung',
+  startDate: 'Ngày vào làm',
+  baseSalary: 'Lương tháng',
+  rate: 'Đơn giá',
+  allowance: 'Phụ cấp',
+  standardDays: 'Số công chuẩn',
+  price: 'Giá',
+  amount: 'Số tiền',
+  quantity: 'Số lượng',
+  pin: 'PIN',
+  accountNo: 'Số tài khoản',
+};
+
+/** Một lỗi zod → câu dễ hiểu; thông báo tự viết đã nêu tên ô (“Số điện thoại phải có …”) thì giữ nguyên. */
+function issueText(path: string, message: string): string {
+  const label = FIELD_LABEL[path.split('.').pop() ?? ''];
+  return label && !message.toLowerCase().includes(label.toLowerCase()) ? `${label}: ${message}` : message;
+}
+
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof z.ZodError) {
-    res.status(400).json({ error: 'Dữ liệu không hợp lệ', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    const issues = err.issues.map((i) => ({ path: i.path.join('.'), message: issueText(i.path.join('.'), i.message) }));
+    // `error` nêu luôn lỗi cụ thể — app / form chỉ hiện `error` vẫn cho người dùng biết sửa ô nào
+    const error = issues.length === 0 ? 'Dữ liệu không hợp lệ' : issues.length === 1 ? issues[0]!.message : `${issues[0]!.message} (và ${issues.length - 1} lỗi khác)`;
+    res.status(400).json({ error, issues });
     return;
   }
   if (err instanceof HttpError) {

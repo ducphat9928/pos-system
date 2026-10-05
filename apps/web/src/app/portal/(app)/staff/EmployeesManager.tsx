@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { KeyRound, Pencil, UserPlus } from 'lucide-react';
-import { PAY_TYPE_LABEL, type PayType } from '@pos/shared-types';
+import { PAY_TYPE_LABEL, phoneError, type PayType } from '@pos/shared-types';
 import {
   Alert,
   Badge,
@@ -22,6 +22,7 @@ import {
   Stack,
   TableWrap,
   Textarea,
+  useFieldErrors,
   useToast,
 } from '@pos/ui';
 import { saveEmployee, setEmployeePin, type EmployeeInput } from '../../actions';
@@ -121,12 +122,22 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
   const toast = useToast();
   const [v, setV] = useState<EmployeeInput>(employee ? { ...EMPTY, ...employee } : EMPTY);
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<keyof EmployeeInput>();
   const [pending, start] = useTransition();
-  const set = (patch: Partial<EmployeeInput>) => setV((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<EmployeeInput>) => {
+    setV((x) => ({ ...x, ...patch }));
+    fe.clear(...(Object.keys(patch) as (keyof EmployeeInput)[]));
+  };
 
   const submit = () =>
     start(async () => {
       setError(null);
+      const ok = fe.check({
+        name: !v.name.trim() && 'Nhập họ tên nhân viên',
+        phone: v.phone?.trim() ? phoneError(v.phone) : null,
+        standardDays: v.payType === 'monthly' && (v.standardDays < 1 || v.standardDays > 31) && 'Số công chuẩn từ 1 đến 31',
+      });
+      if (!ok) return;
       const { name, phone, position, userId, payType, baseSalary, rate, allowance, standardDays, startDate, isActive, note } = v;
       const r = await saveEmployee(employee?.id ?? null, {
         name,
@@ -142,7 +153,10 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
         isActive,
         note: note?.trim() || null,
       });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       toast.success(employee ? 'Đã lưu nhân viên' : 'Đã thêm nhân viên', employee ? undefined : 'Đặt PIN để nhân viên chấm công trên máy bán hàng');
       onClose();
     });
@@ -161,7 +175,7 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
           <Button variant="ghost" onClick={onClose}>
             Huỷ
           </Button>
-          <Button type="submit" variant="primary" loading={pending} disabled={!v.name.trim()}>
+          <Button type="submit" variant="primary" loading={pending}>
             Lưu
           </Button>
         </>
@@ -170,16 +184,16 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
       <Stack gap={16}>
         {error && <Alert>{error}</Alert>}
         <FormGrid>
-          <Field label="Họ tên" required>
+          <Field label="Họ tên" required error={fe.errors.name}>
             <Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value })} />
           </Field>
-          <Field label="Chức vụ">
+          <Field label="Chức vụ" error={fe.errors.position}>
             <Input value={v.position ?? ''} onChange={(e) => set({ position: e.target.value })} placeholder="Thu ngân, pha chế, phục vụ, thợ…" />
           </Field>
-          <Field label="Số điện thoại">
+          <Field label="Số điện thoại" error={fe.errors.phone}>
             <PhoneInput value={v.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
           </Field>
-          <Field label="Ngày vào làm">
+          <Field label="Ngày vào làm" error={fe.errors.startDate}>
             <Input type="date" value={v.startDate ?? ''} onChange={(e) => set({ startDate: e.target.value || null })} />
           </Field>
           <Field label="Cách trả lương">
@@ -193,22 +207,22 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
           </Field>
           {v.payType === 'monthly' ? (
             <>
-              <Field label="Lương tháng" hint="Đi đủ công chuẩn thì nhận đủ; thiếu công trừ theo tỉ lệ">
+              <Field label="Lương tháng" error={fe.errors.baseSalary} hint="Đi đủ công chuẩn thì nhận đủ; thiếu công trừ theo tỉ lệ">
                 <MoneyInput value={v.baseSalary} onChange={(baseSalary) => set({ baseSalary })} />
               </Field>
-              <Field label="Số công chuẩn / tháng">
+              <Field label="Số công chuẩn / tháng" required error={fe.errors.standardDays}>
                 <NumberInput value={v.standardDays} min={1} max={31} onChange={(standardDays) => set({ standardDays: Math.min(31, standardDays) })} />
               </Field>
             </>
           ) : (
-            <Field label={v.payType === 'daily' ? 'Đơn giá / công' : 'Đơn giá / giờ'}>
+            <Field label={v.payType === 'daily' ? 'Đơn giá / công' : 'Đơn giá / giờ'} error={fe.errors.rate}>
               <MoneyInput value={v.rate} onChange={(rate) => set({ rate })} />
             </Field>
           )}
-          <Field label="Phụ cấp / tháng" hint="Ăn trưa, xăng xe… — tính khi có đi làm trong tháng">
+          <Field label="Phụ cấp / tháng" error={fe.errors.allowance} hint="Ăn trưa, xăng xe… — tính khi có đi làm trong tháng">
             <MoneyInput value={v.allowance} onChange={(allowance) => set({ allowance })} />
           </Field>
-          <Field label="Tài khoản app bán hàng" hint="Gắn nếu nhân viên có tài khoản thu ngân (mục bên dưới)">
+          <Field label="Tài khoản app bán hàng" error={fe.errors.userId} hint="Gắn nếu nhân viên có tài khoản thu ngân (mục bên dưới)">
             <Select value={v.userId ?? ''} onChange={(e) => set({ userId: e.target.value || null })}>
               <option value="">— Không có —</option>
               {accounts.map((a) => (
@@ -218,7 +232,7 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
               ))}
             </Select>
           </Field>
-          <Field label="Ghi chú" full>
+          <Field label="Ghi chú" full error={fe.errors.note}>
             <Textarea rows={2} value={v.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
           </Field>
         </FormGrid>
@@ -235,14 +249,18 @@ function PinModal({ employee, onClose }: { employee: Employee; onClose: () => vo
   const toast = useToast();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const valid = /^\d{4,6}$/.test(pin);
 
   const save = (value: string | null) =>
     start(async () => {
       setError(null);
+      if (value !== null && !/^\d{4,6}$/.test(value)) return setPinError(value ? 'PIN gồm 4–6 chữ số' : 'Nhập PIN mới');
       const r = await setEmployeePin(employee.id, value);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        setPinError(r.fields?.pin ?? null);
+        return setError(r.error);
+      }
       toast.success(value ? 'Đã đặt PIN chấm công' : 'Đã xoá PIN', employee.name);
       onClose();
     });
@@ -253,7 +271,7 @@ function PinModal({ employee, onClose }: { employee: Employee; onClose: () => vo
       subtitle={`${employee.name} nhập PIN này trên máy bán hàng (trang Chấm công) để vào ca / ra ca`}
       size="sm"
       onClose={onClose}
-      onSubmit={() => valid && save(pin)}
+      onSubmit={() => save(pin)}
       footer={
         <>
           {employee.hasPin && (
@@ -262,21 +280,24 @@ function PinModal({ employee, onClose }: { employee: Employee; onClose: () => vo
             </Button>
           )}
           <span className="spacer" />
-          <Button type="submit" variant="primary" loading={pending} disabled={!valid}>
+          <Button type="submit" variant="primary" loading={pending}>
             Lưu PIN
           </Button>
         </>
       }
     >
       {error && <Alert className="mb">{error}</Alert>}
-      <Field label="PIN mới (4–6 chữ số)" hint="Báo riêng cho nhân viên — không ai xem lại được PIN đã lưu">
+      <Field label="PIN mới (4–6 chữ số)" required error={pinError} hint="Báo riêng cho nhân viên — không ai xem lại được PIN đã lưu">
         <Input
           autoFocus
           className="mono"
           inputMode="numeric"
           maxLength={6}
           value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+          onChange={(e) => {
+            setPin(e.target.value.replace(/\D/g, ''));
+            setPinError(null);
+          }}
           style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }}
         />
       </Field>

@@ -16,7 +16,7 @@ interface FieldProps {
 /** Nhãn + ô nhập + gợi ý/lỗi. Bọc trong <label> để bấm nhãn là focus vào ô. */
 export function Field({ label, required, hint, error, full, htmlFor, className, children }: FieldProps) {
   return (
-    <label className={cx('ui-field', full && 'span-all', className)} htmlFor={htmlFor}>
+    <label className={cx('ui-field', full && 'span-all', error && 'ui-field--error', className)} htmlFor={htmlFor}>
       {label && (
         <span className="ui-field__label">
           {label}

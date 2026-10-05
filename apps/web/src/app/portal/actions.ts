@@ -51,7 +51,7 @@ export async function changeOwnerPassword(_prev: ActionResult | null, form: Form
 
 // ---------- Nhân viên thu ngân (app bán hàng) ----------
 
-type StaffDone<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+type StaffDone<T = object> = ({ ok: true } & T) | { ok: false; error: string; fields?: Record<string, string> };
 
 async function staffCall<T extends object>(path: string, body: unknown): Promise<StaffDone<T>> {
   try {
@@ -60,7 +60,7 @@ async function staffCall<T extends object>(path: string, body: unknown): Promise
     return { ok: true, ...out };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -78,7 +78,7 @@ export async function setStaffActive(id: string, active: boolean) {
 
 // ---------- Chấm công & tính lương (modules/payroll.ts) ----------
 
-type PayDone<T> = ({ ok: true } & T) | { ok: false; error: string };
+type PayDone<T> = ({ ok: true } & T) | { ok: false; error: string; fields?: Record<string, string> };
 
 async function payrollCall<T extends object>(path: string, method: string, body: unknown): Promise<PayDone<T>> {
   try {
@@ -87,7 +87,7 @@ async function payrollCall<T extends object>(path: string, method: string, body:
     return { ok: true, ...out };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -153,13 +153,13 @@ export interface IncidentInput {
   context: Record<string, unknown>;
 }
 
-export async function reportIncident(input: IncidentInput): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+export async function reportIncident(input: IncidentInput): Promise<{ ok: true; code: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await portalBackend<{ code: string }>('/portal/incidents', { method: 'POST', body: input });
     revalidatePath('/portal/support');
     return { ok: true, code: r.code };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
