@@ -5,7 +5,8 @@
  *   H   → H+3 (hết ngày) → grace          (ân hạn, bán bình thường)
  *   H+4 → H+7           → soft_locked    (pop-up, "Dùng tạm hôm nay")
  *   từ H+8              → suspended      (khoá tạo đơn & in bill)
- *   từ H+180            → archived
+ *   từ H+180            → archived       (nén dữ liệu cloud)
+ *   H+365               → xoá dữ liệu cloud nếu vẫn chưa gia hạn (báo trước 30 và 7 ngày)
  * Hàm thuần — dùng chung desktop (tính offline) và backend (job hằng ngày, bước D2).
  */
 export type LicensePhase = 'ok' | 'expiring' | 'grace' | 'soft_locked' | 'suspended' | 'archived';
@@ -17,7 +18,16 @@ export const PHASE_DAYS = {
   softLockAfter: 4,
   suspendAfter: 8,
   archiveAfter: 180,
+  /** Dữ liệu cloud bảo lưu 12 tháng kể từ ngày hết hạn, quá mốc mà chưa gia hạn thì xoá. Dữ liệu trên máy shop không bị đụng tới. */
+  purgeAfter: 365,
 } as const;
+
+/** Ngày xoá dữ liệu cloud nếu không gia hạn (periodEnd + 12 tháng). */
+export function cloudPurgeAt(periodEndIso: string | null): Date | null {
+  if (!periodEndIso) return null;
+  const end = Date.parse(periodEndIso);
+  return Number.isNaN(end) ? null : new Date(end + PHASE_DAYS.purgeAfter * DAY);
+}
 
 export function licensePhase(periodEndIso: string | null, now: number): LicensePhase {
   if (!periodEndIso) return 'suspended';

@@ -42,7 +42,7 @@ Quy tắc bắt buộc:
 Chủ dự án còn phải tự làm (không phải code):
 - [ ] Điền `BILLING_*`, `SEPAY_API_KEY` thật trong `apps/backend/.env`.
 - [ ] Đăng ký eSMS.vn + Brandname CSKH, đăng ký 3 mẫu tin (nội dung không dấu theo `renderPreview`) → điền `ESMS_*`.
-- [ ] Đăng ký Zalo OA + duyệt 3 mẫu ZNS → điền `ZALO_*`, `ZNS_TEMPLATE_*` (tham số mẫu ghi ở `apps/backend/src/notify/index.ts`).
+- [ ] Đăng ký Zalo OA + duyệt 4 mẫu ZNS → điền `ZALO_*`, `ZNS_TEMPLATE_*` (tham số mẫu ghi ở `apps/backend/src/notify/index.ts`).
 - [ ] Điền `PUBLIC_BACKEND_URL`, `PUBLIC_WEB_URL`, `PUBLIC_CONTACT_PHONE`, `PUBLIC_CONTACT_ZALO` trong `apps/web/.env.local`.
 - [ ] Máy bán hàng cài giọng đọc Tiếng Việt (Windows Settings → Time & Language → Speech).
 

@@ -11,17 +11,19 @@
  *   renewal_reminder: shop_name, invoice_code, amount, due_date
  *   payment_thanks:   shop_name, invoice_code, amount, period_end
  *   overdue:          shop_name, status, period_end
+ *   data_purge:       shop_name, purge_date, days_left
  */
 import { config } from '../config.js';
 import { withAdmin, type Db } from '../db/pool.js';
 import { sendSms, smsConfigured } from './sms.js';
 
-export type NotificationTemplate = 'renewal_reminder' | 'payment_thanks' | 'overdue';
+export type NotificationTemplate = 'renewal_reminder' | 'payment_thanks' | 'overdue' | 'data_purge';
 
 const TEMPLATE_ID: Record<NotificationTemplate, () => string> = {
   renewal_reminder: () => config.ZNS_TEMPLATE_RENEWAL,
   payment_thanks: () => config.ZNS_TEMPLATE_PAID,
   overdue: () => config.ZNS_TEMPLATE_OVERDUE,
+  data_purge: () => config.ZNS_TEMPLATE_PURGE,
 };
 
 const vnd = (n: unknown) => `${Number(n ?? 0).toLocaleString('vi-VN')}đ`;
@@ -35,6 +37,8 @@ export function renderPreview(template: NotificationTemplate, p: Record<string, 
       return `${p['shop_name']}: đã nhận ${vnd(p['amount'])} cho hoá đơn ${p['invoice_code']}. Gói dùng đến ${p['period_end']}. Cảm ơn quý khách!`;
     case 'overdue':
       return `${p['shop_name']}: gói phần mềm POS đã hết hạn từ ${p['period_end']} (${p['status']}). Gia hạn ngay trong app để tránh bị khoá bán hàng.`;
+    case 'data_purge':
+      return `${p['shop_name']}: dữ liệu bán hàng lưu trên cloud sẽ bị xoá vào ngày ${p['purge_date']} (còn ${p['days_left']} ngày) do gói đã hết hạn 12 tháng. Gia hạn trước ngày này để giữ lại dữ liệu.`;
   }
 }
 

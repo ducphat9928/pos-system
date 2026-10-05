@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Clock, KeyRound, Lock, RefreshCw, WifiOff } from 'lucide-react';
 import { Button, cx } from '@pos/ui';
+import { cloudPurgeAt } from '@pos/shared-types';
 import { useLicense } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
 import { LockedModal } from './LockedModal';
@@ -85,7 +86,10 @@ export function ExpiryBanner() {
   } else if (phase === 'suspended' || phase === 'archived') {
     tone = 'danger';
     Icon = Lock;
-    text = 'Gói cước đã hết hạn — đã khoá tạo đơn mới và in hoá đơn. Vẫn xem lịch sử, xuất Excel, sổ thu chi được.';
+    const purgeAt = cloudPurgeAt(license.claims.periodEnd);
+    text =
+      'Gói cước đã hết hạn — đã khoá tạo đơn mới và in hoá đơn. Vẫn xem lịch sử, xuất Excel, sổ thu chi được.' +
+      (purgeAt ? ` Dữ liệu trên cloud được bảo lưu đến ${purgeAt.toLocaleDateString('vi-VN')}, gia hạn trước ngày này để giữ lại.` : '');
   } else {
     return null;
   }

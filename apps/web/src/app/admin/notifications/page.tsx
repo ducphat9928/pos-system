@@ -11,7 +11,7 @@ type Status = 'queued' | 'sent' | 'failed' | 'skipped';
 interface Notification {
   id: string;
   channel: 'zns' | 'sms';
-  template: 'renewal_reminder' | 'payment_thanks' | 'overdue';
+  template: 'renewal_reminder' | 'payment_thanks' | 'overdue' | 'data_purge';
   phone: string | null;
   preview: string;
   status: Status;
@@ -24,7 +24,7 @@ interface Notification {
   tenantCode: string;
 }
 
-const TEMPLATE = { renewal_reminder: 'Nhắc gia hạn', payment_thanks: 'Cảm ơn thanh toán', overdue: 'Báo quá hạn' } as const;
+const TEMPLATE = { renewal_reminder: 'Nhắc gia hạn', payment_thanks: 'Cảm ơn thanh toán', overdue: 'Báo quá hạn', data_purge: 'Báo sắp xoá dữ liệu' } as const;
 const STATUS: Record<Status, { label: string; tone: 'neutral' | 'primary' | 'success' | 'danger' }> = {
   queued: { label: 'Chờ gửi', tone: 'primary' },
   sent: { label: 'Đã gửi', tone: 'success' },

@@ -28,6 +28,7 @@ notificationsRouter.get(
         renewal_reminder: !!config.ZNS_TEMPLATE_RENEWAL,
         payment_thanks: !!config.ZNS_TEMPLATE_PAID,
         overdue: !!config.ZNS_TEMPLATE_OVERDUE,
+        data_purge: !!config.ZNS_TEMPLATE_PURGE,
       },
     });
   }),
