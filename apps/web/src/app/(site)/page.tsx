@@ -28,7 +28,7 @@ const REASONS = [
   { icon: QrCode, title: 'VietQR đúng số tiền', text: 'Mã QR tạo theo từng đơn. Gói Nâng cao: tiền về là đơn tự xác nhận, loa đọc “Đã nhận … đồng”.' },
   { icon: WifiOff, title: 'Mất mạng vẫn bán', text: 'Dữ liệu nằm ngay trên máy bán hàng, có mạng lại tự đồng bộ lên cloud. Không bao giờ phải dừng bán.' },
   { icon: Smartphone, title: 'Bán trên mọi thiết bị', text: 'Máy tính tiền, điện thoại, máy POS cầm tay — cùng một kho hàng, cùng một sổ sách.' },
-  { icon: Database, title: 'Dữ liệu là của bạn', text: 'Xuất Excel bất cứ lúc nào, kể cả khi ngưng dùng. Quá hạn vẫn có 3 ngày ân hạn.' },
+  { icon: Database, title: 'Dữ liệu là của bạn', text: 'Ngưng dùng vẫn được bảo lưu dữ liệu, xuất Excel bất cứ lúc nào. Quá hạn vẫn có 3 ngày ân hạn.' },
 ];
 
 /** Mua đứt một lần vs thuê bao theo tháng — cùng thứ tự khía cạnh ở hai cột. */
@@ -39,6 +39,7 @@ const BUYOUT = [
   'Thường chỉ hỗ trợ năm đầu, sau đó gọi kỹ thuật là tính phí',
   'Dữ liệu nằm trên một máy — hỏng ổ cứng là mất sổ sách',
   'Mua rồi thấy không hợp cũng không lấy lại được tiền',
+  'Tiệm tạm đóng cửa thì tiền đã bỏ ra cũng nằm yên đó',
 ];
 const SUBSCRIPTION = [
   'Đóng theo tháng, dùng thử 7 ngày miễn phí trước khi trả tiền',
@@ -46,7 +47,8 @@ const SUBSCRIPTION = [
   'Luôn được cập nhật theo ngân hàng và cách thanh toán mới',
   'Hỗ trợ qua Zalo, cài đặt từ xa suốt thời gian dùng',
   'Dữ liệu tự đồng bộ lên cloud — đổi máy, hỏng máy vẫn còn đủ',
-  'Không hợp thì ngưng, dữ liệu vẫn xuất Excel mang đi được',
+  'Không hợp thì ngưng, dữ liệu vẫn được bảo lưu và xuất Excel được',
+  'Tạm nghỉ bán thì tạm khoá dịch vụ — mở lại tiệm / quán là bán tiếp với đủ dữ liệu cũ',
 ];
 
 /** So với phần mềm bán hàng thường gặp — không nêu tên nhãn hàng khác (Luật Quảng cáo cấm so sánh trực tiếp). */
@@ -57,7 +59,8 @@ const COMPARE = [
   { label: 'Nhận chuyển khoản', us: 'Mã QR đúng số tiền từng đơn; gói Nâng cao tiền về tự xác nhận, loa đọc số tiền', them: 'QR cố định, thu ngân phải mở app ngân hàng dò từng giao dịch' },
   { label: 'Chấm công, tính lương', us: 'Có sẵn trong gói Bán lẻ Nâng cao và F&B / Spa Chuyên nghiệp', them: 'Thường là tiện ích mua thêm hoặc phải dùng phần mềm khác' },
   { label: 'Ràng buộc hợp đồng', us: 'Không — đóng theo tháng, ngưng lúc nào cũng được', them: 'Hay yêu cầu đóng tối thiểu 6–12 tháng' },
-  { label: 'Khi ngưng dùng', us: 'Xuất toàn bộ dữ liệu ra Excel, kể cả sau khi ngưng', them: 'Có nơi khoá luôn dữ liệu khi hết hạn' },
+  { label: 'Khi ngưng dùng', us: 'Dữ liệu được bảo lưu, xuất toàn bộ ra Excel bất cứ lúc nào', them: 'Có nơi khoá luôn dữ liệu khi hết hạn' },
+  { label: 'Tạm nghỉ bán', us: 'Tạm khoá dịch vụ, dữ liệu giữ nguyên — mở lại tiệm / quán là kích hoạt bán tiếp', them: 'Phải đăng ký lại, nhập lại hàng hoá từ đầu' },
 ];
 
 const INDUSTRIES = [
