@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { TimeRate } from '@pos/shared-types';
 import { Check, Pencil, Plus, Printer, QrCode, Trash2, Wand2, X } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
-import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Stack, TableWrap, useFieldErrors, useToast } from '@pos/ui';
+import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Select, Stack, TableWrap, useFieldErrors, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { TableQrModal } from '../qr/TableQrModal';
 
@@ -20,6 +21,16 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   const [edit, setEdit] = useState<{ id: string; name: string; area: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const qrOrder = useFeature('qrOrder');
+  const timeBilling = useFeature('timeBilling');
+  const [rates, setRates] = useState<TimeRate[]>([]);
+  const [rateId, setRateId] = useState('');
+  useEffect(() => {
+    if (timeBilling) void window.pos.tables.rates().then(setRates);
+  }, [timeBilling]);
+  const showRates = timeBilling && rates.length > 0;
+
+  const setTableRate = (t: TableView, id: string) =>
+    void run(() => window.pos.tables.save(t.id, { name: t.name, area: t.area, timeRateId: id || null }), id ? `${t.name}: tính giờ` : `${t.name}: thôi tính giờ`);
   const [qrFor, setQrFor] = useState<TableView | null>(null);
   const [printingAll, setPrintingAll] = useState(false);
   const fe = useFieldErrors<'name' | 'area' | 'quickArea' | 'quickTo' | 'editName' | 'editArea'>();
@@ -57,7 +68,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
 
   const addOne = async () => {
     if (!fe.check({ name: !name.trim() && 'Nhập tên bàn' })) return;
-    if (await run(() => window.pos.tables.save(null, { name, area: area || null }), `Đã thêm ${name.trim()}`, { name: 'name', area: 'area' })) setName('');
+    if (await run(() => window.pos.tables.save(null, { name, area: area || null, timeRateId: rateId || null }), `Đã thêm ${name.trim()}`, { name: 'name', area: 'area' })) setName('');
   };
 
   const saveEdit = async (id: string) => {
@@ -123,6 +134,19 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                   placeholder="Vd: Tầng 1"
                 />
               </Field>
+              {showRates && (
+                <Field label="Tính giờ" full>
+                  <Select value={rateId} onChange={(e) => setRateId(e.target.value)}>
+                    <option value="">Không tính giờ</option>
+                    {rates.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                        {r.isActive ? '' : ' (tạm ngừng)'}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
             </FormGrid>
             <Button type="submit" icon={Plus} loading={busy}>
               Thêm bàn
@@ -190,6 +214,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                 <tr>
                   <th>Tên bàn</th>
                   <th>Khu vực</th>
+                  {showRates && <th style={{ width: 170 }}>Tính giờ</th>}
                   <th style={{ width: 120 }}>Trạng thái</th>
                   <th style={{ width: qrOrder ? 132 : 96 }} />
                 </tr>
@@ -225,6 +250,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                           />
                         </Field>
                       </td>
+                      {showRates && <td />}
                       <td />
                       <td>
                         <Row gap={4}>
@@ -252,6 +278,19 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                     <tr key={t.id}>
                       <td style={{ fontWeight: 500 }}>{t.name}</td>
                       <td className="muted">{t.area ?? '—'}</td>
+                      {showRates && (
+                        <td>
+                          <Select value={t.timeRateId ?? ''} disabled={busy} onChange={(e) => setTableRate(t, e.target.value)} aria-label={`Tính giờ ${t.name}`}>
+                            <option value="">Không tính giờ</option>
+                            {rates.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                                {r.isActive ? '' : ' (tạm ngừng)'}
+                              </option>
+                            ))}
+                          </Select>
+                        </td>
+                      )}
                       <td className="muted">{t.order ? 'Đang có khách' : 'Trống'}</td>
                       <td>
                         <Row gap={4}>

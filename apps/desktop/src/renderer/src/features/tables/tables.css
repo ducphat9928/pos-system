@@ -292,3 +292,80 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Tính giờ (karaoke, bida…) ---------- */
+.table-card__timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.table-card__timer--paused {
+  color: var(--warning);
+}
+.timer-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--primary-soft-2);
+  border-radius: var(--radius-lg);
+  background: var(--primary-soft);
+}
+.timer-bar--paused {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+}
+.timer-bar--idle {
+  border-style: dashed;
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+.timer-bar__clock {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.timer-bar__meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.timer-bar__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.rate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rate-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rate-list li:last-child {
+  border-bottom: 0;
+}
+.rate-window {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.rate-window .ui-input-wrap {
+  max-width: 120px;
+}

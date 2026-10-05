@@ -41,6 +41,8 @@ export interface DiningTable extends SyncMeta {
   /** Khu vực, vd "Tầng 1", "Sân vườn" — null = không chia khu. */
   area: string | null;
   sortOrder: number;
+  /** Bảng giá giờ (karaoke, bida…) — null = bàn không tính giờ. */
+  timeRateId: ID | null;
 }
 
 export type PaymentMethod = 'cash' | 'vietqr' | 'card';

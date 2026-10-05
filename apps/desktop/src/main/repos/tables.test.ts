@@ -130,12 +130,12 @@ describe('Bàn và order tại bàn', () => {
 
   test('chuyển sang bàn trống giữ nguyên đơn; gộp vào bàn đang phục vụ thì dồn món', () => {
     const before = getTableOrder(t1)!;
-    const moved = moveTable(t1, t2);
+    const moved = moveTable(t1, t2)!;
     assert.equal(moved.order.id, before.order.id);
     assert.equal(getTableOrder(t1), null);
 
     addTableItems(t1, [{ productId: coffee, qty: 2, note: 'Mang về' }]);
-    const merged = moveTable(t1, t2);
+    const merged = moveTable(t1, t2)!;
     assert.equal(merged.order.id, before.order.id);
     assert.equal(getTableOrder(t1), null);
     assert.equal(merged.items.length, before.items.length + 1);

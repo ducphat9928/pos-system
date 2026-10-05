@@ -31,6 +31,7 @@ export const planFeatures = z.object({
   // Cờ mới: gói tạo trước khi có cờ này (hoặc form Admin cũ) coi như tắt
   qrOrder: z.boolean().default(false),
   payroll: z.boolean().default(false),
+  timeBilling: z.boolean().default(false),
 });
 
 const planInput = z.object({

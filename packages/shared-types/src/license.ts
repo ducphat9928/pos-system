@@ -27,6 +27,8 @@ export interface PlanFeatures {
   qrOrder: boolean;
   /** Quản lý nhân viên: chấm công (PIN trên máy bán hàng) + tính lương ở Cổng chủ shop. */
   payroll: boolean;
+  /** Tính tiền theo giờ cho bàn / phòng (karaoke, bida, phòng game, spa). */
+  timeBilling: boolean;
 }
 
 /**

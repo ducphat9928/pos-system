@@ -42,6 +42,7 @@ const NO_FEATURES: PlanFeatures = {
   commissions: false,
   qrOrder: false,
   payroll: false,
+  timeBilling: false,
 };
 
 /** Tạo gói dùng thử nếu shop chưa có gói hiệu lực. Gọi trong transaction. */
