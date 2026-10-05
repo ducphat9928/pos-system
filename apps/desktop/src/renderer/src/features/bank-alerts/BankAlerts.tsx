@@ -1,15 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { readVnd } from '@pos/shared-types';
+import { bankVoiceClips } from '@pos/shared-types';
 import type { BankEventNotice } from '@shared/ipc';
 import { formatVnd, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
-import { announce } from '../../lib/speech';
+import { announceMoney } from '../../lib/speech';
 
-/** Câu loa đọc cho từng loại giao dịch. */
-export function speechFor(e: BankEventNotice): string {
-  const got = `Đã nhận ${readVnd(e.amount)}`;
-  if (e.result === 'short' && e.order) return `${got}. Đơn còn thiếu ${readVnd(e.order.order.total - e.order.order.paidAmount)}`;
-  return got;
+/** Câu loa đọc cho từng loại giao dịch (mã đoạn âm). */
+export function speechFor(e: BankEventNotice): string[] {
+  return bankVoiceClips(e.amount, e.result === 'short' && e.order ? e.order.order.total - e.order.order.paidAmount : null);
 }
 
 /**
@@ -45,7 +43,7 @@ export function BankAlerts({ onOrdersChanged }: { onOrdersChanged: () => void })
           });
         }
         else toast.show({ tone: 'info', title: `Tiền vào ${amount}`, description: e.description || undefined, duration: 8000 });
-        if (ttsRef.current) void announce(speechFor(e));
+        if (ttsRef.current) void announceMoney(speechFor(e));
       }),
     [toast],
   );
