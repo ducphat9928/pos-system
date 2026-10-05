@@ -51,6 +51,11 @@ function serverUrl(): string {
   return getSetting(K.serverUrl) ?? DEFAULT_SERVER;
 }
 
+/** Địa chỉ máy chủ đang dùng (kể cả khi chưa kích hoạt) — vd đọc hồ sơ hỗ trợ công khai. */
+export function serverBaseUrl(): string {
+  return serverUrl();
+}
+
 /**
  * Giờ dùng để tính hạn (license/clock.ts): không lùi về trước mốc lớn nhất từng thấy, cũng không trước
  * thời điểm máy chủ ký license (`iatMs`) — chặn chỉnh lùi giờ máy để kéo dài hạn khi offline.

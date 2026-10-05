@@ -14,3 +14,4 @@ export * from './display.js';
 export * from './brand.js';
 export * from './shop-types.js';
 export * from './payroll.js';
+export * from './incidents.js';

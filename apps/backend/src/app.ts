@@ -20,6 +20,7 @@ import { overviewRouter } from './modules/overview.js';
 import { posRouter } from './modules/pos.js';
 import { publicRouter } from './modules/public.js';
 import { adminLeadsRouter, publicLeadsRouter } from './modules/leads.js';
+import { adminIncidentsRouter, portalIncidentsRouter, posIncidentsRouter, publicSupportRouter } from './modules/incidents.js';
 import { posDisplayRouter, publicDisplayRouter } from './modules/display.js';
 import { posQrRouter, publicOrderRouter } from './modules/qr-order.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
@@ -104,8 +105,12 @@ export function createApp() {
   app.use('/pos', posDisplayRouter);
   app.use('/public/display', publicDisplayRouter);
   app.use('/public', publicLeadsRouter);
+  app.use('/public', publicSupportRouter);
   app.use('/public', publicRouter);
   app.use('/admin', adminLeadsRouter);
+  app.use('/admin', adminIncidentsRouter);
+  app.use('/portal', portalIncidentsRouter);
+  app.use('/pos', posIncidentsRouter);
   app.use('/webhooks', webhooksRouter);
 
   app.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy đường dẫn')));

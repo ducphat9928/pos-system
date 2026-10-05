@@ -582,6 +582,31 @@ export interface KitchenSendResult {
   cupLabels?: AutoCupLabels | null;
 }
 
+// ---------- Hỗ trợ & sự cố ----------
+
+/** Hồ sơ nhà cung cấp (Admin → Hồ sơ nhà cung cấp). */
+export interface SupportInfo {
+  name: string | null;
+  phone: string | null;
+  /** Link Zalo (https://zalo.me/…). */
+  zalo: string | null;
+  email: string | null;
+  address: string | null;
+  website: string | null;
+  facebook: string | null;
+  hours: string | null;
+}
+
+export interface IncidentReportInput {
+  category: import('@pos/shared-types').IncidentCategory;
+  severity: import('@pos/shared-types').IncidentSeverity;
+  description: string;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  /** Lỗi vừa gặp (nếu mở từ thông báo lỗi). */
+  errorText?: string | null;
+}
+
 // ---------- Chấm công (gói có payroll) ----------
 
 export interface AttendanceEmployee {
@@ -807,6 +832,11 @@ export interface PosApi {
     list(orderId: ID): Promise<OrderReturn[]>;
     create(input: ReturnInput): Promise<OrderReturn>;
   };
+  /** Hỗ trợ: hồ sơ nhà cung cấp (hotline / Zalo…) + báo cáo sự cố về Admin. */
+  support: {
+    info(): Promise<SupportInfo>;
+    report(input: IncidentReportInput): Promise<{ code: string }>;
+  };
   /** Chấm công bằng PIN (gói có payroll) — gọi thẳng máy chủ, cần mạng. */
   attendance: {
     employees(): Promise<AttendanceEmployee[]>;
@@ -881,6 +911,7 @@ export const IPC_CHANNELS = {
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
+  support: ['info', 'report'],
   attendance: ['employees', 'punch'],
   cupLabels: ['getSettings', 'updateSettings', 'preview', 'printTest', 'printOrder'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],

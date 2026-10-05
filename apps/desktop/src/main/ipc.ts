@@ -57,6 +57,7 @@ import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
 import { getLabelSettings, previewLabels, printLabels, updateLabelSettings } from './labels';
 import { listAttendanceEmployees, punch } from './attendance';
+import { reportIncident, supportInfo } from './support';
 import { autoPrintCupLabels, getCupLabelSettings, previewCupLabels, printCupLabelTest, printOrderCupLabels, updateCupLabelSettings } from './cup-labels';
 import { createReturn, listReturns, returnableItems } from './repos/returns';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
@@ -230,6 +231,10 @@ export function registerIpc(dbPath: string): void {
       returnable: (orderId: string) => returnableItems(orderId),
       list: (orderId: string) => listReturns(orderId),
       create: createReturn,
+    },
+    support: {
+      info: supportInfo,
+      report: reportIncident,
     },
     attendance: {
       employees: listAttendanceEmployees,

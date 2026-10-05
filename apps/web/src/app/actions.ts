@@ -431,3 +431,40 @@ export async function updateLead(id: string, patch: { status?: string; note?: st
   revalidatePath(`/admin/leads/${id}`);
   return { ok: true as const };
 }
+
+// ---------- Sự cố & hồ sơ nhà cung cấp ----------
+
+export async function updateIncident(id: string, patch: { status?: string; note?: string | null; public?: boolean; adminNote?: string | null; assignedTo?: string | null }) {
+  try {
+    await backend(`/admin/incidents/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error };
+  }
+  revalidatePath('/admin/incidents');
+  revalidatePath(`/admin/incidents/${id}`);
+  return { ok: true as const };
+}
+
+export interface ProviderProfileInput {
+  name: string;
+  phone: string;
+  zalo: string;
+  email: string;
+  address: string;
+  website: string;
+  facebook: string;
+  hours: string;
+}
+
+export async function saveProviderProfile(input: ProviderProfileInput) {
+  try {
+    await backend('/admin/provider-profile', { method: 'PUT', body: input });
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error, fields: e.ok ? {} : (e.fields ?? {}) };
+  }
+  // Landing page, cổng chủ shop đọc hồ sơ lúc dựng trang → làm mới để thấy ngay
+  revalidatePath('/', 'layout');
+  return { ok: true as const };
+}

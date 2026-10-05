@@ -2186,6 +2186,86 @@ describe('Khách đăng ký từ trang giới thiệu (leads)', () => {
   });
 });
 
+describe('Hồ sơ nhà cung cấp & báo cáo sự cố', () => {
+  let tenantId = '';
+  let owner = '';
+  let dev: { license: string; device: string };
+  let before0: any;
+  const call = (token: string, method: string, path: string, body?: unknown, device?: string) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(device ? { 'x-device-id': device } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
+  before(async () => {
+    before0 = (await api('GET', '/admin/provider-profile')).body;
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTSC', name: 'Shop Sự Cố', phone: '0911000111' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const device = randomUUID();
+    dev = { license: (await api('POST', '/pos/activate', { code, deviceId: device }, false)).body.token, device };
+    const email = `zzt-sc-${Date.now()}@example.com`;
+    const o = await api('POST', `/admin/tenants/${tenantId}/owners`, { email, name: 'Chủ SC' });
+    owner = (await call('', 'POST', '/portal/auth/login', { email, password: o.body.password })).body.token;
+  });
+
+  after(async () => {
+    // Trả hồ sơ nhà cung cấp về như trước khi chạy test
+    const { name, phone, zalo, email, address, website, facebook, hours } = before0;
+    await api('PUT', '/admin/provider-profile', { name, phone, zalo, email, address, website, facebook, hours });
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("DELETE FROM incidents WHERE tenant_id IN (SELECT id FROM tenants WHERE code LIKE 'ZZT%')");
+    } finally {
+      await db.end();
+    }
+  });
+
+  test('Admin sửa hồ sơ → /public/support đổi ngay (Zalo số → link); email sai → 400', async () => {
+    const r = await api('PUT', '/admin/provider-profile', { name: 'Mở Hàng', phone: '0909 123 456', zalo: '0909123456', email: 'hotro@mohang.vn', address: 'Q.1, TP.HCM', hours: '8:00 – 22:00' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const pub = (await fetch(base + '/public/support').then((x) => x.json())) as any;
+    assert.deepEqual([pub.phone, pub.zalo, pub.email, pub.hours], ['0909 123 456', 'https://zalo.me/84909123456', 'hotro@mohang.vn', '8:00 – 22:00']);
+    assert.equal((await api('PUT', '/admin/provider-profile', { email: 'khong-phai-email' })).status, 400);
+  });
+
+  test('chủ shop gửi sự cố ở cổng; app gửi kèm thông tin kỹ thuật; shop chỉ thấy sự cố của mình', async () => {
+    const a = await call(owner, 'POST', '/portal/incidents', { category: 'printer', severity: 'urgent', description: 'Máy in bill không in được từ sáng', contactPhone: '0911000111' });
+    assert.equal(a.status, 201, JSON.stringify(a.body));
+    assert.match(a.body.code, /^SC\d{6}-[A-HJ-NP-Z2-9]{4}$/);
+    assert.equal(a.body.support.phone, '0909 123 456');
+    const b = await call(dev.license, 'POST', '/pos/incidents', { category: 'sync', description: 'Đồng bộ báo lỗi liên tục', context: { appVersion: '0.1.0', lastError: 'ECONNRESET' } }, dev.device);
+    assert.equal(b.status, 201, JSON.stringify(b.body));
+    assert.equal((await call(owner, 'POST', '/portal/incidents', { category: 'printer', description: 'ab' })).status, 400);
+    const mine = (await call(owner, 'GET', '/portal/incidents')).body.rows as any[];
+    assert.deepEqual(mine.map((i) => i.category).sort(), ['printer', 'sync']);
+  });
+
+  test('Admin: danh sách (khẩn cấp lên đầu), đổi trạng thái + ghi chú; chủ shop chỉ thấy ghi chú công khai', async () => {
+    const list = (await api('GET', `/admin/incidents?tenantId=${tenantId}`)).body;
+    assert.equal(list.rows[0].severity, 'urgent');
+    assert.equal(list.rows[1].context.lastError, 'ECONNRESET');
+    assert.equal(list.rows[1].contactPhone, '0911000111'); // không ghi SĐT → lấy SĐT của shop
+    const id = list.rows[0].id;
+    assert.equal((await api('PATCH', `/admin/incidents/${id}`, { status: 'in_progress', note: 'Kỹ thuật đang gọi cho shop', public: true })).status, 200);
+    assert.equal((await api('PATCH', `/admin/incidents/${id}`, { note: 'Nghi dây USB lỏng', public: false })).status, 200);
+    assert.equal((await api('PATCH', `/admin/incidents/${id}`, { status: 'resolved', note: 'Đã thay dây USB, in bình thường', public: true })).status, 200);
+    const d = (await api('GET', `/admin/incidents/${id}`)).body;
+    assert.equal(d.status, 'resolved');
+    assert.ok(d.resolvedAt);
+    assert.equal(d.events.length, 3);
+    const mine = (await call(owner, 'GET', '/portal/incidents')).body.rows.find((i: any) => i.id === id);
+    assert.equal(mine.status, 'resolved');
+    assert.deepEqual(mine.replies.map((r: any) => r.note), ['Đã thay dây USB, in bình thường', 'Kỹ thuật đang gọi cho shop']);
+  });
+
+  test('một shop gửi quá 10 sự cố / giờ → 429', async () => {
+    for (let i = 0; i < 8; i++) await call(owner, 'POST', '/portal/incidents', { category: 'other', description: `Thử gửi nhiều lần ${i}` });
+    assert.equal((await call(owner, 'POST', '/portal/incidents', { category: 'other', description: 'Lần thứ 11' })).status, 429);
+  });
+});
+
 describe('Gọi món QR tại bàn (bước I1+)', () => {
   let tenantId = '';
   const devs: { license: string; device: string }[] = [];

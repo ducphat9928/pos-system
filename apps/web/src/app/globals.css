@@ -1123,3 +1123,135 @@ a.row-link {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* ---------- Trang lỗi chung (components/SupportErrorView.tsx) ---------- */
+.support-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 32px 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+}
+.support-error > svg {
+  color: #d97706;
+}
+.support-error h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.support-error p {
+  margin: 0;
+  color: var(--text-muted, #64748b);
+}
+.support-error code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+.support-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.support-error__contact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  font-size: 14px;
+}
+.support-error__contact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.support-error__contact span {
+  color: var(--text-muted, #64748b);
+}
+
+/* ---------- Hỗ trợ (portal/(app)/support) & Sự cố (admin/incidents) ---------- */
+.support-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+.support-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+}
+.support-contact a,
+.support-contact span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.support-contact__big {
+  font-size: 22px;
+  font-weight: 800;
+}
+.incident-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.incident-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.incident-list li:last-child {
+  border-bottom: 0;
+}
+.incident-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.incident-list p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.incident-list__reply {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--primary);
+  border-radius: 6px;
+  background: var(--primary-soft);
+  font-size: 13.5px;
+}
+.incident-context {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+@media (max-width: 900px) {
+  .support-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,10 +3,12 @@ import { KeyRound, Server, ShieldX } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { Alert, BrandMark, Button, Field, Input, Stack } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
+import { SupportLine, useSupportInfo } from '../settings/SupportCard';
 import './license.css';
 
 /** Màn chặn khi máy chưa kích hoạt hoặc đã bị thu hồi. */
 export function ActivationScreen() {
+  const support = useSupportInfo();
   const { license, activate } = useLicense();
   const [code, setCode] = useState('');
   const [server, setServer] = useState(license?.serverUrl ?? '');
@@ -100,6 +102,7 @@ export function ActivationScreen() {
               Kích hoạt không được? Xuất log gửi hỗ trợ
             </button>
           )}
+          {error && <SupportLine support={support} />}
         </Stack>
       </form>
     </div>

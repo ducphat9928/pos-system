@@ -1734,3 +1734,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Chân trang: thông tin liên hệ (hồ sơ nhà cung cấp) */
+.site-footer__col a,
+.site-footer__info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.site-footer__info {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.lead-form__error a {
+  color: #dc2626;
+  font-weight: 700;
+  text-decoration: underline;
+}

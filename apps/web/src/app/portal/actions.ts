@@ -141,3 +141,25 @@ export async function reopenPayslip(month: string, employeeId: string) {
 export async function setPayslipPaid(id: string, paid: boolean) {
   return payrollCall(`/portal/payslips/${encodeURIComponent(id)}/paid`, 'POST', { paid });
 }
+
+// ---------- Hỗ trợ: báo cáo sự cố (modules/incidents.ts) ----------
+
+export interface IncidentInput {
+  category: string;
+  severity: 'low' | 'normal' | 'urgent';
+  description: string;
+  contactName: string | null;
+  contactPhone: string | null;
+  context: Record<string, unknown>;
+}
+
+export async function reportIncident(input: IncidentInput): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  try {
+    const r = await portalBackend<{ code: string }>('/portal/incidents', { method: 'POST', body: input });
+    revalidatePath('/portal/support');
+    return { ok: true, code: r.code };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}

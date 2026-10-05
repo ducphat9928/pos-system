@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarOff, FileText, Inbox, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
+import { Building2, CalendarOff, FileText, Inbox, LayoutDashboard, LifeBuoy, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
@@ -12,6 +12,7 @@ import { logout } from '../actions';
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/overview', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/admin/leads', label: 'Khách đăng ký', icon: Inbox },
+  { href: '/admin/incidents', label: 'Sự cố', icon: LifeBuoy },
   { href: '/admin/tenants', label: 'Cửa hàng', icon: Store },
   { href: '/admin/devices', label: 'Thiết bị', icon: Printer },
   { href: '/admin/invoices', label: 'Hoá đơn', icon: FileText },
@@ -21,6 +22,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/holidays', label: 'Kỳ nghỉ', icon: CalendarOff },
   { href: '/admin/users', label: 'Tài khoản', icon: Users },
   { href: '/admin/integrations', label: 'Tích hợp', icon: Plug },
+  { href: '/admin/profile', label: 'Hồ sơ nhà cung cấp', icon: Building2 },
 ];
 
 const ROLE_LABEL = { super_admin: 'Quản trị', technician: 'Kỹ thuật viên' } as const;
