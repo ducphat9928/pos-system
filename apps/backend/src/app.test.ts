@@ -1741,6 +1741,46 @@ describe('API công khai', () => {
   });
 });
 
+describe('Nhập kho thiết bị theo số lượng (chưa có serial)', () => {
+  let modelId = '';
+
+  before(async () => {
+    modelId = (await api('POST', '/admin/device-models', { type: 'cash_drawer', brand: 'ZZT Két', model: `K-${randomUUID().slice(0, 6)}`, costPrice: 400000 })).body.id;
+  });
+
+  test('nhập 3 máy theo số lượng → 3 mã tạm KSN- khác nhau, tồn kho tăng 3', async () => {
+    const r = await api('POST', '/admin/devices/bulk', { modelId, qty: 3, costPrice: 420000 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.created, 3);
+    const list = (await api('GET', `/admin/devices?modelId=${modelId}`)).body as any[];
+    assert.equal(list.length, 3);
+    assert.equal(new Set(list.map((d) => d.serial)).size, 3);
+    for (const d of list) {
+      assert.match(d.serial, /^KSN-\d{6}-[A-HJ-NP-Z2-9]{5}$/);
+      assert.equal(d.costPrice, 420000);
+    }
+    const m = ((await api('GET', '/admin/device-models?type=cash_drawer')).body as any[]).find((x) => x.id === modelId);
+    assert.equal(m.inStock, 3);
+  });
+
+  test('gửi cả serial lẫn số lượng / không gửi gì → 400', async () => {
+    assert.equal((await api('POST', '/admin/devices/bulk', { modelId, qty: 1, serials: ['ZZABC123'] })).status, 400);
+    assert.equal((await api('POST', '/admin/devices/bulk', { modelId })).status, 400);
+  });
+
+  test('đổi mã tạm sang serial thật; trùng serial → 409; serial thật không được bắt đầu KSN-', async () => {
+    const [a, b] = (await api('GET', `/admin/devices?modelId=${modelId}`)).body as any[];
+    const real = `ZZREAL${Date.now()}`;
+    const r = await api('PATCH', `/admin/devices/${a.id}/serial`, { serial: real.toLowerCase() });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.serial, real);
+    assert.equal((await api('PATCH', `/admin/devices/${b.id}/serial`, { serial: real })).status, 409);
+    assert.equal((await api('PATCH', `/admin/devices/${b.id}/serial`, { serial: 'KSN-111111-AAAAA' })).status, 400);
+    const ev = (await api('GET', `/admin/devices/${a.id}`)).body.events as any[];
+    assert.ok(ev.some((e) => e.note === `Đổi serial ${a.serial} → ${real}`));
+  });
+});
+
 describe('Danh mục thiết bị & vật tư (giấy in, tem, phụ kiện)', () => {
   let tenantId = '';
   let paperId = '';

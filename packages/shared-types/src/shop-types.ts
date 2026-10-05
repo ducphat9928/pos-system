@@ -236,3 +236,9 @@ export function suggestSetup(
 }
 
 export const quoteHardwareTotal = (items: QuoteItem[]) => items.reduce((s, i) => s + i.qty * i.unitPrice, 0);
+
+// ---------- Máy nhập kho theo số lượng (chưa có serial) ----------
+
+/** Mã tạm cấp cho máy nhập theo số lượng — đổi sang serial thật khi lắp / bán (PATCH /admin/devices/:id/serial). */
+export const TEMP_SERIAL_PREFIX = 'KSN-';
+export const isTempSerial = (serial: string) => serial.startsWith(TEMP_SERIAL_PREFIX);

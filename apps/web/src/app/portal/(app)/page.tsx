@@ -3,6 +3,7 @@ import { Alert, Badge, Card, PageHeader, VietQrImage } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { portalBackend } from '@/lib/portal';
 import { CYCLE_LABEL, DEVICE_STATUS, DEVICE_TYPE, TENANT_STATUS, type DeviceStatus, type DeviceType, type TenantStatus } from '@/lib/types';
+import { SerialText } from '@/components/SerialText';
 
 export const metadata: Metadata = { title: 'Tổng quan cửa hàng' };
 
@@ -168,7 +169,7 @@ export default async function PortalHome() {
                   <span>
                     {d.brand} {d.model} <span className="muted">· {DEVICE_TYPE[d.type]}</span>
                     <div className="mono muted" style={{ fontSize: 12 }}>
-                      SN {d.serial}
+                      SN <SerialText serial={d.serial} />
                     </div>
                   </span>
                   <span className={wl !== null && wl >= 0 && wl <= 30 ? 'text-danger' : 'muted'} style={{ fontSize: 12.5 }}>

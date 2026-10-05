@@ -313,8 +313,19 @@ export async function sellSupplies(tenantId: string, items: { modelId: string; q
   );
 }
 
-export async function stockDevices(modelId: string, serials: string[], note: string) {
-  return devCall<{ created: number }>('/admin/devices/bulk', 'POST', { modelId, serials, note }, ['/admin/devices/models']);
+/** Nhập kho máy: theo danh sách serial, hoặc theo số lượng (backend cấp mã tạm KSN-…, điền serial thật sau). */
+export async function stockDevices(modelId: string, input: { serials: string[] } | { qty: number }, costPrice: number | null, note: string) {
+  return devCall<{ created: number }>(
+    '/admin/devices/bulk',
+    'POST',
+    { modelId, ...input, ...(costPrice !== null ? { costPrice } : {}), note },
+    ['/admin/devices/models'],
+  );
+}
+
+/** Đổi mã tạm / serial nhập sai sang serial thật. */
+export async function setDeviceSerial(id: string, serial: string) {
+  return devCall<{ serial: string }>(`/admin/devices/${encodeURIComponent(id)}/serial`, 'PATCH', { serial }, [`/admin/devices/${id}`, '/tech']);
 }
 
 export async function sellDevices(tenantId: string, items: { deviceId: string; price: number }[], createInvoice: boolean, note: string) {

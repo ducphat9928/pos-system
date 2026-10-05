@@ -8,6 +8,7 @@ import { DEVICE_STATUS, type Device, type DeviceModel, type SupplyMove } from '@
 import { SellDevicesButton } from '../../devices/DeviceControls';
 import { ModelThumb } from '../../devices/models/ModelControls';
 import { SellSuppliesButton } from '../../devices/SupplyControls';
+import { SerialText } from '@/components/SerialText';
 
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
@@ -52,7 +53,7 @@ export function TenantDevicesCard({ tenantId, devices, stock, models, supplies }
                   {m && <ModelThumb model={m} size={30} />}
                   <span>
                     <Link href={`/admin/devices/${d.id}`} className="mono">
-                      {d.serial}
+                      <SerialText serial={d.serial} />
                     </Link>{' '}
                     <span className="muted">
                       {d.brand} {d.model}

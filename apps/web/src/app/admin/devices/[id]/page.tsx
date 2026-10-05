@@ -7,6 +7,8 @@ import { backend, BackendError } from '@/lib/backend';
 import { DEVICE_EVENT, DEVICE_STATUS, DEVICE_TYPE, INVOICE_STATUS, type Device, type DeviceDetail } from '@/lib/types';
 import { PhotoStrip, PhotoUploadButton } from '@/components/DevicePhotos';
 import { DeviceActions } from './DeviceActions';
+import { EditSerialButton } from '../DeviceControls';
+import { SerialText } from '@/components/SerialText';
 
 export const metadata: Metadata = { title: 'Chi tiết thiết bị' };
 
@@ -43,12 +45,16 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>
-            <span className="mono">{d.serial}</span> <Badge tone={st.tone}>{st.label}</Badge>
+            <span className="mono">
+              <SerialText serial={d.serial} />
+            </span>{' '}
+            <Badge tone={st.tone}>{st.label}</Badge>
           </span>
         }
         subtitle={`${d.brand} ${d.model} · ${DEVICE_TYPE[d.type]}`}
         actions={
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <EditSerialButton device={d} />
             <PhotoUploadButton deviceId={d.id} />
             <DeviceActions device={d} stock={stock.filter((s) => s.id !== d.id)} />
           </div>
