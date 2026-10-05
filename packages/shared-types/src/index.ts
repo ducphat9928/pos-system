@@ -10,6 +10,7 @@ export * from './banks.js';
 export * from './vietqr.js';
 export * from './license-phase.js';
 export * from './money-words.js';
+export * from './voice-clips.js';
 export * from './display.js';
 export * from './brand.js';
 export * from './shop-types.js';

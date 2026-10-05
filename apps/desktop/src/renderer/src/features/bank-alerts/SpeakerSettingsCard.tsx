@@ -4,16 +4,17 @@ import type { BankFeedStatus } from '@shared/ipc';
 import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Select, Stack } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
-import { announce, getSpeakerPrefs, isVietnamese, loadVoices, setSpeakerPrefs, type SpeakerPrefs } from '../../lib/speech';
+import { bankVoiceClips } from '@pos/shared-types';
+import { announceMoney, getSpeakerPrefs, isVietnamese, loadVoices, setSpeakerPrefs, type AnnounceResult, type SpeakerPrefs } from '../../lib/speech';
 
-const SAMPLE = 'Đã nhận một trăm năm mươi nghìn đồng';
+const SAMPLE = bankVoiceClips(150_000);
 
 /** Cài đặt loa đọc tiền + trạng thái webhook ngân hàng (theo từng máy). */
 export function SpeakerSettingsCard() {
   const [prefs, setPrefs] = useState<SpeakerPrefs>(getSpeakerPrefs);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [feed, setFeed] = useState<BankFeedStatus | null>(null);
-  const [tested, setTested] = useState<'voice' | 'chime' | 'off' | null>(null);
+  const [tested, setTested] = useState<AnnounceResult | null>(null);
   const tts = useFeature('tts');
   const bankWebhook = useFeature('bankWebhook');
 
@@ -32,6 +33,8 @@ export function SpeakerSettingsCard() {
   };
 
   const viVoices = voices.filter(isVietnamese);
+  // Giọng nữ có sẵn: đoạn âm thu sẵn, không chỉnh được tốc độ / độ cao (chỉ áp cho giọng Windows)
+  const builtin = !viVoices.some((v) => v.voiceURI === prefs.voiceURI);
 
   return (
     <Card
@@ -42,7 +45,7 @@ export function SpeakerSettingsCard() {
       }
       description="Tiền khách chuyển vào tài khoản bán hàng → đọc “Đã nhận … đồng” và tự xác nhận đơn"
       actions={
-        <Button size="sm" icon={Volume2} disabled={!tts} onClick={() => void announce(SAMPLE, { ...prefs, enabled: true }).then(setTested)}>
+        <Button size="sm" icon={Volume2} disabled={!tts} onClick={() => void announceMoney(SAMPLE, { ...prefs, enabled: true }).then(setTested)}>
           Đọc thử
         </Button>
       }
@@ -76,10 +79,10 @@ export function SpeakerSettingsCard() {
         <FormGrid>
           <Field label="Giọng đọc">
             <Select value={prefs.voiceURI} onChange={(e) => update({ voiceURI: e.target.value })} disabled={!prefs.enabled || !tts}>
-              <option value="">Tự chọn giọng tiếng Việt</option>
+              <option value="">Giọng nữ có sẵn (khuyên dùng)</option>
               {viVoices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name}
+                  Windows · {v.name}
                 </option>
               ))}
             </Select>
@@ -92,14 +95,14 @@ export function SpeakerSettingsCard() {
             </Select>
           </Field>
           <Field label="Tốc độ đọc">
-            <Select value={String(prefs.rate)} onChange={(e) => update({ rate: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>
+            <Select value={String(prefs.rate)} onChange={(e) => update({ rate: Number(e.target.value) })} disabled={!prefs.enabled || !tts || builtin}>
               <option value="0.8">Chậm</option>
               <option value="1">Bình thường</option>
               <option value="1.2">Nhanh</option>
             </Select>
           </Field>
           <Field label="Độ cao giọng">
-            <Select value={String(prefs.pitch)} onChange={(e) => update({ pitch: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>
+            <Select value={String(prefs.pitch)} onChange={(e) => update({ pitch: Number(e.target.value) })} disabled={!prefs.enabled || !tts || builtin}>
               <option value="0.8">Trầm</option>
               <option value="1">Bình thường</option>
               <option value="1.3">Cao</option>
@@ -108,9 +111,10 @@ export function SpeakerSettingsCard() {
           </Field>
         </FormGrid>
         {voices.length > 0 && viVoices.length === 0 && (
-          <Alert tone="warning">
-            Máy chưa có giọng đọc tiếng Việt nên chỉ phát tiếng “ting ting”. Cài thêm: Windows Settings → Time &amp; language → Language &amp; region → Add a language →
-            Tiếng Việt (chọn “Text-to-speech”), rồi khởi động lại ứng dụng.
+          <Alert tone="info">
+            Báo tiền đọc bằng giọng nữ có sẵn của ứng dụng. Riêng thông báo khách gọi món (“Bàn 5 gọi món”) cần giọng đọc tiếng Việt của Windows — máy chưa có nên
+            chỉ phát tiếng “ting ting”. Cài thêm: Windows Settings → Time &amp; language → Language &amp; region → Add a language → Tiếng Việt (chọn “Text-to-speech”),
+            rồi khởi động lại ứng dụng.
           </Alert>
         )}
         {tested === 'chime' && viVoices.length > 0 && <Alert tone="warning">Giọng đã chọn không phải tiếng Việt — chỉ phát tiếng “ting ting”.</Alert>}
