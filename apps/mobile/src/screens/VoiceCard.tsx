@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BatteryCharging, Rocket, Volume2 } from 'lucide-react';
-import { Alert, Badge, Button, Card, Checkbox, Field, Select, Stack, useToast } from '@pos/ui';
+import { Badge, Button, Card, Checkbox, Field, Select, Stack, useToast } from '@pos/ui';
 import { bankVoiceClips } from '@pos/shared-types';
 import { playClips } from '@pos/ui/voice';
 import { isNative, PosPush, type PosPushStatus } from '../native';
@@ -19,7 +19,10 @@ function autostartGuide(m: string): string {
   return 'Trong thông tin ứng dụng Mở Hàng: cho phép chạy nền, không giới hạn pin.';
 }
 
-/** Tab Thêm: loa đọc "Đã nhận … đồng" khi khách chuyển khoản; bản APK đọc cả khi tắt màn hình. */
+/**
+ * Tab Thêm: loa đọc "Đã nhận … đồng" khi khách chuyển khoản; bản APK đọc cả khi tắt màn hình.
+ * Kết nối ngân hàng là dịch vụ thêm (phí bên trung gian do shop trả) → gói chưa có thì ẩn thẻ, không nhắc nâng gói.
+ */
 export function VoiceCard() {
   const toast = useToast();
   const tts = useFeature('tts');
@@ -48,6 +51,8 @@ export function VoiceCard() {
     setVoicePrefs(next);
   };
 
+  if (!tts) return null;
+
   const run = (fn: () => Promise<unknown>) => () => void fn().catch((err: Error) => toast.error(err.message));
 
   return (
@@ -64,7 +69,6 @@ export function VoiceCard() {
       }
     >
       <Stack gap={10}>
-        {!tts && <Alert tone="info">Gói hiện tại chưa có loa đọc tiền — có ở gói Bán lẻ Nâng cao.</Alert>}
         <Checkbox checked={prefs.enabled && tts} disabled={!tts} onChange={(enabled) => update({ enabled })} label="Đọc “Đã nhận … đồng” khi khách chuyển khoản" />
         <Field label="Âm lượng">
           <Select value={String(prefs.volume)} onChange={(e) => update({ volume: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>

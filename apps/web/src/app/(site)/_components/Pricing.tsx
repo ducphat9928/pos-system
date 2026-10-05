@@ -1,16 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarCheck, Check, Gift, Lock, ReceiptText, ShieldCheck, Store, Utensils } from 'lucide-react';
+import { CalendarCheck, Check, Gift, Landmark, Lock, ReceiptText, ShieldCheck, Store, Utensils } from 'lucide-react';
 import { formatVnd } from '@pos/ui/utils';
 import type { PublicPlan } from '../_data';
 
 type Cycle = 'monthly' | 'semiannual' | 'yearly';
 
-// Chỉ liệt kê tính năng đã có trong app (KDS, định lượng, hoa hồng, Zalo OA chưa làm → không quảng cáo)
+// Chỉ liệt kê tính năng đã có trong app (KDS, định lượng, hoa hồng, Zalo OA chưa làm → không quảng cáo).
+// Kết nối ngân hàng (bankWebhook, tts) là dịch vụ thêm có phí bên thứ ba → ghi riêng dưới bảng giá, không tính vào gói.
 const FEATURE_TEXT: Record<string, string> = {
-  bankWebhook: 'Tiền về tự xác nhận đơn',
-  tts: 'Loa đọc tiền chuyển khoản',
   serialTracking: 'Quản lý Serial / IMEI, bảo hành',
   batchExpiry: 'Lô / hạn dùng',
   tableMap: 'Sơ đồ bàn / phòng',
@@ -143,6 +142,10 @@ export function Pricing({ plans }: { plans: PublicPlan[] }) {
         })}
       </div>
 
+      <p className="pricing__fine">
+        <Landmark size={16} /> Dịch vụ thêm: kết nối tài khoản ngân hàng để tiền về là đơn tự xác nhận, máy bán hàng đọc “Đã nhận … đồng” — phí đơn vị kết nối
+        ngân hàng do cửa hàng trả trực tiếp, liên hệ để được cài. Chưa cần thì dùng loa thanh toán miễn phí của ngân hàng.
+      </p>
       <p className="pricing__fine">
         <ShieldCheck size={16} /> Không phí khởi tạo · quá hạn vẫn có 3 ngày ân hạn · dữ liệu luôn thuộc về shop, được bảo lưu 12 tháng khi tạm nghỉ — xuất Excel bất cứ lúc nào.
       </p>

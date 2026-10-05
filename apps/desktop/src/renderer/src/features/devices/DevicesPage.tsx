@@ -21,6 +21,9 @@ import './devices.css';
 export function DevicesPage() {
   const { settings: shop } = useShopSettings();
   const kitchenPrint = useFeature('kitchenPrint');
+  // Kết nối ngân hàng là dịch vụ thêm — shop chưa có thì ẩn hẳn thẻ loa, không nhắc nâng gói
+  const bankWebhook = useFeature('bankWebhook');
+  const tts = useFeature('tts');
   const [s, setS] = useState<CounterDeviceSettings | null>(null);
 
   useEffect(() => {
@@ -33,7 +36,7 @@ export function DevicesPage() {
       <Stack gap={20}>
         {shop && <PrinterSettingsCard shop={shop} />}
         {s && <CashDrawerCard settings={s} onChange={setS} />}
-        <SpeakerSettingsCard />
+        {(bankWebhook || tts) && <SpeakerSettingsCard />}
         {s && <CustomerScreenCard settings={s} onChange={setS} />}
         <QrBoxesCard />
         {kitchenPrint && <KitchenPrinterCard />}

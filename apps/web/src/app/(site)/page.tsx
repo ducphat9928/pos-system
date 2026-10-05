@@ -38,7 +38,7 @@ const NEEDS = [
 const REASONS = [
   { icon: BadgeCheck, title: 'Không phí khởi tạo', text: 'Không tốn 1–2 triệu tiền “triển khai”. Tự cài trong 3 phút, hoặc kỹ thuật cài từ xa giúp bạn.' },
   { icon: ReceiptText, title: 'Đóng theo tháng', text: 'Shop mới mở không phải bỏ cục tiền lớn. Đóng năm được tặng 2 tháng.' },
-  { icon: QrCode, title: 'VietQR đúng số tiền', text: 'Mã QR tạo theo từng đơn. Gói Nâng cao: tiền về là đơn tự xác nhận, loa đọc “Đã nhận … đồng”.' },
+  { icon: QrCode, title: 'VietQR đúng số tiền', text: 'Mã QR tạo theo từng đơn, hiện trên màn hình hoặc in trên bill. Dùng kèm loa thanh toán của ngân hàng để nghe báo tiền về.' },
   { icon: WifiOff, title: 'Mất mạng vẫn bán', text: 'Dữ liệu nằm ngay trên máy bán hàng, có mạng lại tự đồng bộ lên cloud. Không bao giờ phải dừng bán.' },
   { icon: Smartphone, title: 'Bán trên mọi thiết bị', text: 'Máy tính tiền, điện thoại, máy POS cầm tay — cùng một kho hàng, cùng một sổ sách.' },
   { icon: Database, title: 'Dữ liệu là của bạn', text: 'Ngưng dùng vẫn được bảo lưu dữ liệu trên cloud 12 tháng, xuất Excel bất cứ lúc nào. Quá hạn vẫn có 3 ngày ân hạn.' },
@@ -69,7 +69,7 @@ const COMPARE = [
   { label: 'Phí khởi tạo, triển khai', us: '0đ — tự cài 3 phút hoặc kỹ thuật cài từ xa miễn phí', them: 'Thường 1–2 triệu đồng tiền “triển khai”' },
   { label: 'Gói rẻ nhất', us: 'Đã đủ in bill K80, VietQR, quản lý kho, báo cáo lãi / lỗ', them: 'Hay bị cắt bớt tính năng, phải lên gói đắt mới đủ dùng' },
   { label: 'Khi mất mạng', us: 'Vẫn bán bình thường, có mạng lại tự đồng bộ', them: 'Nhiều phần mềm chạy trên web — mất mạng là dừng bán' },
-  { label: 'Nhận chuyển khoản', us: 'Mã QR đúng số tiền từng đơn; gói Nâng cao tiền về tự xác nhận, loa đọc số tiền', them: 'QR cố định, thu ngân phải mở app ngân hàng dò từng giao dịch' },
+  { label: 'Nhận chuyển khoản', us: 'Mã QR đúng số tiền từng đơn, hiện trên màn hình khách hoặc in trên bill', them: 'QR cố định, thu ngân phải mở app ngân hàng dò từng giao dịch' },
   { label: 'Chấm công, tính lương', us: 'Có sẵn trong gói Bán lẻ Nâng cao và F&B / Spa Chuyên nghiệp', them: 'Thường là tiện ích mua thêm hoặc phải dùng phần mềm khác' },
   { label: 'Ràng buộc hợp đồng', us: 'Không — đóng theo tháng, ngưng lúc nào cũng được', them: 'Hay yêu cầu đóng tối thiểu 6–12 tháng' },
   { label: 'Khi ngưng dùng', us: 'Bảo lưu dữ liệu trên cloud 12 tháng, báo trước khi xoá; xuất Excel bất cứ lúc nào', them: 'Có nơi khoá luôn dữ liệu khi hết hạn' },

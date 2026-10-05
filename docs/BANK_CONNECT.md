@@ -1,6 +1,8 @@
 # Kết nối tài khoản ngân hàng của shop — tự biết khách đã chuyển khoản
 
-Dành cho: nhân viên triển khai / hỗ trợ khi cài cho shop. Tính năng có ở gói **Bán lẻ Nâng cao** (cờ `bankWebhook`, kèm loa đọc tiền `tts`).
+Dành cho: nhân viên triển khai / hỗ trợ khi cài cho shop.
+
+**Dịch vụ thêm, không nằm trong giá gói** (landing page ghi là dịch vụ thêm): phí SePay do **shop đăng ký và trả trực tiếp**. Gói của shop phải bật cờ `bankWebhook` (tự xác nhận đơn) và `tts` (loa đọc tiền) — Admin → Gói cước. Shop không dùng dịch vụ này: hướng dẫn dùng **loa thanh toán miễn phí của ngân hàng** (vd loa MB cho tài khoản hộ kinh doanh) và bấm **"Đã nhận tiền"** trên POS; app ẩn thẻ loa khi gói không có hai cờ trên.
 
 ## Cách hoạt động
 
