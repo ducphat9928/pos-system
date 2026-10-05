@@ -13,6 +13,7 @@ import { ReportScreen } from './screens/ReportScreen';
 import { SalesScreen } from './screens/SalesScreen';
 import { ApkUpdateGate } from './components/ApkUpdate';
 import { rememberedServer, takeZaloParams } from './zalo';
+import { useBankVoice } from './voice';
 
 /** Vừa quay về từ Zalo (?zalo_ticket= / zalo_error / zalo_linked) — đọc một lần lúc mở trang. */
 const zaloReturn = takeZaloParams();
@@ -100,6 +101,7 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
   const [tab, setTab] = useState<Tab>('sell');
   const [settings, setSettings] = useState<ShopSettings | null>(null);
   const [user, setUser] = useState<PosUser | null>(null);
+  useBankVoice();
 
   useEffect(() => {
     void pos.license.user().then(setUser);

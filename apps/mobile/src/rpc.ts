@@ -35,6 +35,8 @@ export interface MobileApi {
     info(): Promise<{ version: string; deviceId: string }>;
     /** Xuất nguyên file SQLite (sao lưu). */
     exportDb(): Promise<Uint8Array>;
+    /** Token Firebase của máy (bản APK) → máy chủ đánh thức máy đọc loa báo tiền khi app chạy nền. */
+    registerPush(token: string | null): Promise<void>;
   };
 }
 
@@ -51,7 +53,7 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   reports: ['sales', 'day'],
   returns: ['returnable', 'list', 'create'],
   license: ['get', 'login', 'logout', 'user', 'zaloLoginUrl', 'zaloRedeem', 'zaloLinkUrl', 'zaloLinkStatus', 'zaloUnlink', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
-  app: ['info', 'exportDb'],
+  app: ['info', 'exportDb', 'registerPush'],
 };
 
 export type WorkerRequest = { id: number; group: string; fn: string; args: unknown[] };

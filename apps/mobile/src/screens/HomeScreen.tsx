@@ -9,6 +9,7 @@ import { IosInstallHint } from '../components/IosInstallHint';
 import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
+import { VoiceCard } from './VoiceCard';
 import { isNative } from '../native';
 
 type Active = Extract<LicenseState, { status: 'active' }>;
@@ -120,6 +121,8 @@ export function HomeScreen({
         </Card>
 
         {user && <ZaloLinkCard serverUrl={license.serverUrl} />}
+
+        <VoiceCard />
 
         {isNative && <PrinterCard settings={settings} />}
 

@@ -25,6 +25,7 @@ import {
   getLicenseState,
   login,
   logout,
+  posRequest,
   refreshLicense,
   renew,
   startLicenseAutoRefresh,
@@ -119,6 +120,9 @@ const handlers: Handlers = {
   app: {
     info: () => ({ version: __APP_VERSION__, deviceId: getDeviceId() }),
     exportDb: () => exportDatabaseFile(DB_PATH),
+    registerPush: async (token: string | null) => {
+      await posRequest('POST', '/pos/push-token', { token });
+    },
   },
 };
 

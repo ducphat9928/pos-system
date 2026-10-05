@@ -94,6 +94,8 @@ capacitor-cordova-android-plugins
 
 # Copied web assets
 app/src/main/assets/public
+# Đoạn âm loa báo tiền — build-apk.mjs chép từ packages/ui/src/voice/clips
+app/src/main/assets/voice
 
 # Generated Config files
 app/src/main/assets/capacitor.config.json
