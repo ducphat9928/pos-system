@@ -3,7 +3,7 @@ import { Landmark, QrCode, Save, Store } from 'lucide-react';
 import { BANKS, findBank } from '@pos/shared-types';
 import type { ShopSettings } from '@shared/ipc';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
-import { DigitsInput, PhoneInput, useHotkeys } from '@pos/ui';
+import { PhoneInput, useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
@@ -119,7 +119,14 @@ export function SettingsPage() {
                 </Select>
               </Field>
               <Field label="Số tài khoản" error={form.bankAccountNo ? qrError : null}>
-                <DigitsInput className="mono" maxLength={20} value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value)} />
+                {/* Số tài khoản: chữ số và chữ cái (tài khoản ảo / định danh — VietQR cho phép), bỏ dấu cách / ký tự lạ */}
+                <Input
+                  className="mono"
+                  maxLength={19}
+                  autoComplete="off"
+                  value={form.bankAccountNo}
+                  onChange={(e) => set('bankAccountNo', e.target.value.replace(/[^0-9A-Za-z]/g, ''))}
+                />
               </Field>
               <Field label="Tên chủ tài khoản" hint="Tự chuyển IN HOA không dấu khi lưu">
                 <Input value={form.bankAccountName} placeholder="VD: NGUYEN VAN A" onChange={(e) => set('bankAccountName', e.target.value)} />

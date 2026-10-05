@@ -14,6 +14,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { optionalPhone } from '../http/validate.js';
 import { signOwnerToken, verifyOwnerToken, type OwnerClaims } from '../auth/jwt.js';
 import { hashPassword, tempPassword, verifyPassword } from '../auth/password.js';
 import { paymentInfo } from '../billing/service.js';
@@ -303,7 +304,7 @@ portalRouter.post(
       .object({
         email: z.email('Email không hợp lệ'),
         name: z.string().trim().min(1, 'Nhập tên').max(120),
-        phone: z.string().trim().max(20).nullish(),
+        phone: optionalPhone,
       })
       .parse(req.body);
     const dup = await pool.query('SELECT 1 FROM tenant_users WHERE lower(email) = lower($1)', [b.email]);
@@ -380,7 +381,7 @@ ownerAdminRouter.post(
       .object({
         email: z.email('Email không hợp lệ'),
         name: z.string().trim().min(1, 'Nhập tên').max(120),
-        phone: z.string().trim().max(20).nullish(),
+        phone: optionalPhone,
       })
       .parse(req.body);
     const password = tempPassword();

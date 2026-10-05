@@ -1,5 +1,5 @@
 import type { ShopSettings } from '@shared/ipc';
-import { findBank } from '@pos/shared-types';
+import { findBank, normalizePhone, phoneError } from '@pos/shared-types';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
 import { getDb, nowIso } from '../db/database';
 
@@ -31,7 +31,8 @@ export function getSettings(): ShopSettings {
 export function updateSettings(input: ShopSettings): ShopSettings {
   const s: ShopSettings = {
     shopName: input.shopName.trim(),
-    phone: input.phone.trim(),
+    // SĐT in trên bill: chỉ chữ số (bỏ dấu cách . - ( ), +84 → 0)
+    phone: input.phone.trim() ? normalizePhone(input.phone) : '',
     address: input.address.trim(),
     bankBin: input.bankBin.trim(),
     bankAccountNo: input.bankAccountNo.replace(/\s/g, ''),
@@ -39,6 +40,8 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     bankAccountName: sanitizeDescription(input.bankAccountName).toUpperCase().slice(0, 50),
     receiptFooter: input.receiptFooter.trim(),
   };
+  const phoneErr = phoneError(input.phone);
+  if (phoneErr) throw new Error(phoneErr);
   if (s.bankBin || s.bankAccountNo) {
     if (s.bankBin && !findBank(s.bankBin)) throw new Error('Ngân hàng không hợp lệ');
     const err = validateVietQr({ bankBin: s.bankBin, accountNo: s.bankAccountNo });
