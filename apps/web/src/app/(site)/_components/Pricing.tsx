@@ -112,7 +112,7 @@ export function Pricing({ plans }: { plans: PublicPlan[] }) {
                 {p.limits.maxStaff != null && (
                   <li>
                     <Check size={17} />
-                    {p.limits.maxStaff > 0 ? `Chủ shop + ${p.limits.maxStaff} tài khoản thu ngân` : '1 tài khoản (chủ shop tự bán)'}
+                    {p.limits.maxStaff > 0 ? `Chủ shop + ${p.limits.maxStaff} tài khoản thu ngân` : '1 tài khoản toàn quyền: bán hàng, kho, thu chi, báo cáo'}
                   </li>
                 )}
                 <li>

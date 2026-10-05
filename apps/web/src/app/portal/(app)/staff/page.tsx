@@ -27,7 +27,8 @@ export default async function StaffPage() {
         <PayrollUpsell />
       )}
       <StaffManager staff={staff} maxStaff={status.maxStaff} appUrl={`${webUrl}/app/`} />
-      <NetworksCard networks={networks} currentIp={await clientNetwork()} />
+      {/* Mạng cửa hàng chỉ để giới hạn thu ngân — gói 1 tài khoản (chưa có thu ngân) thì ẩn */}
+      {(status.maxStaff > 0 || staff.some((s) => s.role === 'cashier')) && <NetworksCard networks={networks} currentIp={await clientNetwork()} />}
     </div>
   );
 }
