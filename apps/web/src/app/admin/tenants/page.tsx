@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { SHOP_SCALES, SHOP_TYPES, type ShopType } from '@pos/shared-types';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
 import { backend } from '@/lib/backend';
+import { vnMonthStart } from '@/lib/month';
 import { CYCLE_LABEL, TENANT_STATUS, type DeviceModel, type Plan, type Tenant, type TenantStatus } from '@/lib/types';
 import { ClickableRow } from './ClickableRow';
 import { CreateTenantButton } from './CreateTenantButton';
@@ -13,23 +14,36 @@ export const metadata: Metadata = { title: 'Cửa hàng' };
 
 const dateFmt = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
-export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; type?: string }> }) {
-  const { status = '', search = '', type = '' } = await searchParams;
+/** Bộ lọc mở từ ô số liệu ở Tổng quan (?view=) — lọc thêm trên danh sách backend trả về. */
+const VIEWS = {
+  paying: { label: 'shop đang trả phí', match: (t: Tenant) => !!t.subscriptionId && ['active', 'overdue_grace', 'soft_locked'].includes(t.status) },
+  new: { label: 'shop mới tháng này', match: (t: Tenant) => Date.parse(t.createdAt) >= vnMonthStart() },
+} as const;
+
+export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; type?: string; view?: string }> }) {
+  const { status = '', search = '', type = '', view: viewKey = '' } = await searchParams;
+  const view = viewKey in VIEWS ? VIEWS[viewKey as keyof typeof VIEWS] : null;
   const qs = new URLSearchParams();
   if (status in TENANT_STATUS) qs.set('status', status);
   if (type in SHOP_TYPES) qs.set('shopType', type);
   if (search.trim()) qs.set('search', search.trim());
-  const [tenants, plans, models] = await Promise.all([
+  const [all, plans, models] = await Promise.all([
     backend<Tenant[]>(`/admin/tenants?${qs}`),
     backend<Plan[]>('/admin/plans'),
     backend<DeviceModel[]>('/admin/device-models'),
   ]);
-  const filtered = qs.size > 0;
+  const tenants = view ? all.filter(view.match) : all;
+  const filtered = qs.size > 0 || !!view;
 
   return (
     <div className="page">
       <PageHeader title="Cửa hàng" subtitle={`${tenants.length} cửa hàng${filtered ? ' (đang lọc)' : ''}`} actions={<CreateTenantButton plans={plans} models={models} />} />
       <TenantFilters status={status as TenantStatus | ''} shopType={type as ShopType | ''} search={search} />
+      {view && (
+        <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>
+          Chỉ hiện {view.label} (từ Tổng quan) · <Link href="/admin/tenants">Bỏ lọc</Link>
+        </p>
+      )}
 
       <TableWrap>
         {tenants.length === 0 ? (

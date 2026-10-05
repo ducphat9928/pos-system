@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { backend } from '@/lib/backend';
+import { vnMonthStart } from '@/lib/month';
 import { INVOICE_SOURCE, INVOICE_STATUS, type Invoice, type InvoiceStatus } from '@/lib/types';
 import { ClickableRow } from '../tenants/ClickableRow';
 import { StatusFilter } from './StatusFilter';
@@ -11,10 +12,13 @@ export const metadata: Metadata = { title: 'Hoá đơn' };
 
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status = '' } = await searchParams;
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string; month?: string }> }) {
+  const { status = '', month = '' } = await searchParams;
   const qs = status in INVOICE_STATUS ? `?status=${status}` : '';
-  const invoices = await backend<Invoice[]>(`/admin/invoices${qs}`);
+  const all = await backend<Invoice[]>(`/admin/invoices${qs}`);
+  // ?month=this (từ ô “Đã thu tháng này” ở Tổng quan): chỉ hoá đơn thanh toán xong trong tháng
+  const thisMonth = month === 'this';
+  const invoices = thisMonth ? all.filter((i) => i.paidAt && Date.parse(i.paidAt) >= vnMonthStart()) : all;
   const open = invoices.filter((i) => i.status === 'open');
   const outstanding = open.reduce((s, i) => s + i.total - i.paidAmount, 0);
 
@@ -25,10 +29,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         subtitle={`${open.length} hoá đơn chờ thanh toán · còn phải thu ${formatVnd(outstanding)}đ`}
         actions={<StatusFilter value={status as InvoiceStatus | ''} />}
       />
+      {thisMonth && (
+        <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>
+          Chỉ hiện hoá đơn thanh toán xong trong tháng này (từ Tổng quan) · <Link href="/admin/invoices">Bỏ lọc</Link>
+        </p>
+      )}
       <TableWrap>
         {invoices.length === 0 ? (
           <p className="muted" style={{ padding: 32, textAlign: 'center' }}>
-            Chưa có hoá đơn. Tạo bằng nút “Đăng ký / đổi gói” trong trang cửa hàng.
+            {thisMonth ? 'Tháng này chưa có hoá đơn nào thanh toán xong.' : 'Chưa có hoá đơn. Tạo bằng nút “Đăng ký / đổi gói” trong trang cửa hàng.'}
           </p>
         ) : (
           <table className="ui-table">
