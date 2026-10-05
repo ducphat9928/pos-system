@@ -132,6 +132,15 @@ export interface CheckoutInput {
   payment: CheckoutPayment;
 }
 
+/** Người đăng nhập máy này (POST /pos/login); máy kích hoạt bằng mã thì không có — coi như chủ shop. */
+export interface PosUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'cashier';
+  mustChangePassword: boolean;
+}
+
 /** Trạng thái license trên máy này (tính offline). */
 export type LicenseState =
   | { status: 'none'; serverUrl: string; deviceId: ID }
@@ -782,6 +791,12 @@ export interface PosApi {
     get(): Promise<LicenseState>;
     /** Kích hoạt bằng mã Admin cấp; serverUrl bỏ trống = dùng địa chỉ đã lưu. */
     activate(code: string, serverUrl?: string): Promise<LicenseState>;
+    /** Đăng nhập tài khoản chủ shop / thu ngân: máy chủ tự kích hoạt máy này (tính vào số máy của gói). */
+    login(email: string, password: string, serverUrl?: string): Promise<LicenseState>;
+    /** Bỏ license trên máy (dữ liệu bán hàng giữ nguyên, đơn chưa đồng bộ gửi sau khi đăng nhập lại). */
+    logout(): Promise<LicenseState>;
+    /** Người đang đăng nhập; null = máy kích hoạt bằng mã. */
+    user(): Promise<PosUser | null>;
     /** Lấy license mới nhất từ máy chủ (gói/hạn mới). Offline → giữ license cũ, báo lỗi. */
     refresh(): Promise<LicenseState>;
     /** Hoá đơn cước đang mở + bảng giá (cần mạng). */
@@ -905,7 +920,7 @@ export const IPC_CHANNELS = {
   cashbook: ['list', 'create', 'remove', 'summary'],
   sync: ['status', 'now'],
   bank: ['status', 'poke'],
-  license: ['get', 'activate', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
+  license: ['get', 'activate', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   update: ['state', 'check', 'installNow'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],

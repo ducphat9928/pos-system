@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Armchair, BarChart3, CalendarClock, MonitorSmartphone, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
+import {
+  Armchair,
+  BarChart3,
+  CalendarClock,
+  LogOut,
+  MonitorSmartphone,
+  Package,
+  ReceiptText,
+  Settings,
+  ShoppingCart,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
@@ -15,7 +27,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { DevicesPage } from './features/devices/DevicesPage';
 import { AttendancePage } from './features/attendance/AttendancePage';
 import { useHotkeys } from '@pos/ui';
-import { useFeature, useShopType } from './hooks/useLicense';
+import { useFeature, useIsOwner, useLicense, useShopType } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
@@ -33,6 +45,7 @@ export function App() {
   const qrOrder = useFeature('qrOrder');
   const payroll = useFeature('payroll');
   const shop = useShopType();
+  const isOwner = useIsOwner();
 
   // Quán cafe / quán ăn / nail (gói có sơ đồ bàn): mở app là vào thẳng sơ đồ bàn — chỉ lần đầu, không giành lại khi đang dùng
   const startPicked = useRef(false);
@@ -62,21 +75,31 @@ export function App() {
     // Gói F&B / Spa: sơ đồ bàn (Alt+7 để không đổi phím tắt quen thuộc của các trang khác)
     ...(tableMap ? [{ id: 'tables' as const, label: shop.seatLabel, icon: Armchair, shortcut: 'Alt+7' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
-    { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
+    // Thu ngân chỉ bán hàng: không sửa sản phẩm, không xem báo cáo (lãi, giá vốn), không đổi cài đặt / thiết bị
+    ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' }] : []),
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
-    { id: 'reports', label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' },
+    ...(isOwner ? [{ id: 'reports' as const, label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' }] : []),
     // Gói Pro (shop vừa / lớn): nhân viên chấm công bằng PIN
     ...(payroll ? [{ id: 'attendance' as const, label: 'Chấm công', icon: CalendarClock, shortcut: 'Alt+9' }] : []),
-    { id: 'devices', label: 'Thiết bị quầy', icon: MonitorSmartphone, shortcut: 'Alt+8' },
-    { id: 'settings', label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' },
+    ...(isOwner
+      ? [
+          { id: 'devices' as const, label: 'Thiết bị quầy', icon: MonitorSmartphone, shortcut: 'Alt+8' },
+          { id: 'settings' as const, label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' },
+        ]
+      : []),
   ];
+
+  // Đổi người đăng nhập (chủ shop → thu ngân) khi đang ở trang bị ẩn → về Bán hàng
+  useEffect(() => {
+    if (!nav.some((n) => n.id === page)) setPage('sales');
+  });
 
   const navigate = (id: Page) => (id === 'orders' ? openOrders() : setPage(id));
 
   useHotkeys(Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])));
 
   return (
-    <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName} banner={
+    <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName} footer={<UserBox />} banner={
         <>
           <ExpiryBanner />
           <UpdateBanner />
@@ -110,5 +133,31 @@ export function App() {
       <BankAlerts onOrdersChanged={refreshPending} />
       {tableMap && qrOrder && <QrDock onOrdersChanged={refreshPending} />}
     </AppShell>
+  );
+}
+
+const ROLE_LABEL = { owner: 'Chủ cửa hàng', cashier: 'Thu ngân' } as const;
+
+/** Người đăng nhập máy này + Đăng xuất; máy kích hoạt bằng mã thì không có người đăng nhập → ẩn. */
+function UserBox() {
+  const { user, logout } = useLicense();
+  if (!user) return null;
+  const confirmLogout = () => {
+    if (confirm(`Đăng xuất ${user.name} khỏi máy này? Dữ liệu bán hàng vẫn giữ trên máy.`)) void logout();
+  };
+  return (
+    <>
+      <div className="sidebar__user" title={`${user.name} · ${ROLE_LABEL[user.role]}`}>
+        <UserRound size={19} />
+        <div style={{ minWidth: 0 }}>
+          <div className="sidebar__user-name">{user.name}</div>
+          <div className="sidebar__user-role">{ROLE_LABEL[user.role]}</div>
+        </div>
+      </div>
+      <button className="sidebar__item" onClick={confirmLogout} title="Đăng xuất">
+        <LogOut size={19} />
+        <span>Đăng xuất</span>
+      </button>
+    </>
   );
 }

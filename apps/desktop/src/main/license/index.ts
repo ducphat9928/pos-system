@@ -1,7 +1,7 @@
 import { hostname, platform, release } from 'node:os';
 import { app } from 'electron';
 import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
-import type { LicenseState, PosBilling } from '@shared/ipc';
+import type { LicenseState, PosBilling, PosUser } from '@shared/ipc';
 import { daysUntil, licensePhase } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
 import { effectiveTime, offlineStatus } from './clock';
@@ -274,15 +274,9 @@ export async function activate(code: string, url?: string): Promise<LicenseState
   return getLicenseState();
 }
 
-/** Người đang đăng nhập máy này (app mobile); null = máy kích hoạt bằng mã. */
-export interface PosUser {
-  id: string;
-  name: string;
-  email: string;
-  role: 'owner' | 'cashier';
-  mustChangePassword: boolean;
-}
+export type { PosUser };
 
+/** Người đang đăng nhập máy này; null = máy kích hoạt bằng mã. */
 export function currentUser(): PosUser | null {
   const raw = getSetting(K.user);
   return raw ? (JSON.parse(raw) as PosUser) : null;
