@@ -1,6 +1,6 @@
 'use client';
 
-import { Field, FormGrid, Input, Select, Textarea } from '@pos/ui';
+import { Field, FormGrid, Input, PhoneInput, Select, Textarea } from '@pos/ui';
 import { TENANT_STATUS, type DeviceModel, type Plan, type Tenant } from '@/lib/types';
 import { ShopSetupFields } from './ShopSetupFields';
 
@@ -68,7 +68,7 @@ export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Pr
         <Input name="ownerName" defaultValue={v('ownerName', tenant?.ownerName)} />
       </Field>
       <Field label="Số điện thoại" error={fields['phone']}>
-        <Input name="phone" defaultValue={v('phone', tenant?.phone)} inputMode="tel" />
+        <PhoneInput name="phone" defaultValue={v('phone', tenant?.phone)} />
       </Field>
       <Field label="Email" error={fields['email']}>
         <Input name="email" type="email" defaultValue={v('email', tenant?.email)} invalid={!!fields['email']} />

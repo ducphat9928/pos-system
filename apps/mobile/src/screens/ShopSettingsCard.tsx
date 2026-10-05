@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BANKS } from '@pos/shared-types';
-import { Button, Card, Field, Input, Segmented, Select, Stack, useToast } from '@pos/ui';
+import { Button, Card, DigitsInput, Field, Input, PhoneInput, Segmented, Select, Stack, useToast } from '@pos/ui';
 import type { ShopSettings } from '@shared/ipc';
 import type { PaperWidth } from '@shared/receipt';
 import { pos } from '../api';
@@ -38,7 +38,7 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
           <Input value={form.shopName} onChange={(e) => set('shopName', e.target.value)} />
         </Field>
         <Field label="Điện thoại">
-          <Input type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+          <PhoneInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
         </Field>
         <Field label="Địa chỉ">
           <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
@@ -54,7 +54,7 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
           </Select>
         </Field>
         <Field label="Số tài khoản">
-          <Input inputMode="numeric" value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value)} />
+          <DigitsInput maxLength={20} value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value)} />
         </Field>
         <Field label="Tên chủ tài khoản">
           <Input value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} />

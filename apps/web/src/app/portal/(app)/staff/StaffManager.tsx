@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Check, Copy, KeyRound, Lock, LockOpen, UserPlus } from 'lucide-react';
-import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, Stack, useToast } from '@pos/ui';
+import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, PhoneInput, Stack, useToast } from '@pos/ui';
 import { createStaff, resetStaffPassword, setStaffActive } from '../../actions';
 
 export interface StaffAccount {
@@ -117,7 +117,7 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
               <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </Field>
             <Field label="Số điện thoại">
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              <PhoneInput value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </Field>
           </Stack>
         </Modal>

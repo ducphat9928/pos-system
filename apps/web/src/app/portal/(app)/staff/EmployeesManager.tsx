@@ -10,13 +10,14 @@ import {
   Card,
   Checkbox,
   Field,
-  FormGrid,
   formatVnd,
+  FormGrid,
   IconButton,
   Input,
   Modal,
   MoneyInput,
   NumberInput,
+  PhoneInput,
   Select,
   Stack,
   TableWrap,
@@ -176,7 +177,7 @@ function EmployeeModal({ employee, accounts, onClose }: { employee: Employee | n
             <Input value={v.position ?? ''} onChange={(e) => set({ position: e.target.value })} placeholder="Thu ngân, pha chế, phục vụ, thợ…" />
           </Field>
           <Field label="Số điện thoại">
-            <Input value={v.phone ?? ''} inputMode="tel" onChange={(e) => set({ phone: e.target.value })} />
+            <PhoneInput value={v.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} />
           </Field>
           <Field label="Ngày vào làm">
             <Input type="date" value={v.startDate ?? ''} onChange={(e) => set({ startDate: e.target.value || null })} />
