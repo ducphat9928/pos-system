@@ -7,19 +7,16 @@ import type { PublicPlan } from '../_data';
 
 type Cycle = 'monthly' | 'semiannual' | 'yearly';
 
+// Chỉ liệt kê tính năng đã có trong app (KDS, định lượng, hoa hồng, Zalo OA chưa làm → không quảng cáo)
 const FEATURE_TEXT: Record<string, string> = {
   bankWebhook: 'Tiền về tự xác nhận đơn',
   tts: 'Loa đọc tiền chuyển khoản',
   serialTracking: 'Quản lý Serial / IMEI, bảo hành',
   batchExpiry: 'Lô / hạn dùng',
-  zaloOa: 'Zalo OA',
   tableMap: 'Sơ đồ bàn / phòng',
   kitchenPrint: 'In phiếu bếp / bar',
   qrOrder: 'Khách quét QR tại bàn tự gọi món',
   payroll: 'Chấm công, tính lương nhân viên',
-  kds: 'Màn hình bếp (KDS)',
-  recipes: 'Định lượng nguyên liệu',
-  commissions: 'Hoa hồng thợ / KTV',
 };
 
 const price = (p: PublicPlan, c: Cycle) => (c === 'monthly' ? p.priceMonthly : c === 'semiannual' ? p.priceSemiannual : p.priceYearly);
