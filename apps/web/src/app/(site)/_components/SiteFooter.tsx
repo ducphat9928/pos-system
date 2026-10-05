@@ -1,12 +1,14 @@
 import Link from 'next/link';
-import { ArrowRight, MessageCircle, Phone } from 'lucide-react';
+import { ArrowRight, Clock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark } from '@pos/ui';
+import type { SupportInfo } from '@/lib/support';
 import { LeadForm } from './LeadForm';
 import { TABS } from './tabs';
 
-/** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang. */
-export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
+/** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang — liên hệ lấy từ Admin → Hồ sơ nhà cung cấp. */
+export function SiteFooter({ support }: { support: SupportInfo }) {
+  const { phone, zalo, email, address, hours, facebook } = support;
   return (
     <>
       <section id="lien-he" className="site-cta">
@@ -25,10 +27,10 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
                 <Phone size={20} /> {phone}
               </a>
             )}
-            {!phone && !zalo && <span className="site-cta__note">(Chủ dự án điền PUBLIC_CONTACT_PHONE / PUBLIC_CONTACT_ZALO trong apps/web/.env.local)</span>}
+            {!phone && !zalo && <span className="site-cta__note">(Điền hotline / Zalo ở Admin → Hồ sơ nhà cung cấp)</span>}
             </div>
           </div>
-          <LeadForm />
+          <LeadForm support={{ phone, zalo }} />
         </div>
       </section>
 
@@ -59,10 +61,34 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
           </div>
           <div className="site-footer__col">
             <h4>Liên hệ</h4>
-            {phone && <a href={`tel:${phone.replace(/\s/g, '')}`}>{phone}</a>}
+            {phone && (
+              <a href={`tel:${phone.replace(/\s/g, '')}`}>
+                <Phone size={14} /> {phone}
+              </a>
+            )}
             {zalo && (
               <a href={zalo} target="_blank" rel="noreferrer">
-                Zalo hỗ trợ
+                <MessageCircle size={14} /> Zalo hỗ trợ
+              </a>
+            )}
+            {email && (
+              <a href={`mailto:${email}`}>
+                <Mail size={14} /> {email}
+              </a>
+            )}
+            {address && (
+              <span className="site-footer__info">
+                <MapPin size={14} /> {address}
+              </span>
+            )}
+            {hours && (
+              <span className="site-footer__info">
+                <Clock size={14} /> {hours}
+              </span>
+            )}
+            {facebook && (
+              <a href={facebook} target="_blank" rel="noreferrer">
+                Facebook
               </a>
             )}
             <a href="#lien-he">

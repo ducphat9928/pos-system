@@ -15,6 +15,7 @@ import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { DataExportCard } from './DataExportCard';
 import { SyncCard } from './SyncCard';
 import { OpsCard } from './OpsCard';
+import { SupportCard } from './SupportCard';
 import { UpdateCard } from '../updates/UpdateCard';
 import './settings.css';
 
@@ -163,6 +164,7 @@ export function SettingsPage() {
       <Stack gap={20} style={{ marginTop: 20 }}>
         <SyncCard />
         <DataExportCard />
+        <SupportCard />
         <OpsCard />
         <UpdateCard />
       </Stack>

@@ -35,3 +35,31 @@
   display: grid;
   gap: 2px;
 }
+
+/* Hỗ trợ (SupportCard) */
+.support-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  font-size: 14px;
+}
+.support-card > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.support-card__big {
+  font-size: 20px;
+  font-weight: 800;
+}
+.support-line {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.support-line b {
+  color: var(--text);
+}

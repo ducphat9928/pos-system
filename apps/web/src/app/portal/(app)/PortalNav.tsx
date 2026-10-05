@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, CalendarClock, KeyRound, LayoutDashboard, LogOut, Users, Wallet } from 'lucide-react';
+import { BarChart3, CalendarClock, KeyRound, LayoutDashboard, LifeBuoy, LogOut, Users, Wallet } from 'lucide-react';
 import { Alert, BrandMark, Button, cx } from '@pos/ui';
 import { portalLogout } from '../actions';
 
@@ -12,6 +12,7 @@ const NAV = [
   { href: '/portal/staff', label: 'Nhân viên', icon: Users },
   { href: '/portal/attendance', label: 'Chấm công', icon: CalendarClock },
   { href: '/portal/payroll', label: 'Lương', icon: Wallet },
+  { href: '/portal/support', label: 'Hỗ trợ', icon: LifeBuoy },
   { href: '/portal/password', label: 'Bảo mật', icon: KeyRound },
 ];
 

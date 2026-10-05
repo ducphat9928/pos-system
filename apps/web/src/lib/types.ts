@@ -423,3 +423,35 @@ export interface LeadDetail extends Lead {
   events: { id: string; fromStatus: LeadStatus | null; toStatus: LeadStatus | null; note: string | null; createdAt: string; actorName: string | null }[];
   others: { id: string; need: LeadNeed; status: LeadStatus; shopName: string | null; createdAt: string }[];
 }
+
+// ---------- Sự cố (backend modules/incidents.ts) ----------
+
+export interface AdminIncident {
+  id: string;
+  code: string;
+  tenantId: string | null;
+  tenantName: string | null;
+  tenantCode: string | null;
+  source: 'portal' | 'desktop' | 'mobile';
+  category: import('@pos/shared-types').IncidentCategory;
+  severity: import('@pos/shared-types').IncidentSeverity;
+  description: string;
+  contactName: string | null;
+  contactPhone: string | null;
+  context: Record<string, unknown>;
+  status: import('@pos/shared-types').IncidentStatus;
+  assignedTo: string | null;
+  assignedName: string | null;
+  adminNote: string | null;
+  resolvedAt: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminIncidentDetail extends AdminIncident {
+  events: { id: string; fromStatus: string | null; toStatus: string | null; note: string | null; public: boolean; createdAt: string; actorName: string | null }[];
+  admins: { id: string; name: string }[];
+}
+
+export const INCIDENT_SOURCE = { portal: 'Cổng chủ shop', desktop: 'Máy bán hàng', mobile: 'Điện thoại' } as const;

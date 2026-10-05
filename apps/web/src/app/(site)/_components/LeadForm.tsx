@@ -19,7 +19,7 @@ const NEEDS: { id: LeadInput['need']; label: string }[] = [
 const EMPTY: LeadInput = { name: '', phone: '', shopName: '', address: '', shopType: '', need: 'trial', message: '', source: '', website: '' };
 
 /** Form đăng ký dùng thử / nhận báo giá — gửi về trang "Khách đăng ký" của Admin. */
-export function LeadForm() {
+export function LeadForm({ support }: { support: { phone: string | null; zalo: string | null } }) {
   const pathname = usePathname();
   const [v, setV] = useState<LeadInput>(EMPTY);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +115,21 @@ export function LeadForm() {
           <input tabIndex={-1} autoComplete="off" value={v.website} onChange={(e) => set({ website: e.target.value })} />
         </label>
       </div>
-      {error && <p className="lead-form__error">{error}</p>}
+      {error && (
+        <p className="lead-form__error">
+          {error}
+          {support.phone && (
+            <>
+              {' '}— hoặc gọi ngay <a href={`tel:${support.phone.replace(/\s/g, '')}`}>{support.phone}</a>
+            </>
+          )}
+          {!support.phone && support.zalo && (
+            <>
+              {' '}— hoặc <a href={support.zalo} target="_blank" rel="noreferrer">nhắn Zalo</a>
+            </>
+          )}
+        </p>
+      )}
       <button type="submit" className="site-btn site-btn--primary site-btn--lg site-btn--block" disabled={pending}>
         <Send size={18} /> {pending ? 'Đang gửi…' : v.need === 'quote' ? 'Nhận báo giá' : v.need === 'consult' ? 'Gửi yêu cầu tư vấn' : 'Đăng ký dùng thử'}
       </button>

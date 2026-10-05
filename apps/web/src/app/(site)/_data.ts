@@ -36,8 +36,3 @@ export async function lowestMonthly(): Promise<number> {
   const plans = await getPlans();
   return Math.min(...plans.map((p) => p.priceMonthly));
 }
-
-export const contact = {
-  phone: process.env['PUBLIC_CONTACT_PHONE'] ?? '',
-  zalo: process.env['PUBLIC_CONTACT_ZALO'] ?? '',
-};

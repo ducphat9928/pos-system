@@ -8,7 +8,7 @@ import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
 import { BRAND } from '@pos/shared-types';
 import './site.css';
-import { contact } from './_data';
+import { getSupport } from '@/lib/support';
 import { SiteFooter } from './_components/SiteFooter';
 import { SiteHeader } from './_components/SiteHeader';
 
@@ -19,12 +19,13 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const support = await getSupport();
   return (
     <div className="site">
       <SiteHeader />
       <main>{children}</main>
-      <SiteFooter phone={contact.phone} zalo={contact.zalo} />
+      <SiteFooter support={support} />
     </div>
   );
 }
