@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, MessageCircle, Phone } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark } from '@pos/ui';
+import { LeadForm } from './LeadForm';
 import { TABS } from './tabs';
 
 /** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang. */
@@ -11,10 +12,9 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
       <section id="lien-he" className="site-cta">
         <div className="site-container site-cta__inner">
           <div>
-            <h2>Dùng thử 14 ngày miễn phí</h2>
-            <p>Nhắn Zalo hoặc gọi để nhận mã kích hoạt — kỹ thuật cài từ xa cho bạn trong 10 phút. Không cần thẻ, không ràng buộc.</p>
-          </div>
-          <div className="site-cta__actions">
+            <h2>Dùng thử 7 ngày miễn phí</h2>
+            <p>Để lại số điện thoại — chúng tôi gọi lại gửi mã kích hoạt, kỹ thuật cài từ xa cho bạn trong 10 phút. Cần báo giá thiết bị cũng điền ở đây. Không cần thẻ, không ràng buộc.</p>
+            <div className="site-cta__actions">
             {zalo && (
               <a className="site-btn site-btn--white site-btn--lg" href={zalo} target="_blank" rel="noreferrer">
                 <MessageCircle size={20} /> Nhắn Zalo
@@ -26,7 +26,9 @@ export function SiteFooter({ phone, zalo }: { phone: string; zalo: string }) {
               </a>
             )}
             {!phone && !zalo && <span className="site-cta__note">(Chủ dự án điền PUBLIC_CONTACT_PHONE / PUBLIC_CONTACT_ZALO trong apps/web/.env.local)</span>}
+            </div>
           </div>
+          <LeadForm />
         </div>
       </section>
 

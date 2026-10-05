@@ -256,7 +256,7 @@ describe('Kích hoạt máy POS & license', () => {
     assert.equal((await activate('ZZTLIC-AAAAAA')).status, 400);
   });
 
-  test('kích hoạt lần đầu → tự tạo dùng thử 14 ngày gói Pro, ký Ed25519', async () => {
+  test('kích hoạt lần đầu → tự tạo dùng thử 7 ngày gói Pro, ký Ed25519', async () => {
     const code = await newCode();
     const r = await activate(code.toLowerCase()); // gõ chữ thường vẫn được
     assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -270,7 +270,7 @@ describe('Kích hoạt máy POS & license', () => {
     assert.equal(c.plan.isTrial, true);
     assert.equal(c.features.serialTracking, true);
     const days = (Date.parse(c.periodEnd) - Date.now()) / 86_400_000;
-    assert.ok(days > 13.9 && days <= 14, `periodEnd ${days} ngày`);
+    assert.ok(days > 6.9 && days <= 7, `periodEnd ${days} ngày`);
     assert.equal(token.split('.').length, 3);
     assert.equal(JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString()).alg, 'EdDSA');
   });
@@ -653,7 +653,7 @@ describe('Hết hạn: trạng thái tự động, kỳ nghỉ, mã mở khoá k
   test('job đổi trạng thái theo mốc: dùng thử → ân hạn → khoá mềm → khoá cứng → lưu trữ', async () => {
     tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTEXP', name: 'Shop Hết Hạn' })).body.id;
     const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
-    await api('POST', '/pos/activate', { code, deviceId: randomUUID() }, false); // tạo dùng thử 14 ngày
+    await api('POST', '/pos/activate', { code, deviceId: randomUUID() }, false); // tạo dùng thử 7 ngày
     assert.equal(await statusNow(), 'trial');
     await setEnd(10 * DAY);
     assert.equal(await statusNow(), 'active');
@@ -2132,6 +2132,57 @@ describe('Chấm công & tính lương (gói Pro)', () => {
     assert.match(over.body.error, /tối đa 10 nhân viên/);
     // Nhân viên nghỉ việc không tính
     assert.equal((await call(owner, 'POST', '/portal/employees', { name: 'NV đã nghỉ', isActive: false })).status, 201);
+  });
+});
+
+describe('Khách đăng ký từ trang giới thiệu (leads)', () => {
+  const ip = `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  const send = (body: unknown, clientIp = ip) =>
+    fetch(base + '/public/leads', { method: 'POST', headers: { 'content-type': 'application/json', 'x-client-ip': clientIp }, body: JSON.stringify(body) }).then(
+      async (r) => ({ status: r.status, body: (await r.json()) as any }),
+    );
+  const phone = `09${String(Date.now()).slice(-8)}`;
+  let id = '';
+
+  after(async () => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("DELETE FROM leads WHERE name LIKE 'ZZT%'");
+    } finally {
+      await db.end();
+    }
+  });
+
+  test('gửi form → 1 dòng mới; SĐT chuẩn hoá; SĐT sai → 400; ô bẫy bot thì bỏ qua', async () => {
+    const r = await send({ name: 'ZZT Chị Hạnh', phone: `+84 ${phone.slice(1, 4)} ${phone.slice(4)}`, shopName: 'Trà sữa Hạnh', address: 'Q.7, TP.HCM', shopType: 'cafe', need: 'quote', source: '/thiet-bi' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal((await send({ name: 'ZZT Sai', phone: '12345' })).status, 400);
+    assert.equal((await send({ name: 'ZZT Bot', phone, website: 'http://spam' })).status, 201);
+    const list = (await api('GET', `/admin/leads?search=${phone}`)).body;
+    assert.deepEqual(list.rows.map((l: any) => [l.name, l.phone, l.status, l.need, l.shopType]), [['ZZT Chị Hạnh', phone, 'new', 'quote', 'cafe']]);
+    id = list.rows[0].id;
+    assert.ok(list.counts.new >= 1);
+    assert.equal((await fetch(base + '/admin/leads')).status, 401);
+  });
+
+  test('Admin đổi trạng thái + ghi chú → lịch sử; gửi lại cùng SĐT là dòng mới', async () => {
+    assert.equal((await api('PATCH', `/admin/leads/${id}`, { status: 'contacted', note: 'Đã gọi, hẹn qua quán' })).status, 200);
+    assert.equal((await api('PATCH', `/admin/leads/${id}`, { status: 'waiting', adminNote: 'Quán 2 tầng' })).status, 200);
+    assert.equal((await api('PATCH', `/admin/leads/${id}`, { status: 'bogus' })).status, 400);
+    await send({ name: 'ZZT Chị Hạnh', phone, need: 'trial' });
+    const d = (await api('GET', `/admin/leads/${id}`)).body;
+    assert.equal(d.status, 'waiting');
+    assert.equal(d.adminNote, 'Quán 2 tầng');
+    assert.deepEqual(d.events.map((e: any) => [e.fromStatus, e.toStatus, e.note]), [['contacted', 'waiting', null], ['new', 'contacted', 'Đã gọi, hẹn qua quán']]);
+    assert.equal(d.others.length, 1);
+    assert.equal(d.otherCount, 1);
+  });
+
+  test('gửi quá 5 lần / 10 phút cùng IP → 429; IP giả từ ngoài không né được (chỉ tin x-client-ip từ mạng nội bộ)', async () => {
+    const ip2 = `10.8.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    for (let i = 0; i < 5; i++) assert.equal((await send({ name: `ZZT Spam ${i}`, phone }, ip2)).status, 201);
+    assert.equal((await send({ name: 'ZZT Spam 6', phone }, ip2)).status, 429);
   });
 });
 

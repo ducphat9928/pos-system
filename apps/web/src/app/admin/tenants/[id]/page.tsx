@@ -124,7 +124,7 @@ export default async function TenantDetailPage({
               </dl>
             ) : (
               <p className="muted" style={{ fontSize: 13.5 }}>
-                Chưa đăng ký gói. Lần kích hoạt máy đầu tiên sẽ tự tạo dùng thử 14 ngày.
+                Chưa đăng ký gói. Lần kích hoạt máy đầu tiên sẽ tự tạo dùng thử 7 ngày.
               </p>
             )}
             {invoices.length > 0 && (

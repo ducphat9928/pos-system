@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarOff, FileText, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
+import { CalendarOff, FileText, Inbox, LayoutDashboard, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
@@ -11,6 +11,7 @@ import { logout } from '../actions';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/overview', label: 'Tổng quan', icon: LayoutDashboard },
+  { href: '/admin/leads', label: 'Khách đăng ký', icon: Inbox },
   { href: '/admin/tenants', label: 'Cửa hàng', icon: Store },
   { href: '/admin/devices', label: 'Thiết bị', icon: Printer },
   { href: '/admin/invoices', label: 'Hoá đơn', icon: FileText },

@@ -6,7 +6,7 @@ import { Pricing } from '../_components/Pricing';
 
 export const metadata: Metadata = {
   title: 'Bảng giá — đóng theo tháng, không phí khởi tạo',
-  description: 'Bảng giá phần mềm bán hàng: bán lẻ, linh kiện, F&B, spa. Đóng theo tháng, 6 tháng hoặc năm (tặng 2 tháng). Dùng thử 14 ngày miễn phí.',
+  description: 'Bảng giá phần mềm bán hàng: bán lẻ, linh kiện, F&B, spa. Đóng theo tháng, 6 tháng hoặc năm (tặng 2 tháng). Dùng thử 7 ngày miễn phí.',
 };
 
 const FAQ = [
@@ -28,7 +28,7 @@ export default async function BangGiaPage() {
           <h1>
             Giá rõ ràng, <span className="site-accent">từ {formatVnd(from)}đ</span>/tháng
           </h1>
-          <p>Không phí khởi tạo, không phí ẩn. Chọn ngành hàng và kỳ thanh toán phù hợp — dùng thử 14 ngày trước khi trả tiền.</p>
+          <p>Không phí khởi tạo, không phí ẩn. Chọn ngành hàng và kỳ thanh toán phù hợp — dùng thử 7 ngày trước khi trả tiền.</p>
         </div>
       </section>
 

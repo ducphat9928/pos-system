@@ -417,3 +417,17 @@ export async function setAdminActive(id: string, active: boolean) {
 export async function changeOwnPassword(current: string, next: string) {
   return devCall('/admin/auth/password', 'POST', { current, next }, []);
 }
+
+// ---------- Khách đăng ký (landing) ----------
+
+export async function updateLead(id: string, patch: { status?: string; note?: string | null; adminNote?: string | null; tenantId?: string | null }) {
+  try {
+    await backend(`/admin/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error };
+  }
+  revalidatePath('/admin/leads');
+  revalidatePath(`/admin/leads/${id}`);
+  return { ok: true as const };
+}

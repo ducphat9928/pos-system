@@ -378,3 +378,48 @@ export interface AdminAccount {
   lastLoginAt: string | null;
   createdAt: string;
 }
+
+// ---------- Khách đăng ký từ trang giới thiệu (backend modules/leads.ts) ----------
+
+export type LeadStatus = 'new' | 'contacted' | 'waiting' | 'won' | 'lost';
+export type LeadNeed = 'trial' | 'quote' | 'consult';
+
+export const LEAD_STATUS: Record<LeadStatus, { label: string; tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' }> = {
+  new: { label: 'Mới', tone: 'danger' },
+  contacted: { label: 'Đã tư vấn', tone: 'primary' },
+  waiting: { label: 'Chờ chốt', tone: 'warning' },
+  won: { label: 'Đã chốt', tone: 'success' },
+  lost: { label: 'Không chốt', tone: 'neutral' },
+};
+
+export const LEAD_NEED: Record<LeadNeed, string> = {
+  trial: 'Dùng thử',
+  quote: 'Báo giá thiết bị',
+  consult: 'Tư vấn',
+};
+
+export interface Lead {
+  id: string;
+  name: string;
+  phone: string;
+  shopName: string | null;
+  address: string | null;
+  shopType: string | null;
+  need: LeadNeed;
+  message: string | null;
+  source: string | null;
+  status: LeadStatus;
+  adminNote: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
+  tenantCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Số lần khác cùng SĐT đã gửi. */
+  otherCount: number;
+}
+
+export interface LeadDetail extends Lead {
+  events: { id: string; fromStatus: LeadStatus | null; toStatus: LeadStatus | null; note: string | null; createdAt: string; actorName: string | null }[];
+  others: { id: string; need: LeadNeed; status: LeadStatus; shopName: string | null; createdAt: string }[];
+}

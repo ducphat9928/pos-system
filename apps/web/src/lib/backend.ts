@@ -24,7 +24,10 @@ export async function getToken(): Promise<string | undefined> {
   return (await cookies()).get(TOKEN_COOKIE)?.value;
 }
 
-export async function backend<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+export async function backend<T>(
+  path: string,
+  init: { method?: string; body?: unknown; auth?: boolean; headers?: Record<string, string> } = {},
+): Promise<T> {
   const token = init.auth === false ? undefined : await getToken();
   let res: Response;
   try {
@@ -33,6 +36,7 @@ export async function backend<T>(path: string, init: { method?: string; body?: u
       headers: {
         'content-type': 'application/json',
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: 'no-store',
