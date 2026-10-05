@@ -40,8 +40,16 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
 - **Build:** `POS_SERVER_URL=https://api.<tên miền> pnpm --filter @pos/mobile apk` → `apps/mobile/release/pos-banhang-<phiên bản>.apk`
   (cần JDK 17 + Android SDK platform 34 / build-tools 34 — máy dev đã cài ở `C:\Users\TCOM\Android\Sdk`).
   Không truyền POS_SERVER_URL thì người dùng bấm "Đổi địa chỉ máy chủ" ở màn đăng nhập.
-- **Cài:** chép file .apk vào máy (Zalo / USB / link tải) → mở → cho phép "cài ứng dụng không rõ nguồn". APK ký bằng khoá debug:
-  cài thẳng được, chưa đưa lên CH Play (muốn lên CH Play cần tạo khoá phát hành riêng — làm khi cần).
+- **Khoá ký phát hành** (đã tạo 2026-10-05): `apps/mobile/keystore/` (`release.jks` + `keystore.properties`, git bỏ qua). Có khoá thì `apk` build bản
+  release ký khoá này; chưa có thì ra `pos-banhang-<v>-debug.apk` chỉ để chạy thử. **Sao lưu thư mục keystore ra ngoài máy** — mất khoá thì bản sau
+  không cài đè được, khách phải gỡ app (mất dữ liệu chưa đồng bộ). Máy mới: chép lại thư mục này, không chạy `apk:keygen` lại.
+- **Cài lần đầu:** chép file .apk vào máy (Zalo / USB / link tải) → mở → cho phép "cài ứng dụng không rõ nguồn". Chưa lên CH Play.
+- **Tự cập nhật:** tăng `version` trong `apps/mobile/package.json` → `pnpm --filter @pos/mobile apk` →
+  `pnpm --filter @pos/mobile release:publish deploy/updates` (VPS; mặc định `apps/backend/updates`). Script ghi `android/latest.json`,
+  backend phục vụ ở `/updates/android/`. App kiểm lúc mở + mỗi 6 giờ: có bản mới → thanh "Tải về" (mở Chrome tải APK, bấm cài đè, dữ liệu giữ nguyên).
+  Backend đổi API không tương thích bản cũ → phát hành kèm `--required` (hoặc `--min=x.y.z`): máy cũ hơn bị chặn bằng màn "Cần cập nhật app".
+- **iPhone / iPad:** không cài được APK → dùng bản web `https://<tên miền>/app/` trên Safari → Chia sẻ → "Thêm vào Màn hình chính"
+  (app tự hiện hướng dẫn này khi mở bằng Safari). Không in Bluetooth trực tiếp được (Safari không có Web Bluetooth) — in qua hộp thoại in (AirPrint).
 - **Máy in:** tab Thêm → Máy in hoá đơn → Chọn máy in. Máy POS Sunmi chọn "Máy in gắn sẵn (Sunmi)" (InnerPrinter 00:11:22:33:44:55);
   máy in nhiệt Bluetooth rời: ghép đôi trong Cài đặt → Bluetooth của Android trước. Khổ giấy 58 / 80 mm ở "Cửa hàng & hoá đơn".
   Hoá đơn được vẽ thành ảnh từ cùng mẫu HTML với máy tính tiền rồi in raster ESC/POS → tiếng Việt có dấu luôn đúng.

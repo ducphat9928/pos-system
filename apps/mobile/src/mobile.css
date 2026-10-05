@@ -659,3 +659,54 @@ button.m-list__row {
 .m-customer {
   margin-bottom: 4px;
 }
+
+/* Bản APK có bản mới (components/ApkUpdate.tsx) */
+.m-update {
+  position: fixed;
+  z-index: 50;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
+  font-weight: 600;
+}
+.m-update > span {
+  flex: 1;
+}
+.m-update__icon {
+  color: var(--primary);
+}
+
+/* Hướng dẫn cài lên màn hình chính iPhone (components/IosInstallHint.tsx) */
+.m-ios-hint {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+.m-ios-hint > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--primary);
+}
+.m-ios-hint__close {
+  flex: none;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}

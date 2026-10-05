@@ -3,7 +3,9 @@
  *   POS_SERVER_URL=https://api.ten-mien.vn  → điền sẵn địa chỉ máy chủ ở màn đăng nhập (không có thì người dùng tự nhập)
  *   POS_ALLOW_HTTP=1                         → CHỈ để chạy thử với máy chủ http:// (máy ảo: http://10.0.2.2:4000)
  * Cần: JDK 17, Android SDK (platform 34, build-tools 34) — ANDROID_HOME hoặc thư mục mặc định.
- * Kết quả: apps/mobile/release/pos-banhang-<phiên bản>.apk (ký bằng khoá debug — cài thẳng được, chưa đưa lên CH Play).
+ * Kết quả: apps/mobile/release/pos-banhang-<phiên bản>.apk, ký bằng khoá phát hành ở apps/mobile/keystore/
+ *   (tạo một lần: pnpm --filter @pos/mobile apk:keygen). Chưa có khoá → pos-banhang-<phiên bản>-debug.apk, chỉ để chạy thử.
+ * Phát hành cho máy khách tự cập nhật: pnpm --filter @pos/mobile release:publish (scripts/publish-apk.mjs).
  */
 import { execSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,11 +38,20 @@ run('npx cap sync android');
 writeFileSync(join(root, 'android', 'local.properties'), `sdk.dir=${sdk.replace(/\\/g, '/')}\n`);
 const gradlew = `"${join(root, 'android', process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')}"`;
 const allowHttp = process.env.POS_ALLOW_HTTP === '1' ? ' -PallowHttp=true' : '';
-run(`${gradlew} assembleDebug -PversionName=${pkg.version}${allowHttp}`, { cwd: join(root, 'android'), env: { ...process.env, ANDROID_HOME: sdk } });
+const [major = 0, minor = 0, patch = 0] = pkg.version.split('.').map(Number);
+const versionCode = major * 10000 + minor * 100 + patch;
+const signed = existsSync(join(root, 'keystore', 'keystore.properties'));
+if (!signed) console.warn('\n⚠ Chưa có khoá phát hành (pnpm --filter @pos/mobile apk:keygen) — build bản debug, chỉ để chạy thử.\n');
+const task = signed ? 'assembleRelease' : 'assembleDebug';
+run(`${gradlew} ${task} -PversionName=${pkg.version} -PversionCode=${versionCode}${allowHttp}`, {
+  cwd: join(root, 'android'),
+  env: { ...process.env, ANDROID_HOME: sdk },
+});
 
 // 4. Đặt tên dễ hiểu
 const out = join(root, 'release');
 mkdirSync(out, { recursive: true });
-const apk = join(out, `pos-banhang-${pkg.version}.apk`);
-copyFileSync(join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'), apk);
+const apk = join(out, `pos-banhang-${pkg.version}${signed ? '' : '-debug'}.apk`);
+const built = signed ? ['release', 'app-release.apk'] : ['debug', 'app-debug.apk'];
+copyFileSync(join(root, 'android', 'app', 'build', 'outputs', 'apk', ...built), apk);
 console.log(`\nXong: ${apk}`);

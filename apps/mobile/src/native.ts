@@ -1,6 +1,6 @@
 /**
- * Phần chỉ có khi chạy trong bản APK (Capacitor, bước M4): plugin in Bluetooth ESC/POS
- * (android/app/src/main/java/vn/poslinhkien/banhang/BtPrinterPlugin.java).
+ * Phần chỉ có khi chạy trong bản APK (Capacitor, bước M4): plugin in Bluetooth ESC/POS, mở link tải bản mới
+ * (android/app/src/main/java/vn/poslinhkien/banhang/BtPrinterPlugin.java, AppUpdaterPlugin.java).
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
@@ -19,6 +19,9 @@ interface BtPrinterPlugin {
 }
 
 export const BtPrinter = registerPlugin<BtPrinterPlugin>('BtPrinter');
+
+/** Mở link bằng trình duyệt của máy (tải APK mới). */
+export const AppUpdater = registerPlugin<{ openUrl(opts: { url: string }): Promise<void> }>('AppUpdater');
 
 const KEY = 'pos.btPrinter';
 

@@ -5,6 +5,7 @@ import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shar
 import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
+import { IosInstallHint } from '../components/IosInstallHint';
 import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
@@ -87,6 +88,7 @@ export function HomeScreen({
 
       <Stack gap={12}>
         <LicenseNotice license={license} onChange={onChange} />
+        <IosInstallHint />
         {!c.features.cloudSync && <Alert tone="warning">Gói hiện tại chưa có đồng bộ đám mây — app điện thoại không lấy được sản phẩm từ máy tính tiền. Nâng gói ở Cổng chủ shop.</Alert>}
 
         <Card title="Hôm nay">

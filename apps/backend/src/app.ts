@@ -49,7 +49,8 @@ export function createApp() {
   app.use(helmet());
   // App bán hàng PWA (bước M2) chạy trên tên miền web, gọi /pos và /sync bằng Bearer token — không dùng cookie nên mở mọi origin.
   // Đặt trước giới hạn tần suất để cả phản hồi 429 cũng có header CORS (app điện thoại đọc được, tự lùi lại).
-  app.use(['/pos', '/sync', '/auth', '/public/display'], posCors);
+  // /updates/android: bản APK đọc latest.json để tự kiểm bản mới.
+  app.use(['/pos', '/sync', '/auth', '/public/display', '/updates/android'], posCors);
   // Giới hạn tần suất theo máy, trước khi đọc body (máy spam không tốn CPU giải nén / parse)
   app.use(['/pos', '/sync'], posRateLimit);
   // /sync/push gửi tới 500 dòng mỗi lần; máy POS gửi body nén gzip (content-encoding) — express tự giải nén
@@ -64,7 +65,8 @@ export function createApp() {
     }
   });
 
-  // Bản cập nhật app desktop (electron-updater, nguồn generic). latest.yml không cache để máy POS thấy bản mới ngay.
+  // Bản cập nhật app desktop (electron-updater, nguồn generic) và APK (android/latest.json — apps/mobile/scripts/publish-apk.mjs).
+  // latest.yml / latest.json không cache để máy thấy bản mới ngay.
   const updatesDir = isAbsolute(config.UPDATES_DIR)
     ? config.UPDATES_DIR
     : resolve(fileURLToPath(new URL('..', import.meta.url)), config.UPDATES_DIR);
@@ -73,7 +75,7 @@ export function createApp() {
     express.static(updatesDir, {
       index: false,
       dotfiles: 'ignore',
-      setHeaders: (res, path) => res.setHeader('cache-control', path.endsWith('.yml') ? 'no-cache' : 'public, max-age=86400'),
+      setHeaders: (res, path) => res.setHeader('cache-control', /\.(yml|json)$/.test(path) ? 'no-cache' : 'public, max-age=86400'),
     }),
   );
 

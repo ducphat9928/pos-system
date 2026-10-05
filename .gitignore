@@ -28,3 +28,5 @@ deploy/uploads/
 
 # Bản APK (pnpm --filter @pos/mobile apk): web build cho Capacitor
 apps/mobile/cap-www/
+# Khoá ký APK + mật khẩu (pnpm --filter @pos/mobile apk:keygen) — sao lưu riêng, không đưa vào git
+apps/mobile/keystore/

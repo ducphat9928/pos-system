@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "apk": "node scripts/build-apk.mjs"
+    "apk": "node scripts/build-apk.mjs",
+    "apk:keygen": "node scripts/keygen.mjs",
+    "release:publish": "node scripts/publish-apk.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6",
