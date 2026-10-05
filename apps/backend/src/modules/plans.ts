@@ -12,7 +12,7 @@ const money = z.number().int().min(0).max(1_000_000_000);
 /** Giới hạn & tính năng theo gói — desktop bật/tắt theo các cờ này (ADMIN_PLAN mục 4.2). */
 export const planLimits = z.object({
   maxPosDevices: z.number().int().min(1).max(100),
-  maxStaff: z.number().int().min(1).max(1000),
+  maxStaff: z.number().int().min(0).max(1000), // thu ngân / nhân viên ngoài chủ shop — 0 = chỉ 1 tài khoản chủ shop
   maxProducts: z.number().int().min(1).nullable(), // null = không giới hạn
 });
 

@@ -46,7 +46,7 @@ export default async function PlansPage() {
                   </div>
                   <p style={{ fontSize: 13.5 }}>{p.description}</p>
                   <div style={{ fontSize: 13 }}>
-                    <b>{p.limits.maxPosDevices}</b> máy POS · <b>{p.limits.maxStaff}</b> nhân viên ·{' '}
+                    <b>{p.limits.maxPosDevices}</b> máy POS · {p.limits.maxStaff > 0 ? <><b>{p.limits.maxStaff}</b> thu ngân / nhân viên</> : <b>chỉ chủ shop</b>} ·{' '}
                     {p.limits.maxProducts ? (
                       <>
                         <b>{formatVnd(p.limits.maxProducts)}</b> sản phẩm

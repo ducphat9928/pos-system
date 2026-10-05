@@ -2896,3 +2896,98 @@ describe('Thiết bị quầy: màn hình khách / hộp QR', () => {
     assert.equal((await api('POST', '/pos/display/pair', {}, false)).status, 401);
   });
 });
+
+describe('Phân cấp tài khoản theo gói', () => {
+  let tenantId = '';
+  let owner = { email: '', password: '', token: '' };
+  let device = '';
+  const call = (token: string, method: string, path: string, body?: unknown) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const su = async (sql: string, params: unknown[] = []) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      return (await db.query(sql, params)).rows;
+    } finally {
+      await db.end();
+    }
+  };
+  const setPlan = (code: string) =>
+    su("UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE tenant_id = $1 AND status <> 'cancelled'", [tenantId, code]);
+  const posLogin = (email: string, password: string, deviceId = device) => call('', 'POST', '/pos/login', { email, password, deviceId });
+  const addCashier = (name: string) => call(owner.token, 'POST', '/portal/staff', { email: `zzt-tier-${randomUUID()}@example.com`, name });
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTTIER', name: 'Shop Phân Cấp' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    device = randomUUID();
+    await api('POST', '/pos/activate', { code, deviceId: device }, false);
+    owner.email = `zzt-tier-owner-${Date.now()}@example.com`;
+    owner.password = (await api('POST', `/admin/tenants/${tenantId}/owners`, { email: owner.email, name: 'Chủ Phân Cấp' })).body.password;
+    owner.token = (await call('', 'POST', '/portal/auth/login', { email: owner.email, password: owner.password })).body.token;
+    await su("INSERT INTO plans (code, name, vertical, price_monthly, price_semiannual, price_yearly, limits, features, is_public) VALUES ('zzt_one', 'ZZT 1 thu ngân', 'retail', 1, 1, 1, $1, '{}', false) ON CONFLICT (code) DO NOTHING", [
+      JSON.stringify({ maxPosDevices: 3, maxStaff: 1, maxProducts: null }),
+    ]);
+  });
+
+  after(async () => {
+    await setPlan('retail_pro');
+    await su("DELETE FROM plans WHERE code = 'zzt_one'");
+  });
+
+  test('gói thấp nhất (Bán lẻ Bình dân): chỉ 1 tài khoản chủ shop — không tạo được thu ngân', async () => {
+    const plans = (await api('GET', '/admin/plans')).body as any[];
+    assert.equal(plans.find((p) => p.code === 'retail_basic').limits.maxStaff, 0);
+    await setPlan('retail_basic');
+    const r = await addCashier('Thu ngân A');
+    assert.equal(r.status, 409);
+    assert.match(r.body.error, /chỉ có 1 tài khoản chủ shop/);
+    const staff = (await call(owner.token, 'GET', '/portal/staff')).body as any[];
+    assert.deepEqual(staff.map((u) => u.role), ['owner']);
+    // Chủ shop vẫn đăng nhập cổng + app bán hàng bình thường
+    assert.equal((await call('', 'POST', '/portal/auth/login', { email: owner.email, password: owner.password })).status, 200);
+    const pos = await posLogin(owner.email, owner.password);
+    assert.equal(pos.status, 200, JSON.stringify(pos.body));
+    assert.equal(pos.body.user.role, 'owner');
+  });
+
+  test('gói Nâng cao: tạo được thu ngân, thu ngân đăng nhập app bán hàng; hạ gói → thu ngân bị chặn, chủ shop vẫn vào', async () => {
+    await setPlan('retail_pro');
+    const a = await addCashier('Thu ngân A');
+    const b = await addCashier('Thu ngân B');
+    assert.deepEqual([a.status, b.status], [201, 201]);
+    assert.equal((await posLogin(a.body.email, a.body.password)).status, 200);
+    assert.equal((await posLogin(b.body.email, b.body.password)).status, 200);
+
+    // Gói 1 thu ngân: giữ tài khoản tạo sớm nhất, tài khoản sau bị chặn; không tạo / mở khoá thêm được
+    await setPlan('zzt_one');
+    assert.equal((await posLogin(a.body.email, a.body.password)).status, 200);
+    const blocked = await posLogin(b.body.email, b.body.password);
+    assert.equal(blocked.status, 403);
+    assert.match(blocked.body.error, /tối đa 1 thu ngân/);
+    assert.equal((await addCashier('Thu ngân C')).status, 409);
+    // Chủ shop khoá A → B được dùng; mở lại A thì vượt gói → 409
+    assert.equal((await call(owner.token, 'POST', `/portal/staff/${a.body.id}/active`, { active: false })).status, 200);
+    assert.equal((await posLogin(b.body.email, b.body.password)).status, 200);
+    assert.equal((await call(owner.token, 'POST', `/portal/staff/${a.body.id}/active`, { active: true })).status, 409);
+
+    // Hạ về gói thấp nhất: mọi thu ngân bị chặn, chủ shop vẫn đăng nhập
+    await setPlan('retail_basic');
+    const none = await posLogin(b.body.email, b.body.password);
+    assert.equal(none.status, 403);
+    assert.match(none.body.error, /chỉ có 1 tài khoản chủ shop/);
+    assert.equal((await posLogin(owner.email, owner.password)).status, 200);
+  });
+
+  test('Admin đặt được maxStaff = 0 cho gói, không cho số âm', async () => {
+    const plans = (await api('GET', '/admin/plans')).body as any[];
+    const p = plans.find((x) => x.code === 'zzt_one');
+    assert.equal((await api('PATCH', `/admin/plans/${p.id}`, { limits: { ...p.limits, maxStaff: -1 } })).status, 400);
+    const ok = await api('PATCH', `/admin/plans/${p.id}`, { limits: { ...p.limits, maxStaff: 0 } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  });
+});

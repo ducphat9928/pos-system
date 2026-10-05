@@ -21,7 +21,7 @@ export interface StaffAccount {
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
 /** Chủ shop tạo / cấp lại mật khẩu / khoá tài khoản thu ngân. Mật khẩu tạm hiện một lần để gửi qua Zalo. */
-export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl: string }) {
+export function StaffManager({ staff, maxStaff, appUrl }: { staff: StaffAccount[]; maxStaff: number; appUrl: string }) {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ email: '', name: '', phone: '' });
@@ -71,6 +71,10 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
       else toast.error('Không thực hiện được', r.error);
     });
 
+  // Gói giới hạn số thu ngân đang mở (maxStaff = 0 → chỉ tài khoản chủ shop)
+  const activeCashiers = staff.filter((u) => u.role === 'cashier' && u.isActive).length;
+  const full = activeCashiers >= maxStaff;
+
   const message = issued ? `App bán hàng: ${appUrl}\n(Mở bằng Chrome → menu ⋮ → "Cài đặt ứng dụng")\nEmail: ${issued.email}\nMật khẩu tạm: ${issued.password}` : '';
 
   return (
@@ -82,6 +86,7 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
           size="sm"
           variant="primary"
           icon={UserPlus}
+          disabled={full}
           onClick={() => {
             setError(null);
             fe.setErrors({});
@@ -92,6 +97,13 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
         </Button>
       }
     >
+      {full && (
+        <Alert tone="info" className="mb">
+          {maxStaff > 0
+            ? `Đã đủ ${maxStaff} tài khoản thu ngân của gói hiện tại — khoá bớt tài khoản cũ hoặc nâng gói để thêm.`
+            : 'Gói hiện tại chỉ có 1 tài khoản chủ shop — nâng gói để tạo tài khoản cho nhân viên thu ngân.'}
+        </Alert>
+      )}
       <ul className="invoice-mini">
         {staff.map((u) => (
           <li key={u.id}>

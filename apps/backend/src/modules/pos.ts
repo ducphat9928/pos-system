@@ -16,6 +16,7 @@ import { assertCashierNetwork, rememberFirstNetwork } from '../license/network.j
 import { activeInstallations, buildLicensePayload, ensureTrialSubscription, hashCode } from '../license/service.js';
 import { signLicense, verifyLicense } from '../license/token.js';
 import { verifyPassword } from '../auth/password.js';
+import { assertCashierWithinPlan } from './payroll.js';
 
 export const posRouter = Router();
 
@@ -167,7 +168,10 @@ export async function loginDevice(
   ip: string | undefined,
 ): Promise<LicenseResponse & { user: PosUser }> {
   const out = await withTenant(user.tenant_id, async (db) => {
-    if (user.role === 'cashier') await assertCashierNetwork(db, user.tenant_id, ip);
+    if (user.role === 'cashier') {
+      await assertCashierWithinPlan(db, user.tenant_id, user.id);
+      await assertCashierNetwork(db, user.tenant_id, ip);
+    }
     const installationId = await activateInstallation(db, user.tenant_id, device, user.id);
     if (user.role === 'owner') await rememberFirstNetwork(db, user.tenant_id, ip);
     await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('pos.login', 'pos_installation', $1, $2)", [

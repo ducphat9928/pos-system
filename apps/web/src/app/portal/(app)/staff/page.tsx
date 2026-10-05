@@ -26,7 +26,7 @@ export default async function StaffPage() {
       ) : (
         <PayrollUpsell />
       )}
-      <StaffManager staff={staff} appUrl={`${webUrl}/app/`} />
+      <StaffManager staff={staff} maxStaff={status.maxStaff} appUrl={`${webUrl}/app/`} />
       <NetworksCard networks={networks} currentIp={await clientNetwork()} />
     </div>
   );

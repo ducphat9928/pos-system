@@ -69,7 +69,28 @@ export async function assertStaffLimit(db: Db, tenantId: string, table: 'employe
     table === 'employees'
       ? await db.query<{ n: number }>('SELECT count(*)::int AS n FROM employees WHERE tenant_id = $1 AND is_active', [tenantId])
       : await db.query<{ n: number }>("SELECT count(*)::int AS n FROM tenant_users WHERE tenant_id = $1 AND role = 'cashier' AND is_active", [tenantId]);
+  if (maxStaff <= 0) throw new HttpError(409, 'Gói hiện tại chỉ có 1 tài khoản chủ shop — nâng gói để thêm nhân viên');
   if (r.rows[0]!.n >= maxStaff) throw new HttpError(409, `Gói hiện tại cho tối đa ${maxStaff} nhân viên — nâng gói để thêm`);
+}
+
+/**
+ * Thu ngân chỉ đăng nhập được khi nằm trong số tài khoản gói cho phép — shop hạ gói vẫn còn tài khoản cũ:
+ * giữ N thu ngân đang mở tạo sớm nhất, các tài khoản sau bị chặn tới khi chủ shop nâng gói hoặc khoá bớt.
+ */
+export async function assertCashierWithinPlan(db: Db, tenantId: string, userId: string): Promise<void> {
+  const { maxStaff } = await planOf(db, tenantId);
+  const r = await db.query<{ id: string }>(
+    "SELECT id FROM tenant_users WHERE tenant_id = $1 AND role = 'cashier' AND is_active ORDER BY created_at, id LIMIT $2",
+    [tenantId, maxStaff],
+  );
+  if (!r.rows.some((u) => u.id === userId)) {
+    throw new HttpError(
+      403,
+      maxStaff <= 0
+        ? 'Gói hiện tại chỉ có 1 tài khoản chủ shop — thu ngân chưa đăng nhập được, chủ shop nâng gói để dùng'
+        : `Gói hiện tại cho tối đa ${maxStaff} thu ngân — chủ shop nâng gói hoặc khoá bớt tài khoản`,
+    );
+  }
 }
 
 const tenantOf = (req: Request) => req.owner!.tenantId;

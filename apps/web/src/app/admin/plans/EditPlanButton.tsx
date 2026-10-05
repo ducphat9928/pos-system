@@ -44,7 +44,7 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
       const ok = fe.check({
         name: !form.name.trim() && 'Nhập tên gói',
         'limits.maxPosDevices': (maxPosDevices < 1 || maxPosDevices > 100) && 'Từ 1 đến 100 máy',
-        'limits.maxStaff': (maxStaff < 1 || maxStaff > 1000) && 'Từ 1 đến 1000 nhân viên',
+        'limits.maxStaff': (maxStaff < 0 || maxStaff > 1000) && 'Từ 0 đến 1000 (0 = chỉ tài khoản chủ shop)',
         'limits.maxProducts': !unlimited && (maxProducts ?? 0) < 1 && 'Ít nhất 1 sản phẩm',
       });
       if (!ok) return;
@@ -129,8 +129,8 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
           <Field label="Số máy POS tối đa" required error={fe.errors['limits.maxPosDevices']}>
             <NumberInput min={1} value={form.limits.maxPosDevices} onChange={(v) => setLimit('maxPosDevices', v)} />
           </Field>
-          <Field label="Số nhân viên tối đa" required error={fe.errors['limits.maxStaff']}>
-            <NumberInput min={1} value={form.limits.maxStaff} onChange={(v) => setLimit('maxStaff', v)} />
+          <Field label="Số thu ngân / nhân viên (ngoài chủ shop)" required error={fe.errors['limits.maxStaff']}>
+            <NumberInput min={0} value={form.limits.maxStaff} onChange={(v) => setLimit('maxStaff', v)} />
           </Field>
           <Field label="Số sản phẩm tối đa" error={fe.errors['limits.maxProducts']}>
             {unlimited ? (
