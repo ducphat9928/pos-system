@@ -38,8 +38,38 @@ function fromPg(err: { code?: string; constraint?: string }): HttpError | null {
   return null;
 }
 
-// Thông báo mặc định của zod bằng tiếng Việt (“Quá lớn: mong đợi …”) thay vì tiếng Anh
+// Thông báo mặc định của zod bằng tiếng Việt thay vì tiếng Anh; các lỗi hay gặp viết lại cho dễ hiểu
+// (“Quá nhỏ: mong đợi string có >=1 ký tự” → “chưa nhập”). Câu tự viết trong schema vẫn được ưu tiên.
 z.config(z.locales.vi());
+z.config({
+  customError: (iss) => {
+    const n = (v: unknown) => (typeof v === 'bigint' ? v.toString() : Number(v).toLocaleString('vi-VN'));
+    switch (iss.code) {
+      case 'invalid_type':
+        if (iss.input === undefined || iss.input === null || iss.input === '') return 'chưa nhập';
+        return iss.expected === 'number' || iss.expected === 'int' ? 'phải là số' : undefined;
+      case 'too_small':
+        if (iss.origin === 'string') return Number(iss.minimum) <= 1 ? 'chưa nhập' : `tối thiểu ${n(iss.minimum)} ký tự`;
+        if (iss.origin === 'array' || iss.origin === 'set') return `chọn ít nhất ${n(iss.minimum)}`;
+        if (iss.origin === 'number' || iss.origin === 'bigint') return iss.inclusive ? `tối thiểu ${n(iss.minimum)}` : `phải lớn hơn ${n(iss.minimum)}`;
+        return undefined;
+      case 'too_big':
+        if (iss.origin === 'string') return `tối đa ${n(iss.maximum)} ký tự`;
+        if (iss.origin === 'array' || iss.origin === 'set') return `tối đa ${n(iss.maximum)} mục`;
+        if (iss.origin === 'number' || iss.origin === 'bigint') return iss.inclusive ? `tối đa ${n(iss.maximum)}` : `phải nhỏ hơn ${n(iss.maximum)}`;
+        return undefined;
+      case 'invalid_format':
+        if (iss.format === 'email') return 'Email không hợp lệ';
+        if (iss.format === 'date' || iss.format === 'datetime') return 'ngày giờ không hợp lệ';
+        if (iss.format === 'uuid' || iss.format === 'guid') return 'mã không hợp lệ';
+        return 'không đúng định dạng';
+      case 'invalid_value':
+        return 'lựa chọn không hợp lệ';
+      default:
+        return undefined;
+    }
+  },
+});
 
 /** Tên ô hay gặp — ghép vào trước thông báo mặc định của zod để người dùng biết ô nào sai. */
 const FIELD_LABEL: Record<string, string> = {
@@ -66,7 +96,8 @@ const FIELD_LABEL: Record<string, string> = {
 /** Một lỗi zod → câu dễ hiểu; thông báo tự viết đã nêu tên ô (“Số điện thoại phải có …”) thì giữ nguyên. */
 function issueText(path: string, message: string): string {
   const label = FIELD_LABEL[path.split('.').pop() ?? ''];
-  return label && !message.toLowerCase().includes(label.toLowerCase()) ? `${label}: ${message}` : message;
+  if (label && !message.toLowerCase().includes(label.toLowerCase())) return `${label}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`;
+  return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
