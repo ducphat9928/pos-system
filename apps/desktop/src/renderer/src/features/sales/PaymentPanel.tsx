@@ -16,6 +16,8 @@ interface Props {
   onOpenSettings: () => void;
   received: number;
   onReceivedChange: (v: number) => void;
+  /** Lỗi tiền khách đưa (báo khi bấm Thanh toán, không khoá nút). */
+  receivedError?: string | null;
   paying: boolean;
   disabled: boolean;
   onPay: () => void;
@@ -39,6 +41,7 @@ export function PaymentPanel({
   onOpenSettings,
   received,
   onReceivedChange,
+  receivedError,
   paying,
   disabled,
   onPay,
@@ -96,9 +99,14 @@ export function PaymentPanel({
           <div className="pay-row">
             <span className="muted">Khách đưa</span>
             <div style={{ width: 150 }}>
-              <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(total)} />
+              <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(total)} invalid={!!receivedError} />
             </div>
           </div>
+          {receivedError && (
+            <span className="ui-field__error" style={{ textAlign: 'right' }}>
+              {receivedError}
+            </span>
+          )}
           <div className="cash-chips">
             {cashSuggestions(total).map((v) => (
               <button key={v} type="button" className={cx('cash-chip', received === v && 'cash-chip--on')} onClick={() => onReceivedChange(v)}>
@@ -131,7 +139,7 @@ export function PaymentPanel({
         icon={method === 'cash' ? Banknote : QrCode}
         shortcut="F9"
         loading={paying}
-        disabled={disabled || (method === 'cash' ? change < 0 : !bankReady || total <= 0)}
+        disabled={disabled || (method === 'vietqr' && (!bankReady || total <= 0))}
         onClick={onPay}
       >
         {method === 'cash' ? 'Thanh toán tiền mặt' : 'Tạo mã QR'}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import type { OrderDetail, ReturnableItem, ReturnInput } from '@shared/ipc';
-import { Alert, Button, Checkbox, Field, FormGrid, Input, Modal, MoneyInput, NumberInput, Select, Stack, TableWrap, formatVnd, useToast } from '@pos/ui';
+import { Alert, Button, Checkbox, Field, FormGrid, Input, Modal, MoneyInput, NumberInput, Select, Stack, TableWrap, formatVnd, useFieldErrors, useToast } from '@pos/ui';
 
 /** Trả hàng một phần / toàn bộ cho đơn đã thanh toán. Đổi hàng = trả hàng rồi bán đơn mới. */
 export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; onClose: () => void; onDone: () => void }) {
@@ -14,6 +14,7 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fe = useFieldErrors<'items' | 'refund'>();
 
   useEffect(() => {
     void window.pos.returns.returnable(detail.order.id).then((list) => {
@@ -27,8 +28,9 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
   const count = Object.values(qty).reduce((s, n) => s + n, 0);
 
   const submit = async () => {
-    setSaving(true);
     setError(null);
+    if (!fe.check({ items: count === 0 && 'Nhập số lượng trả cho ít nhất một sản phẩm' })) return;
+    setSaving(true);
     try {
       const lines = items.filter((i) => (qty[i.orderItemId] ?? 0) > 0);
       // Tiền hoàn đã sửa tay → chia theo tỉ lệ gợi ý cho từng dòng (dòng cuối nhận phần lẻ)
@@ -43,7 +45,10 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
       toast.success(`Đã tạo phiếu trả ${r.code}`, r.refundAmount ? `Hoàn ${formatVnd(r.refundAmount)} ₫` : undefined);
       onDone();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (/^Tiền hoàn/.test(msg)) fe.setErrors({ refund: msg });
+      else if (/trả được|Chọn ít nhất/.test(msg)) fe.setErrors({ items: msg });
+      else setError(msg);
     } finally {
       setSaving(false);
     }
@@ -67,7 +72,7 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
           <Button variant="ghost" onClick={onClose}>
             Huỷ
           </Button>
-          <Button type="submit" variant="primary" icon={Undo2} loading={saving} disabled={count === 0}>
+          <Button type="submit" variant="primary" icon={Undo2} loading={saving}>
             Trả {count} sản phẩm{refund > 0 ? ` · hoàn ${formatVnd(refund)} ₫` : ''}
           </Button>
         </>
@@ -108,6 +113,7 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
                         value={qty[i.orderItemId] ?? 0}
                         onChange={(v) => {
                           setRefundEdited(null);
+                          fe.clear('items', 'refund');
                           setQty({ ...qty, [i.orderItemId]: Math.min(Math.max(0, v), max) });
                         }}
                       />
@@ -119,16 +125,28 @@ export function ReturnModal({ detail, onClose, onDone }: { detail: OrderDetail; 
             </tbody>
           </table>
         </TableWrap>
+        {fe.errors.items && <span className="ui-field__error">{fe.errors.items}</span>}
         <FormGrid>
           <Field label="Hoàn tiền">
-            <Select value={method} onChange={(e) => setMethod(e.target.value as ReturnInput['refundMethod'])}>
+            <Select value={method} onChange={(e) => {
+                setMethod(e.target.value as ReturnInput['refundMethod']);
+                fe.clear('refund');
+              }}
+            >
               <option value="cash">Tiền mặt</option>
               <option value="bank">Chuyển khoản</option>
               <option value="none">Không hoàn tiền</option>
             </Select>
           </Field>
-          <Field label="Số tiền hoàn" hint={method === 'none' ? undefined : `Gợi ý ${formatVnd(suggested)} ₫ (đã chia giảm giá cả đơn) — sửa được`}>
-            <MoneyInput value={refund} disabled={method === 'none'} onChange={setRefundEdited} />
+          <Field label="Số tiền hoàn" error={fe.errors.refund} hint={method === 'none' ? undefined : `Gợi ý ${formatVnd(suggested)} ₫ (đã chia giảm giá cả đơn) — sửa được`}>
+            <MoneyInput
+              value={refund}
+              disabled={method === 'none'}
+              onChange={(v) => {
+                setRefundEdited(v);
+                fe.clear('refund');
+              }}
+            />
           </Field>
           <Field label="Lý do" full>
             <Input value={reason} placeholder="VD: khách đổi ý, lỗi kỹ thuật, đổi sang mẫu khác…" onChange={(e) => setReason(e.target.value)} />

@@ -27,7 +27,11 @@ export function LeadForm({ support, initial }: { support: { phone: string | null
   const [fields, setFields] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
   const [pending, start] = useTransition();
-  const set = (patch: Partial<LeadInput>) => setV((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<LeadInput>) => {
+    setV((x) => ({ ...x, ...patch }));
+    // Sửa ô nào thì ẩn lỗi ô đó
+    setFields((f) => (Object.keys(patch).some((k) => f[k]) ? Object.fromEntries(Object.entries(f).filter(([k]) => !(k in patch))) : f));
+  };
 
   useEffect(() => {
     const on = (e: Event) => {
@@ -42,7 +46,14 @@ export function LeadForm({ support, initial }: { support: { phone: string | null
     ev.preventDefault();
     start(async () => {
       setError(null);
-      setFields({});
+      // Kiểm trước như backend (leads.ts): họ tên ≥ 2 ký tự, SĐT Việt Nam 10–11 số
+      const phone = v.phone.replace(/[\s.\-()]/g, '').replace(/^\+?84/, '0');
+      const local: Record<string, string> = {};
+      if (v.name.trim().length < 2) local['name'] = 'Nhập họ tên';
+      if (!v.phone.trim()) local['phone'] = 'Nhập số điện thoại / Zalo';
+      else if (!/^0\d{9,10}$/.test(phone)) local['phone'] = 'Số điện thoại chưa đúng (10–11 số)';
+      setFields(local);
+      if (Object.keys(local).length) return;
       const r = await submitLead({ ...v, source: pathname });
       if (!r.ok) {
         setError(r.error);

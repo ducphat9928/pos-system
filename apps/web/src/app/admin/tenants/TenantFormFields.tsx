@@ -39,7 +39,7 @@ export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Pr
         />
       </Field>
       {showStatus ? (
-        <Field label="Trạng thái" hint="Sau này trạng thái hết hạn sẽ do hệ thống tự tính">
+        <Field label="Trạng thái" hint="Sau này trạng thái hết hạn sẽ do hệ thống tự tính" error={fields['status']}>
           <Select name="status" defaultValue={v('status', tenant?.status)}>
             {Object.entries(TENANT_STATUS).map(([k, s]) => (
               <option key={k} value={k}>
@@ -56,6 +56,7 @@ export function TenantFormFields({ tenant, fields = {}, values, showStatus }: Pr
       {showStatus && (
         <Field
           label="Chế độ mạng"
+          error={fields['offlineMode']}
           hint="Máy bán hàng phải lên mạng xác thực định kỳ, quá hạn thì khoá đến khi có mạng. Chế độ chợ chỉ áp dụng khi shop đã trả tiền."
         >
           <Select name="offlineMode" defaultValue={v('offlineMode', tenant?.offlineMode ?? 'normal')}>

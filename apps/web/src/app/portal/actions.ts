@@ -25,7 +25,7 @@ export async function portalLogin(_prev: ActionResult | null, form: FormData): P
       maxAge: 12 * 60 * 60,
     });
   } catch (err) {
-    if (err instanceof BackendError) return { ok: false, error: err.status === 400 ? 'Nhập email và mật khẩu hợp lệ' : err.message, values: { email } };
+    if (err instanceof BackendError) return { ...toActionError(err), ok: false, error: err.status === 400 ? 'Nhập email và mật khẩu hợp lệ' : err.message, values: { email } };
     throw err;
   }
   redirect(mustChange ? '/portal/password' : '/portal');
@@ -39,11 +39,12 @@ export async function portalLogout(): Promise<void> {
 export async function changeOwnerPassword(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const current = String(form.get('current') ?? '');
   const next = String(form.get('next') ?? '');
-  if (next !== String(form.get('confirm') ?? '')) return { ok: false, error: 'Hai lần nhập mật khẩu mới không khớp' };
+  if (next !== String(form.get('confirm') ?? ''))
+    return { ok: false, error: 'Hai lần nhập mật khẩu mới không khớp', fields: { confirm: 'Không khớp với mật khẩu mới' } };
   try {
     await portalBackend('/portal/password', { method: 'POST', body: { current, next } });
   } catch (err) {
-    if (err instanceof BackendError) return { ok: false, error: err.issues?.[0]?.message ?? err.message };
+    if (err instanceof BackendError) return { ...toActionError(err), ok: false, error: err.issues?.[0]?.message ?? err.message };
     throw err;
   }
   return { ok: true, message: 'Đã đổi mật khẩu' };

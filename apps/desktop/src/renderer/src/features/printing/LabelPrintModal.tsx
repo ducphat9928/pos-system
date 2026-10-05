@@ -21,6 +21,7 @@ export function LabelPrintModal({ product, defaultCopies, onClose }: { product: 
   const [html, setHtml] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [copiesError, setCopiesError] = useState<string | null>(null);
 
   useEffect(() => {
     void window.pos.labels.getSettings().then(setSettings);
@@ -29,14 +30,17 @@ export function LabelPrintModal({ product, defaultCopies, onClose }: { product: 
   }, [product.id]);
 
   const print = async () => {
-    setPrinting(true);
     setError(null);
+    if (!Number.isInteger(copies) || copies < 1 || copies > 500) return setCopiesError('Số tem từ 1 đến 500');
+    setPrinting(true);
     try {
       const n = await window.pos.labels.print([{ productId: product.id, copies }]);
       toast.success(`Đã gửi in ${n} tem`, product.name);
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (/^Số tem|^In tối đa/.test(msg)) setCopiesError(msg);
+      else setError(msg);
     } finally {
       setPrinting(false);
     }
@@ -64,7 +68,7 @@ export function LabelPrintModal({ product, defaultCopies, onClose }: { product: 
           <Button variant="ghost" onClick={onClose}>
             Huỷ
           </Button>
-          <Button type="submit" variant="primary" icon={Printer} loading={printing} disabled={copies < 1}>
+          <Button type="submit" variant="primary" icon={Printer} loading={printing}>
             In {copies} tem
           </Button>
         </>
@@ -85,8 +89,18 @@ export function LabelPrintModal({ product, defaultCopies, onClose }: { product: 
             )}
           </div>
         </div>
-        <Field label="Số tem" hint={`Tồn kho hiện tại: ${product.stockQty} ${product.unit}`}>
-          <NumberInput autoFocus min={1} max={500} value={copies} onChange={setCopies} right="tem" />
+        <Field label="Số tem" required error={copiesError} hint={`Tồn kho hiện tại: ${product.stockQty} ${product.unit}`}>
+          <NumberInput
+            autoFocus
+            min={1}
+            max={500}
+            value={copies}
+            onChange={(v) => {
+              setCopies(v);
+              setCopiesError(null);
+            }}
+            right="tem"
+          />
         </Field>
         {!product.barcode && <Alert tone="info">Sản phẩm chưa có mã vạch — tem in mã SKU {product.sku} dạng Code 128 (máy quét vẫn đọc được).</Alert>}
       </Stack>

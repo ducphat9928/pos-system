@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Landmark, QrCode, Save, Store } from 'lucide-react';
 import { BANKS, findBank } from '@pos/shared-types';
 import type { ShopSettings } from '@shared/ipc';
-import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
-import { PhoneInput, useHotkeys } from '@pos/ui';
+import { phoneError, sanitizeDescription, validateVietQr } from '@pos/shared-types';
+import { PhoneInput, useFieldErrors, useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
@@ -28,6 +28,7 @@ export function SettingsPage() {
   const [form, setForm] = useState<ShopSettings | null>(settings);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo'>();
 
   useEffect(() => {
     if (settings && !form) setForm(settings);
@@ -37,13 +38,25 @@ export function SettingsPage() {
 
   const submit = async () => {
     if (!form || saving) return;
-    setSaving(true);
     setError(null);
+    const hasBank = !!(form.bankBin || form.bankAccountNo);
+    const ok = fe.check({
+      phone: phoneError(form.phone),
+      bankBin: hasBank && !form.bankBin && 'Chọn ngân hàng nhận tiền',
+      bankAccountNo: hasBank && !/^[0-9A-Za-z]{4,19}$/.test(form.bankAccountNo) && 'Số tài khoản phải gồm 4–19 chữ số/chữ cái, không dấu cách',
+    });
+    if (!ok) return;
+    setSaving(true);
     try {
       setForm(await save(form));
       toast.success('Đã lưu cài đặt');
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      // Lỗi kiểm tra từ máy → đúng ô nếu nhận ra
+      if (/^Số điện thoại/.test(msg)) fe.setErrors({ phone: msg });
+      else if (/ngân hàng|Ngân hàng/.test(msg)) fe.setErrors({ bankBin: msg });
+      else if (/^Số tài khoản/.test(msg)) fe.setErrors({ bankAccountNo: msg });
+      else setError(msg);
     } finally {
       setSaving(false);
     }
@@ -53,7 +66,10 @@ export function SettingsPage() {
 
   if (!form) return null;
 
-  const set = <K extends keyof ShopSettings>(key: K, value: ShopSettings[K]) => setForm((f) => f && { ...f, [key]: value });
+  const set = <K extends keyof ShopSettings>(key: K, value: ShopSettings[K]) => {
+    setForm((f) => f && { ...f, [key]: value });
+    fe.clear(key as 'phone');
+  };
   const bank = findBank(form.bankBin);
   const qrError = form.bankBin || form.bankAccountNo ? validateVietQr({ bankBin: form.bankBin, accountNo: form.bankAccountNo }) : null;
   const canPreview = !!form.bankBin && !!form.bankAccountNo && !qrError;
@@ -87,7 +103,7 @@ export function SettingsPage() {
               <Field label="Tên cửa hàng" full>
                 <Input value={form.shopName} placeholder="VD: Linh Kiện PC Minh Phát" onChange={(e) => set('shopName', e.target.value)} />
               </Field>
-              <Field label="Số điện thoại">
+              <Field label="Số điện thoại" error={fe.errors.phone}>
                 <PhoneInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
               </Field>
               <Field label="Lời chào cuối hoá đơn">
@@ -108,7 +124,7 @@ export function SettingsPage() {
             description="Dùng để tạo mã VietQR khi khách thanh toán chuyển khoản"
           >
             <FormGrid>
-              <Field label="Ngân hàng" full>
+              <Field label="Ngân hàng" full error={fe.errors.bankBin}>
                 <Select value={form.bankBin} onChange={(e) => set('bankBin', e.target.value)}>
                   <option value="">— Chọn ngân hàng —</option>
                   {BANKS.map((b) => (
@@ -118,7 +134,7 @@ export function SettingsPage() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Số tài khoản" error={form.bankAccountNo ? qrError : null}>
+              <Field label="Số tài khoản" error={fe.errors.bankAccountNo ?? (form.bankBin && form.bankAccountNo ? qrError : null)}>
                 {/* Số tài khoản: chữ số và chữ cái (tài khoản ảo / định danh — VietQR cho phép), bỏ dấu cách / ký tự lạ */}
                 <Input
                   className="mono"

@@ -12,7 +12,7 @@ interface ModalProps {
   onClose: () => void;
   /** Nút ở chân modal. */
   footer?: ReactNode;
-  /** Bọc nội dung trong <form>: Enter trong ô nhập sẽ gọi onSubmit. */
+  /** Bọc nội dung trong <form> (noValidate — lỗi hiện dưới ô qua Field, không dùng popup trình duyệt): Enter trong ô nhập sẽ gọi onSubmit. */
   onSubmit?: () => void;
   /** Ẩn header (modal tự vẽ phần đầu, vd màn thanh toán thành công). */
   hideHeader?: boolean;
@@ -73,7 +73,7 @@ export function Modal({
   return createPortal(
     <div className="ui-modal-backdrop" onMouseDown={dismissable && closable ? onClose : undefined}>
       {onSubmit ? (
-        <form className={cx('ui-modal', `ui-modal--${size}`)} onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
+        <form noValidate className={cx('ui-modal', `ui-modal--${size}`)} onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
           {content}
         </form>
       ) : (

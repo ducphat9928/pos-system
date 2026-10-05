@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
 import type { CashEntryType, CashMethod } from '@pos/shared-types';
-import { Alert, Button, Field, FormGrid, Input, Modal, MoneyInput, Segmented, Stack, useToast } from '@pos/ui';
+import { Alert, Button, Field, FormGrid, Input, Modal, MoneyInput, Segmented, Stack, useFieldErrors, useToast } from '@pos/ui';
 
 /** Gợi ý khoản mục; vẫn gõ tự do được. */
 export const CATEGORY_SUGGESTIONS: Record<CashEntryType, string[]> = {
@@ -31,11 +31,18 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
   const [occurredAt, setOccurredAt] = useState(localNow);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fe = useFieldErrors<'amount' | 'category' | 'occurredAt'>();
   const isIncome = type === 'income';
 
   const save = async () => {
-    setSaving(true);
     setError(null);
+    const ok = fe.check({
+      amount: amount <= 0 && 'Nhập số tiền lớn hơn 0',
+      category: !category.trim() && 'Chọn hoặc nhập khoản mục',
+      occurredAt: !!occurredAt && new Date(occurredAt).getTime() > Date.now() + 60_000 && 'Không ghi phiếu cho ngày trong tương lai',
+    });
+    if (!ok) return;
+    setSaving(true);
     try {
       await window.pos.cashbook.create({
         type,
@@ -48,10 +55,20 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
       toast.success(isIncome ? 'Đã lập phiếu thu' : 'Đã lập phiếu chi', `${category} · ${amount.toLocaleString('vi-VN')} ₫`);
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      // Lỗi kiểm tra từ máy (repo) → đưa về đúng ô nếu nhận ra
+      if (/Số tiền/.test(msg)) fe.setErrors({ amount: msg });
+      else if (/khoản mục/.test(msg)) fe.setErrors({ category: msg });
+      else if (/Ngày|ngày/.test(msg)) fe.setErrors({ occurredAt: msg });
+      else setError(msg);
     } finally {
       setSaving(false);
     }
+  };
+
+  const pickCategory = (c: string) => {
+    setCategory(c);
+    fe.clear('category');
   };
 
   return (
@@ -77,8 +94,16 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
       <Stack gap={18}>
         {error && <Alert>{error}</Alert>}
         <FormGrid>
-          <Field label="Số tiền" required>
-            <MoneyInput autoFocus size="lg" value={amount} onChange={setAmount} />
+          <Field label="Số tiền" required error={fe.errors.amount}>
+            <MoneyInput
+              autoFocus
+              size="lg"
+              value={amount}
+              onChange={(v) => {
+                setAmount(v);
+                fe.clear('amount');
+              }}
+            />
           </Field>
           <Field label="Hình thức">
             <Segmented
@@ -90,8 +115,8 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
               ]}
             />
           </Field>
-          <Field label="Khoản mục" required full>
-            <Input list="cash-categories" value={category} placeholder="Chọn hoặc gõ khoản mục" onChange={(e) => setCategory(e.target.value)} />
+          <Field label="Khoản mục" required full error={fe.errors.category}>
+            <Input list="cash-categories" value={category} placeholder="Chọn hoặc gõ khoản mục" onChange={(e) => pickCategory(e.target.value)} />
             <datalist id="cash-categories">
               {CATEGORY_SUGGESTIONS[type].map((c) => (
                 <option key={c} value={c} />
@@ -100,13 +125,21 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
           </Field>
           <div className="span-all cash-chips-row">
             {CATEGORY_SUGGESTIONS[type].map((c) => (
-              <button key={c} type="button" className={`chip${category === c ? ' chip--on' : ''}`} onClick={() => setCategory(c)}>
+              <button key={c} type="button" className={`chip${category === c ? ' chip--on' : ''}`} onClick={() => pickCategory(c)}>
                 {c}
               </button>
             ))}
           </div>
-          <Field label="Thời gian">
-            <Input type="datetime-local" value={occurredAt} max={localNow()} onChange={(e) => setOccurredAt(e.target.value)} />
+          <Field label="Thời gian" error={fe.errors.occurredAt}>
+            <Input
+              type="datetime-local"
+              value={occurredAt}
+              max={localNow()}
+              onChange={(e) => {
+                setOccurredAt(e.target.value);
+                fe.clear('occurredAt');
+              }}
+            />
           </Field>
           <Field label="Ghi chú">
             <Input value={note} placeholder="VD: tiền điện tháng 9" onChange={(e) => setNote(e.target.value)} />

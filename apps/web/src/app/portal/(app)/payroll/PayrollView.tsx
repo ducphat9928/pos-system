@@ -29,6 +29,7 @@ import {
   Segmented,
   Stack,
   TableWrap,
+  useFieldErrors,
   useToast,
 } from "@pos/ui";
 import {
@@ -339,11 +340,13 @@ function AdjustmentModal({
   const [amount, setAmount] = useState(0);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<"amount" | "note">();
   const [pending, start] = useTransition();
 
   const submit = () =>
     start(async () => {
       setError(null);
+      if (!fe.check({ amount: amount <= 0 && "Nhập số tiền" })) return;
       const r = await addAdjustment({
         employeeId: row.employeeId,
         month,
@@ -351,7 +354,10 @@ function AdjustmentModal({
         amount,
         note: note.trim() || null,
       });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       toast.success(
         `Đã thêm ${ADJUSTMENT_LABEL[kind].toLowerCase()}`,
         `${row.name} · ${vnd(amount)}`,
@@ -372,7 +378,6 @@ function AdjustmentModal({
           variant="primary"
           block
           loading={pending}
-          disabled={amount <= 0}
         >
           Lưu
         </Button>
@@ -388,13 +393,23 @@ function AdjustmentModal({
           )}
         />
         <FormGrid cols={1}>
-          <Field label="Số tiền">
-            <MoneyInput autoFocus value={amount} onChange={setAmount} />
+          <Field label="Số tiền" required error={fe.errors.amount}>
+            <MoneyInput
+              autoFocus
+              value={amount}
+              onChange={(v) => {
+                setAmount(v);
+                fe.clear("amount");
+              }}
+            />
           </Field>
-          <Field label="Ghi chú">
+          <Field label="Ghi chú" error={fe.errors.note}>
             <Input
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                setNote(e.target.value);
+                fe.clear("note");
+              }}
               placeholder={
                 kind === "advance"
                   ? "Ứng ngày…"

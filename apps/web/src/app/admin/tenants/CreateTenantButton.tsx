@@ -27,7 +27,7 @@ function CreateTenantModal({ plans, models, onClose }: SetupData & { onClose: ()
   const error = state && !state.ok ? state : null;
   return (
     <Modal title="Thêm cửa hàng" subtitle="Chọn loại cửa hàng + quy mô → tự gợi ý gói và thiết bị, sửa lại được" size="lg" dismissable={false} onClose={onClose}>
-      <form action={action}>
+      <form noValidate action={action}>
         <Stack gap={18}>
           {error && <Alert>{error.error}</Alert>}
           <TenantSetupFields plans={plans} models={models} />

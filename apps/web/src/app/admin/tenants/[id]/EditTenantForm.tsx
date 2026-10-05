@@ -28,7 +28,7 @@ export function EditTenantForm({ tenant, justCreated, plans, models }: { tenant:
   const error = state && !state.ok ? state : null;
   return (
     // key theo updatedAt: lưu xong, form nhận lại giá trị mới từ server
-    <form action={action} key={tenant.updatedAt}>
+    <form noValidate action={action} key={tenant.updatedAt}>
       <Stack gap={18}>
         {error && <Alert>{error.error}</Alert>}
         <TenantSetupFields tenant={tenant} plans={plans} models={models} />

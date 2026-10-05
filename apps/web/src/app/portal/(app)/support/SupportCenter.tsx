@@ -6,11 +6,12 @@ import {
   INCIDENT_CATEGORY,
   INCIDENT_SEVERITY,
   INCIDENT_STATUS,
+  phoneError,
   type IncidentCategory,
   type IncidentSeverity,
   type IncidentStatus,
 } from '@pos/shared-types';
-import { Alert, Badge, Button, Card, Field, FormGrid, Input, PhoneInput, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Alert, Badge, Button, Card, Field, FormGrid, Input, PhoneInput, Select, Stack, Textarea, useFieldErrors, useToast } from '@pos/ui';
 import type { SupportInfo } from '@/lib/support';
 import { reportIncident } from '../../actions';
 
@@ -43,12 +44,18 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'category' | 'severity' | 'description' | 'contactName' | 'contactPhone'>();
   const [pending, start] = useTransition();
   const { phone, zalo, email, address, hours } = support;
 
   const submit = () =>
     start(async () => {
       setError(null);
+      const ok = fe.check({
+        description: description.trim().length < 5 && (description.trim() ? 'Mô tả rõ hơn (ít nhất 5 ký tự)' : 'Nhập mô tả sự cố'),
+        contactPhone: phoneError(contactPhone),
+      });
+      if (!ok) return;
       const r = await reportIncident({
         category,
         severity,
@@ -57,7 +64,10 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
         contactPhone: contactPhone.trim() || null,
         context: { userAgent: navigator.userAgent, page: location.pathname, ...(errorRef ? { errorRef } : {}) },
       });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       toast.success(`Đã gửi sự cố ${r.code}`, severity === 'urgent' && phone ? `Cần gấp: gọi ${phone} và đọc mã ${r.code}` : 'Kỹ thuật sẽ liên hệ sớm');
       setDescription('');
     });
@@ -66,7 +76,7 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
     <div className="support-grid">
       <Stack gap={20}>
         <Card title="Gửi báo cáo sự cố" description="Ghi rõ đang gặp gì, từ lúc nào, ở máy nào — kỹ thuật xử lý nhanh hơn">
-          <form
+          <form noValidate
             onSubmit={(e) => {
               e.preventDefault();
               submit();
@@ -80,7 +90,7 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
                 </Alert>
               )}
               <FormGrid>
-                <Field label="Loại sự cố">
+                <Field label="Loại sự cố" error={fe.errors.category}>
                   <Select value={category} onChange={(e) => setCategory(e.target.value as IncidentCategory)}>
                     {(Object.keys(INCIDENT_CATEGORY) as IncidentCategory[]).map((k) => (
                       <option key={k} value={k}>
@@ -89,7 +99,7 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
                     ))}
                   </Select>
                 </Field>
-                <Field label="Mức độ">
+                <Field label="Mức độ" error={fe.errors.severity}>
                   <Select value={severity} onChange={(e) => setSeverity(e.target.value as IncidentSeverity)}>
                     {(Object.keys(INCIDENT_SEVERITY) as IncidentSeverity[]).map((k) => (
                       <option key={k} value={k}>
@@ -98,18 +108,37 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
                     ))}
                   </Select>
                 </Field>
-                <Field label="Mô tả sự cố" required full>
-                  <Textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="VD: Máy in bill ở quầy 1 không in được từ 9h sáng, đèn báo đỏ…" />
+                <Field label="Mô tả sự cố" required full error={fe.errors.description}>
+                  <Textarea
+                    rows={4}
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      fe.clear('description');
+                    }}
+                    placeholder="VD: Máy in bill ở quầy 1 không in được từ 9h sáng, đèn báo đỏ…" />
                 </Field>
-                <Field label="Người liên hệ">
-                  <Input value={contactName} onChange={(e) => setContactName(e.target.value)} />
+                <Field label="Người liên hệ" error={fe.errors.contactName}>
+                  <Input
+                    value={contactName}
+                    onChange={(e) => {
+                      setContactName(e.target.value);
+                      fe.clear('contactName');
+                    }}
+                  />
                 </Field>
-                <Field label="SĐT liên hệ" hint="Bỏ trống = gọi SĐT của cửa hàng">
-                  <PhoneInput value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+                <Field label="SĐT liên hệ" error={fe.errors.contactPhone} hint="Bỏ trống = gọi SĐT của cửa hàng">
+                  <PhoneInput
+                    value={contactPhone}
+                    onChange={(e) => {
+                      setContactPhone(e.target.value);
+                      fe.clear('contactPhone');
+                    }}
+                  />
                 </Field>
               </FormGrid>
               <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <Button type="submit" variant="primary" icon={Send} loading={pending} disabled={description.trim().length < 5}>
+                <Button type="submit" variant="primary" icon={Send} loading={pending}>
                   Gửi báo cáo
                 </Button>
               </div>

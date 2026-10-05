@@ -15,6 +15,7 @@ import {
   NumberInput,
   Select,
   Stack,
+  useFieldErrors,
   useToast,
 } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
@@ -27,6 +28,22 @@ interface Props {
   onCategoryCreated: (c: Category) => void;
   onClose: () => void;
   onSaved: () => void;
+}
+
+type ErrKey = keyof ProductInput | 'initialQty' | 'newCategory';
+
+/** Lỗi kiểm tra từ máy (repo) → ô tương ứng; không nhận ra thì null (báo trên cùng). */
+function fieldOf(msg: string): ErrKey | null {
+  if (/^Mã SKU/.test(msg)) return 'sku';
+  if (/^Tên sản phẩm/.test(msg)) return 'name';
+  if (/^Mã vạch/.test(msg)) return 'barcode';
+  if (/^Giá nhập/.test(msg)) return 'costPrice';
+  if (/^Giá bán/.test(msg)) return 'salePrice';
+  if (/^Số tháng bảo hành/.test(msg)) return 'warrantyMonths';
+  if (/^Tồn kho tối thiểu/.test(msg)) return 'minStockQty';
+  if (/^Tồn kho ban đầu|^Dịch vụ không có tồn kho|tồn ban đầu|không nhập số lượng/.test(msg)) return 'initialQty';
+  if (/kiểu quản lý kho|chuyển thành dịch vụ/.test(msg)) return 'trackingMode';
+  return null;
 }
 
 const EMPTY: ProductInput = {
@@ -64,7 +81,11 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
   /** undefined = giữ ảnh cũ, null = bỏ ảnh, Uint8Array = ảnh mới. */
   const [image, setImage] = useState<Uint8Array | null | undefined>(undefined);
 
-  const set = <K extends keyof ProductInput>(key: K, value: ProductInput[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const fe = useFieldErrors<ErrKey>();
+  const set = <K extends keyof ProductInput>(key: K, value: ProductInput[K]) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    fe.clear(key);
+  };
 
   const margin = form.salePrice - form.costPrice;
 
@@ -76,13 +97,22 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
       toast.success(message, form.name);
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      const key = fieldOf(msg);
+      if (key) fe.setErrors({ [key]: msg });
+      else setError(msg);
     } finally {
       setSaving(false);
     }
   };
 
   const save = () => {
+    setError(null);
+    const ok = fe.check({
+      name: !form.name.trim() && 'Nhập tên sản phẩm',
+      sku: !form.sku.trim() && 'Nhập mã SKU',
+    });
+    if (!ok) return;
     const input: ProductInput = {
       ...form,
       specs: Object.fromEntries(specs.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v.trim()])),
@@ -101,7 +131,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
       set('categoryId', c.id);
       setNewCategory(null);
     } catch (e) {
-      setError((e as Error).message);
+      fe.setErrors({ newCategory: (e as Error).message });
     }
   };
 
@@ -144,16 +174,16 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
         {error && <Alert>{error}</Alert>}
         <ProductImagePicker current={product?.image ?? null} value={image} onChange={setImage} onError={setError} />
         <FormGrid>
-          <Field label="Tên sản phẩm" required full>
+          <Field label="Tên sản phẩm" required full error={fe.errors.name}>
             <Input autoFocus value={form.name} placeholder="VD: ASUS Dual RTX 4060 8GB" onChange={(e) => set('name', e.target.value)} />
           </Field>
-          <Field label="Mã SKU" required hint="Mã nội bộ, tự viết hoa">
+          <Field label="Mã SKU" required error={fe.errors.sku} hint="Mã nội bộ, tự viết hoa">
             <Input className="mono" value={form.sku} placeholder="VD: VGA-4060" onChange={(e) => set('sku', e.target.value)} />
           </Field>
-          <Field label="Mã vạch" hint="Quét mã vạch trên hộp vào đây">
+          <Field label="Mã vạch" error={fe.errors.barcode} hint="Quét mã vạch trên hộp vào đây">
             <Input className="mono" value={form.barcode ?? ''} onChange={(e) => set('barcode', e.target.value || null)} />
           </Field>
-          <Field label="Danh mục">
+          <Field label="Danh mục" error={fe.errors.newCategory}>
             {newCategory === null ? (
               <Select
                 value={form.categoryId ?? ''}
@@ -173,7 +203,10 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
                   autoFocus
                   value={newCategory}
                   placeholder="VD: VGA, Mainboard…"
-                  onChange={(e) => setNewCategory(e.target.value)}
+                  onChange={(e) => {
+                    setNewCategory(e.target.value);
+                    fe.clear('newCategory');
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -187,17 +220,18 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
               </div>
             )}
           </Field>
-          <Field label="Thương hiệu">
+          <Field label="Thương hiệu" error={fe.errors.brand}>
             <Input value={form.brand ?? ''} placeholder="VD: ASUS" onChange={(e) => set('brand', e.target.value || null)} />
           </Field>
         </FormGrid>
 
         <FormGrid cols={3}>
-          <Field label="Giá nhập">
+          <Field label="Giá nhập" error={fe.errors.costPrice}>
             <MoneyInput value={form.costPrice} onChange={(v) => set('costPrice', v)} />
           </Field>
           <Field
             label="Giá bán"
+            error={fe.errors.salePrice}
             hint={
               form.salePrice > 0 && form.costPrice > 0 ? (
                 <span className={margin < 0 ? 'text-danger' : 'text-success'}>
@@ -208,11 +242,12 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           >
             <MoneyInput value={form.salePrice} onChange={(v) => set('salePrice', v)} />
           </Field>
-          <Field label="Bảo hành (tháng)">
+          <Field label="Bảo hành (tháng)" error={fe.errors.warrantyMonths}>
             <NumberInput value={form.warrantyMonths} onChange={(v) => set('warrantyMonths', v)} />
           </Field>
           <Field
             label="Quản lý kho"
+            error={fe.errors.trackingMode}
             hint={
               form.isService
                 ? 'Không quản lý tồn kho — nail, spa, sửa chữa, công lắp đặt…'
@@ -227,6 +262,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
               value={form.isService ? 'service' : form.trackingMode}
               onChange={(e) => {
                 const v = e.target.value;
+                fe.clear('trackingMode', 'initialQty');
                 // Dịch vụ: kiểu số lượng nhưng không quản lý kho; mặc định ghim vào Chọn nhanh
                 if (v === 'service') setForm((f) => ({ ...f, trackingMode: 'quantity', isService: true, trackBatches: false, pinned: f.isService ? f.pinned : true }));
                 else setForm((f) => ({ ...f, trackingMode: v as ProductInput['trackingMode'], isService: false }));
@@ -239,15 +275,21 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
               <option value="service">Dịch vụ (không quản lý kho)</option>
             </Select>
           </Field>
-          <Field label="Đơn vị tính">
+          <Field label="Đơn vị tính" error={fe.errors.unit}>
             <Input value={form.unit} onChange={(e) => set('unit', e.target.value)} />
           </Field>
-          <Field label="Cảnh báo khi tồn ≤">
+          <Field label="Cảnh báo khi tồn ≤" error={fe.errors.minStockQty}>
             <NumberInput value={form.minStockQty} onChange={(v) => set('minStockQty', v)} />
           </Field>
           {!product && form.trackingMode === 'quantity' && !form.trackBatches && !form.isService && (
-            <Field label="Tồn kho ban đầu">
-              <NumberInput value={initialQty} onChange={setInitialQty} />
+            <Field label="Tồn kho ban đầu" error={fe.errors.initialQty}>
+              <NumberInput
+                value={initialQty}
+                onChange={(v) => {
+                  setInitialQty(v);
+                  fe.clear('initialQty');
+                }}
+              />
             </Field>
           )}
         </FormGrid>

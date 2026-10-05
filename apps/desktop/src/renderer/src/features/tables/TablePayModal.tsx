@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Customer } from '@pos/shared-types';
 import type { CheckoutResult, OrderDetail } from '@shared/ipc';
-import { Modal, Stack, useToast } from '@pos/ui';
+import { formatVnd, Modal, Stack, useToast } from '@pos/ui';
 import { CustomerPicker } from '../sales/CustomerPicker';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
 import { displayPaid } from '../../lib/display';
@@ -21,12 +21,15 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   const [discount, setDiscount] = useState(0);
   const [method, setMethod] = useState<PayMethod>('cash');
   const [received, setReceived] = useState(0);
+  const [receivedError, setReceivedError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const subtotal = detail.order.total;
   const total = subtotal - Math.min(discount, subtotal);
 
   const pay = async () => {
     if (paying) return;
+    // Bỏ trống "Khách đưa" = đưa đúng tiền; gõ ít hơn thì báo ngay dưới ô
+    if (method === 'cash' && received && received < total) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(total - received)} ₫`);
     setPaying(true);
     try {
       const res = await window.pos.tables.pay({
@@ -39,7 +42,9 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
       if (method === 'cash') displayPaid((await window.pos.settings.get()).shopName, res.order.total, 'cash', res.change);
       onPaid(res);
     } catch (e) {
-      toast.error('Không thanh toán được', (e as Error).message);
+      const msg = (e as Error).message;
+      if (method === 'cash' && /khách đưa|Khách đưa/.test(msg)) setReceivedError(msg);
+      else toast.error('Không thanh toán được', msg);
     } finally {
       setPaying(false);
     }
@@ -55,11 +60,18 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
           orderDiscount={discount}
           onOrderDiscountChange={setDiscount}
           method={method}
-          onMethodChange={setMethod}
+          onMethodChange={(m) => {
+            setMethod(m);
+            setReceivedError(null);
+          }}
           bankReady={bankReady}
           onOpenSettings={onOpenSettings}
           received={received}
-          onReceivedChange={setReceived}
+          onReceivedChange={(v) => {
+            setReceived(v);
+            setReceivedError(null);
+          }}
+          receivedError={receivedError}
           paying={paying}
           disabled={detail.items.length === 0}
           onPay={() => void pay()}

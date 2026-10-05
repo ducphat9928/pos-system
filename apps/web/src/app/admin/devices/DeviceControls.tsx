@@ -20,6 +20,7 @@ import {
   Stack,
   Textarea,
   useDebouncedValue,
+  useFieldErrors,
   useToast,
 } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
@@ -87,6 +88,7 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'modelId' | 'qty' | 'serials' | 'costPrice' | 'note'>();
   const [pending, start] = useTransition();
   const serials = useMemo(() => [...new Set(text.split(/[\s,;]+/).map((s) => s.trim().toUpperCase()).filter(Boolean))], [text]);
   const count = mode === 'qty' ? qty : serials.length;
@@ -95,8 +97,20 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
   const submit = () =>
     start(async () => {
       setError(null);
+      const short = serials.find((s) => s.length < 3);
+      const ok = fe.check({
+        modelId: !modelId && 'Chọn mẫu máy',
+        qty: mode === 'qty' && (qty < 1 || qty > 500) && 'Số lượng từ 1 đến 500 máy',
+        serials:
+          mode === 'serial' &&
+          (!serials.length ? 'Nhập ít nhất một serial' : serials.length > 500 ? 'Tối đa 500 serial mỗi lần' : short && `Serial quá ngắn: ${short}`),
+      });
+      if (!ok) return;
       const r = await stockDevices(modelId, mode === 'qty' ? { qty } : { serials }, cost, note);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       toast.success(`Đã nhập kho ${r.created} máy`, mode === 'qty' ? 'Máy chưa có serial — điền serial thật khi lắp / bán' : undefined);
       setOpen(false);
       setText('');
@@ -127,7 +141,7 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
               <Button variant="ghost" onClick={() => setOpen(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" icon={PackagePlus} loading={pending} disabled={!count || !modelId}>
+              <Button type="submit" variant="primary" icon={PackagePlus} loading={pending}>
                 Nhập {count} máy · {formatVnd(count * unitCost)}đ
               </Button>
             </>
@@ -135,8 +149,15 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
         >
           <Stack gap={14}>
             {error && <Alert>{error}</Alert>}
-            <Field label="Mẫu máy">
-              <Select value={modelId} onChange={(e) => setModelId(e.target.value)} disabled={!!fixedModel}>
+            <Field label="Mẫu máy" required error={fe.errors.modelId}>
+              <Select
+                value={modelId}
+                onChange={(e) => {
+                  setModelId(e.target.value);
+                  fe.clear('modelId');
+                }}
+                disabled={!!fixedModel}
+              >
                 {(fixedModel ? models.filter((m) => m.id === fixedModel) : active).map((m) => (
                   <option key={m.id} value={m.id}>
                     {modelLabel(m)} · tồn {m.inStock}
@@ -148,7 +169,10 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
               <span className="ui-field__label">Cách nhập</span>
               <Segmented
                 value={mode}
-                onChange={setMode}
+                onChange={(m) => {
+                  setMode(m);
+                  fe.clear('qty', 'serials');
+                }}
                 items={[
                   { id: 'qty', label: 'Theo số lượng' },
                   { id: 'serial', label: 'Theo serial' },
@@ -157,24 +181,43 @@ export function StockDevicesButton({ models, modelId: fixedModel }: { models: De
             </div>
             {mode === 'qty' ? (
               <FormGrid>
-                <Field label="Số lượng (máy)" hint="Tối đa 500 máy mỗi lần">
-                  <NumberInput autoFocus value={qty} min={1} max={500} onChange={(v) => setQty(Math.min(500, v))} />
+                <Field label="Số lượng (máy)" required error={fe.errors.qty} hint="Tối đa 500 máy mỗi lần">
+                  <NumberInput
+                    autoFocus
+                    value={qty}
+                    min={1}
+                    max={500}
+                    onChange={(v) => {
+                      setQty(Math.min(500, v));
+                      fe.clear('qty');
+                    }}
+                  />
                 </Field>
-                <Field label="Giá nhập / máy">
+                <Field label="Giá nhập / máy" error={fe.errors.costPrice}>
                   <MoneyInput value={unitCost} onChange={setCost} />
                 </Field>
               </FormGrid>
             ) : (
               <>
-                <Field label={`Serial (${serials.length})`} hint="Mỗi dòng một serial; trùng trong danh sách tự bỏ">
-                  <Textarea autoFocus rows={8} className="mono" value={text} onChange={(e) => setText(e.target.value)} placeholder={'XPK200L0001\nXPK200L0002'} />
+                <Field label={`Serial (${serials.length})`} required error={fe.errors.serials} hint="Mỗi dòng một serial; trùng trong danh sách tự bỏ">
+                  <Textarea
+                    autoFocus
+                    rows={8}
+                    className="mono"
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      fe.clear('serials');
+                    }}
+                    placeholder={'XPK200L0001\nXPK200L0002'}
+                  />
                 </Field>
-                <Field label="Giá nhập / máy">
+                <Field label="Giá nhập / máy" error={fe.errors.costPrice}>
                   <MoneyInput value={unitCost} onChange={setCost} />
                 </Field>
               </>
             )}
-            <Field label="Ghi chú (lô hàng, nhà cung cấp…)">
+            <Field label="Ghi chú (lô hàng, nhà cung cấp…)" error={fe.errors.note}>
               <Input value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
           </Stack>
@@ -192,13 +235,18 @@ export function EditSerialButton({ device, block }: { device: Pick<Device, 'id' 
   const [open, setOpen] = useState(false);
   const [serial, setSerial] = useState(temp ? '' : device.serial);
   const [error, setError] = useState<string | null>(null);
+  const [serialError, setSerialError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const submit = () =>
     start(async () => {
       setError(null);
+      if (serial.trim().length < 3) return setSerialError(serial.trim() ? 'Serial quá ngắn (ít nhất 3 ký tự)' : 'Nhập serial');
       const r = await setDeviceSerial(device.id, serial.trim());
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        setSerialError(r.fields?.serial ?? null);
+        return setError(r.error);
+      }
       toast.success('Đã lưu serial', r.serial);
       setOpen(false);
       router.refresh();
@@ -217,14 +265,22 @@ export function EditSerialButton({ device, block }: { device: Pick<Device, 'id' 
           onClose={() => setOpen(false)}
           onSubmit={submit}
           footer={
-            <Button type="submit" variant="primary" block loading={pending} disabled={serial.trim().length < 3}>
+            <Button type="submit" variant="primary" block loading={pending}>
               Lưu serial
             </Button>
           }
         >
           {error && <Alert className="mb">{error}</Alert>}
-          <Field label="Serial trên tem máy" hint="Quét mã vạch serial hoặc gõ tay">
-            <Input autoFocus className="mono" value={serial} onChange={(e) => setSerial(e.target.value.toUpperCase())} />
+          <Field label="Serial trên tem máy" required error={serialError} hint="Quét mã vạch serial hoặc gõ tay">
+            <Input
+              autoFocus
+              className="mono"
+              value={serial}
+              onChange={(e) => {
+                setSerial(e.target.value.toUpperCase());
+                setSerialError(null);
+              }}
+            />
           </Field>
         </Modal>
       )}
@@ -253,6 +309,7 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
   const [withInvoice, setWithInvoice] = useState(true);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'tenantId' | 'items' | 'note'>();
   const [pending, start] = useTransition();
   const sale = (d: Device) => models.find((m) => m.id === d.modelId)?.salePrice ?? 0;
   const shown = stock.filter((d) => `${d.serial} ${d.brand} ${d.model}`.toLowerCase().includes(filter.trim().toLowerCase()));
@@ -262,8 +319,16 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
     start(async () => {
       setError(null);
       const items = Object.entries(picked).map(([deviceId, price]) => ({ deviceId, price }));
+      const ok = fe.check({
+        tenantId: !tenantId && 'Chọn cửa hàng',
+        items: !items.length ? 'Chọn ít nhất một máy' : items.length > 50 && 'Tối đa 50 máy mỗi lần bán',
+      });
+      if (!ok) return;
       const r = await sellDevices(tenantId, items, withInvoice, note);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       setOpen(false);
       setPicked({});
       if (r.invoice) {
@@ -292,7 +357,7 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
               <Button variant="ghost" onClick={() => setOpen(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" icon={ShoppingBag} loading={pending} disabled={!tenantId || !Object.keys(picked).length}>
+              <Button type="submit" variant="primary" icon={ShoppingBag} loading={pending} disabled={!stock.length}>
                 Bán {Object.keys(picked).length} máy · {formatVnd(total)}đ
               </Button>
             </>
@@ -301,8 +366,14 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
           <Stack gap={14}>
             {error && <Alert>{error}</Alert>}
             {!fixedTenant && (
-              <Field label="Cửa hàng">
-                <Select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+              <Field label="Cửa hàng" required error={fe.errors.tenantId}>
+                <Select
+                  value={tenantId}
+                  onChange={(e) => {
+                    setTenantId(e.target.value);
+                    fe.clear('tenantId');
+                  }}
+                >
                   <option value="">— Chọn cửa hàng —</option>
                   {tenants.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -324,14 +395,15 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
                       <div key={d.id} className="pick-list__row">
                         <Checkbox
                           checked={on}
-                          onChange={(v) =>
+                          onChange={(v) => {
+                            fe.clear('items');
                             setPicked((p) => {
                               const next = { ...p };
                               if (v) next[d.id] = sale(d);
                               else delete next[d.id];
                               return next;
-                            })
-                          }
+                            });
+                          }}
                           label={
                             <span>
                               <b className="mono">
@@ -352,9 +424,10 @@ export function SellDevicesButton({ stock, models, tenants, tenantId: fixedTenan
                     );
                   })}
                 </div>
+                {fe.errors.items && <span className="ui-field__error">{fe.errors.items}</span>}
               </>
             )}
-            <Field label="Ghi chú hoá đơn">
+            <Field label="Ghi chú hoá đơn" error={fe.errors.note}>
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lắp đặt ngày…, kỹ thuật viên…" />
             </Field>
           </Stack>

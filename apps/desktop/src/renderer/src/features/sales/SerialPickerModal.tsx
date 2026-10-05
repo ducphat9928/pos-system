@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { PackageX, ScanBarcode } from 'lucide-react';
 import type { Product, ProductSerial } from '@pos/shared-types';
 import { formatDateTime } from '../../lib/format';
-import { Alert, EmptyState, Input, Modal, Stack, TableWrap } from '@pos/ui';
+import { EmptyState, Field, Input, Modal, Stack, TableWrap } from '@pos/ui';
 
 interface Props {
   product: Product;
@@ -36,18 +36,19 @@ export function SerialPickerModal({ product, excludeIds, onPick, onClose }: Prop
   return (
     <Modal title="Chọn serial" subtitle={`${product.name} · còn ${serials?.length ?? '…'} trong kho`} size="sm" onClose={onClose} onSubmit={submit}>
       <Stack>
-        <Input
-          autoFocus
-          icon={ScanBarcode}
-          className="mono"
-          placeholder="Quét hoặc gõ serial rồi Enter"
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value);
-            setError(null);
-          }}
-        />
-        {error && <Alert>{error}</Alert>}
+        <Field error={error}>
+          <Input
+            autoFocus
+            icon={ScanBarcode}
+            className="mono"
+            placeholder="Quét hoặc gõ serial rồi Enter"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setError(null);
+            }}
+          />
+        </Field>
         <TableWrap maxHeight={300}>
           {serials && visible.length === 0 ? (
             <EmptyState icon={PackageX} title={q ? 'Không có serial khớp' : 'Hết hàng'} description={q ? undefined : 'Nhập kho thêm serial cho sản phẩm này.'} />
