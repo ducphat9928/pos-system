@@ -30,3 +30,6 @@ deploy/uploads/
 apps/mobile/cap-www/
 # Khoá ký APK + mật khẩu (pnpm --filter @pos/mobile apk:keygen) — sao lưu riêng, không đưa vào git
 apps/mobile/keystore/
+
+# Khoá service account Firebase (FCM_SERVICE_ACCOUNT) — không đưa lên git
+apps/backend/secrets/

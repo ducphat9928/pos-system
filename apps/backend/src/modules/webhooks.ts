@@ -12,6 +12,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { ingestBankEvent, type BankEvent } from '../bank/ingest.js';
+import { pushBankVoice } from '../bank/push.js';
 import { ingestShopBankEvent } from '../bank/shop.js';
 import { config } from '../config.js';
 import { HttpError, route } from '../http/errors.js';
@@ -83,5 +84,7 @@ webhooksRouter.post(
     const result = await ingestShopBankEvent(key, e, req.body);
     if (result.status === 'bad_key') throw new HttpError(401, 'Sai API key');
     res.json({ success: true, result: result.status });
+    // Sau khi trả lời SePay: đánh thức máy Android đang chạy nền để đọc loa (không chặn webhook)
+    if (result.status === 'recorded') void pushBankVoice(result.tenantId, e.amount, result.orderCode);
   }),
 );

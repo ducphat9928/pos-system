@@ -52,6 +52,9 @@ const schema = z.object({
   ESMS_BRANDNAME: z.string().default(''),
   /** 1 = chế độ thử của eSMS (không gửi thật, không tính tiền). */
   ESMS_SANDBOX: z.stringbool().default(false),
+  // Thông báo đẩy Firebase (FCM): app Android đọc loa báo tiền cả khi chạy nền / tắt màn hình. Đường dẫn file khoá
+  // service account (tương đối từ apps/backend) hoặc nguyên nội dung JSON. Bỏ trống = tắt (app chỉ đọc khi đang mở).
+  FCM_SERVICE_ACCOUNT: z.string().default(''),
   ADMIN_EMAIL: z.email().default('admin@pos.local'),
   ADMIN_PASSWORD: z.string().default(''),
 });

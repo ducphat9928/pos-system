@@ -6,9 +6,11 @@
  * Kết quả: apps/mobile/release/pos-banhang-<phiên bản>.apk, ký bằng khoá phát hành ở apps/mobile/keystore/
  *   (tạo một lần: pnpm --filter @pos/mobile apk:keygen). Chưa có khoá → pos-banhang-<phiên bản>-debug.apk, chỉ để chạy thử.
  * Phát hành cho máy khách tự cập nhật: pnpm --filter @pos/mobile release:publish (scripts/publish-apk.mjs).
+ * Loa báo tiền khi chạy nền cần android/app/google-services.json (Firebase Console → Project settings → app Android
+ * vn.poslinhkien.banhang); không có vẫn build được, chỉ không nhận tin đẩy.
  */
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +36,13 @@ writeFileSync(join(root, 'cap-www', 'index.html'), '<!doctype html><meta charset
 // 2. Chép vào project Android
 run('npx cap sync android');
 
+// Đoạn âm loa báo tiền cho phần Java (PosMessagingService đọc assets/voice/<mã>.mp3)
+const voiceDir = join(root, 'android', 'app', 'src', 'main', 'assets', 'voice');
+rmSync(voiceDir, { recursive: true, force: true });
+cpSync(join(root, '..', '..', 'packages', 'ui', 'src', 'voice', 'clips'), voiceDir, { recursive: true });
+if (!existsSync(join(root, 'android', 'app', 'google-services.json'))) {
+  console.warn('\n⚠ Chưa có android/app/google-services.json — app chỉ đọc loa báo tiền khi đang mở trên màn hình.\n');
+}
 // 3. Gradle
 writeFileSync(join(root, 'android', 'local.properties'), `sdk.dir=${sdk.replace(/\\/g, '/')}\n`);
 const gradlew = `"${join(root, 'android', process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')}"`;

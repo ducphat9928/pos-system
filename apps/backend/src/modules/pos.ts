@@ -4,6 +4,7 @@
  * - POST /pos/license/refresh  license token cũ → token mới (gói/hạn mới nhất), cập nhật last_seen
  * - GET  /pos/bank-events      tiền vào tài khoản bán hàng của shop (sau con trỏ ?after=) → tự xác nhận đơn + loa
  * - POST /pos/login            app mobile: email + mật khẩu chủ shop / thu ngân → tự kích hoạt máy, trả license + người dùng
+ * - POST /pos/push-token       app Android: token Firebase của máy (null = bỏ) → máy chủ đánh thức máy đọc loa khi tiền vào
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -325,6 +326,23 @@ posRouter.post(
       return respond(db, claims.sub);
     });
     res.json(result);
+  }),
+);
+
+posRouter.post(
+  '/push-token',
+  route(async (req, res) => {
+    const claims = await posAuth(req);
+    const { token } = z.object({ token: z.string().trim().min(20).max(4096).nullable() }).parse(req.body ?? {});
+    await withTenant(claims.tenant.id, async (db) => {
+      // Cài lại app trên cùng máy → token cũ có thể còn ở bản cài trước: chỉ giữ ở máy này
+      if (token) await db.query('UPDATE pos_installations SET push_token = NULL, push_token_at = NULL WHERE push_token = $1 AND id <> $2', [token, claims.sub]);
+      await db.query('UPDATE pos_installations SET push_token = $2, push_token_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END WHERE id = $1', [
+        claims.sub,
+        token,
+      ]);
+    });
+    res.json({ ok: true });
   }),
 );
 

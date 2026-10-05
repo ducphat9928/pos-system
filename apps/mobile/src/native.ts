@@ -23,6 +23,24 @@ export const BtPrinter = registerPlugin<BtPrinterPlugin>('BtPrinter');
 /** Mở link bằng trình duyệt của máy (tải APK mới). */
 export const AppUpdater = registerPlugin<{ openUrl(opts: { url: string }): Promise<void> }>('AppUpdater');
 
+export interface PosPushStatus {
+  /** Bản APK có google-services.json (Firebase chạy được). */
+  firebase: boolean;
+  /** Đã được bỏ tối ưu pin. */
+  ignoringBattery: boolean;
+  manufacturer: string;
+}
+
+/** Loa báo tiền khi app chạy nền (PosPushPlugin.java). */
+export const PosPush = registerPlugin<{
+  getToken(): Promise<{ token: string | null; reason?: string }>;
+  setVoice(opts: { enabled: boolean; volume: number }): Promise<void>;
+  testVoice(opts: { clips: string[] }): Promise<{ ok: boolean }>;
+  status(): Promise<PosPushStatus>;
+  openBatterySettings(): Promise<void>;
+  openAutostartSettings(): Promise<{ opened: 'autostart' | 'details' }>;
+}>('PosPush');
+
 const KEY = 'pos.btPrinter';
 
 /** Máy in đã chọn trên máy này (null = in bằng lệnh in của Android). */

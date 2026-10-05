@@ -6,7 +6,7 @@ import './testing/env.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash, createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
@@ -17,6 +17,7 @@ import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
 import { enqueueNotification, sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
+import { setFcmAccount, setFcmHttp } from './notify/fcm.js';
 import { toSmsText } from './notify/sms.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
 import { setZaloHttp } from './modules/zalo-login.js';
@@ -3061,5 +3062,104 @@ describe('Phân cấp tài khoản theo gói', () => {
     assert.equal((await api('PATCH', `/admin/plans/${p.id}`, { limits: { ...p.limits, maxStaff: -1 } })).status, 400);
     const ok = await api('PATCH', `/admin/plans/${p.id}`, { limits: { ...p.limits, maxStaff: 0 } });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  });
+});
+
+describe('Thông báo đẩy báo tiền (FCM)', () => {
+  const shops: { id: string; license: string; device: string; key: string }[] = [];
+  const calls: { url: string; init: any }[] = [];
+  let sendStatus = 200;
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pushToken = (d: (typeof shops)[number], token: string | null) =>
+    fetch(base + '/pos/push-token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.license}`, 'x-device-id': d.device },
+      body: JSON.stringify({ token }),
+    });
+  const pay = (s: (typeof shops)[number], amount: number) =>
+    fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${s.key}` },
+      body: JSON.stringify({ id: `push-${randomUUID()}`, transactionDate: '2026-10-05 10:00:00', content: 'CK HD261005010001', transferType: 'in', transferAmount: amount }),
+    });
+  const tokenOf = async (s: (typeof shops)[number]) =>
+    withTenant(s.id, async (db) => (await db.query('SELECT push_token FROM pos_installations WHERE tenant_id = $1', [s.id])).rows[0]?.push_token ?? null);
+  const sends = async (n: number) => {
+    for (let i = 0; i < 50 && calls.filter((c) => c.url.includes('messages:send')).length < n; i++) await new Promise((r) => setTimeout(r, 20));
+    return calls.filter((c) => c.url.includes('messages:send'));
+  };
+
+  before(async () => {
+    for (const code of ['ZZTPUSHA', 'ZZTPUSHB']) {
+      const id = (await api('POST', '/admin/tenants', { code, name: `Shop ${code}` })).body.id;
+      const act = (await api('POST', `/admin/tenants/${id}/activation-codes`)).body.code;
+      const device = randomUUID();
+      const license = (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token;
+      const key = (await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey;
+      shops.push({ id, license, device, key });
+    }
+    setFcmAccount({
+      project_id: 'pos-test',
+      client_email: 'push@pos-test.iam.gserviceaccount.com',
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      token_uri: 'https://oauth.test/token',
+    });
+    setFcmHttp((async (url: any, init: any) => {
+      calls.push({ url: String(url), init });
+      if (String(url).startsWith('https://oauth.test')) return new Response(JSON.stringify({ access_token: 'ya29.test', expires_in: 3600 }));
+      return sendStatus === 200
+        ? new Response(JSON.stringify({ name: 'projects/pos-test/messages/1' }))
+        : new Response(JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }), { status: sendStatus });
+    }) as typeof fetch);
+  });
+
+  after(() => {
+    setFcmAccount(null);
+    setFcmHttp(null);
+  });
+
+  test('máy đăng ký token; license máy khác → 401', async () => {
+    assert.equal((await pushToken(shops[0]!, 'fcm-token-shop-a-0123456789')).status, 200);
+    assert.equal(await tokenOf(shops[0]!), 'fcm-token-shop-a-0123456789');
+    const wrong = await fetch(base + '/pos/push-token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${shops[0]!.license}`, 'x-device-id': randomUUID() },
+      body: JSON.stringify({ token: 'fcm-token-khac-0123456789' }),
+    });
+    assert.equal(wrong.status, 401);
+  });
+
+  test('tiền vào shop A → gửi FCM ưu tiên cao kèm chuỗi đoạn âm; shop B không có token → không gửi', async () => {
+    calls.length = 0;
+    await pay(shops[1]!, 50_000);
+    await pay(shops[0]!, 150_000);
+    const sent = await sends(1);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.url, 'https://fcm.googleapis.com/v1/projects/pos-test/messages:send');
+    assert.equal(sent[0]!.init.headers.authorization, 'Bearer ya29.test');
+    const msg = JSON.parse(sent[0]!.init.body).message;
+    assert.equal(msg.token, 'fcm-token-shop-a-0123456789');
+    assert.equal(msg.android.priority, 'high');
+    assert.deepEqual(msg.data, { type: 'bank', amount: '150000', orderCode: 'HD261005010001', clips: 'da_nhan,h1,n50,nghin,dong' });
+
+    // JWT gửi Google ký đúng khoá service account
+    const oauth = calls.find((c) => c.url === 'https://oauth.test/token')!;
+    const [h, p, sig] = new URLSearchParams(oauth.init.body).get('assertion')!.split('.');
+    assert.ok(cryptoVerify('RSA-SHA256', Buffer.from(`${h}.${p}`), publicKey, Buffer.from(sig!, 'base64url')));
+    assert.equal(JSON.parse(Buffer.from(p!, 'base64url').toString()).scope, 'https://www.googleapis.com/auth/firebase.messaging');
+  });
+
+  test('máy đã gỡ app (UNREGISTERED) → bỏ token; máy tự gửi null → bỏ token', async () => {
+    calls.length = 0;
+    sendStatus = 404;
+    await pay(shops[0]!, 20_000);
+    await sends(1);
+    for (let i = 0; i < 50 && (await tokenOf(shops[0]!)) !== null; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(await tokenOf(shops[0]!), null);
+    sendStatus = 200;
+
+    await pushToken(shops[0]!, 'fcm-token-shop-a-0123456789');
+    await pushToken(shops[0]!, null);
+    assert.equal(await tokenOf(shops[0]!), null);
   });
 });
