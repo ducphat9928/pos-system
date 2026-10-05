@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Field, Input, Stack } from '@pos/ui';
 import type { LicenseState } from '@shared/ipc';
 import { pos } from '../api';
+import { IosInstallHint } from '../components/IosInstallHint';
 import { rememberServer, returnUrl, zaloEnabled } from '../zalo';
 
 /**
@@ -74,6 +75,7 @@ export function LoginScreen({
       <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={64} height={64} />
       <h1>Đăng nhập bán hàng</h1>
       <p className="m-muted">Dùng email chủ shop (Cổng chủ shop) hoặc tài khoản thu ngân chủ shop đã tạo.</p>
+      <IosInstallHint />
       {license.status === 'revoked' && <Alert tone="warning">Máy này đã bị gỡ khỏi cửa hàng{license.tenantName ? ` “${license.tenantName}”` : ''}. Đăng nhập lại để dùng tiếp.</Alert>}
       <form onSubmit={submit}>
         <Stack gap={12}>

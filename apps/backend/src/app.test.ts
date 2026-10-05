@@ -4,7 +4,7 @@
  */
 import './testing/env.js';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, createPrivateKey, createPublicKey, randomUUID, verify as cryptoVerify } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -1785,6 +1785,18 @@ describe('API công khai', () => {
     assert.equal(await yml.text(), 'version: 9.9.9\n');
     assert.equal((await fetch(base + '/updates/')).status, 404);
     assert.equal((await fetch(base + '/updates/khong-co.exe')).status, 404);
+  });
+
+  test('bản cập nhật APK: android/latest.json không cache, file .apk đúng kiểu để Android cài', async () => {
+    mkdirSync(join(config.UPDATES_DIR, 'android'), { recursive: true });
+    writeFileSync(join(config.UPDATES_DIR, 'android', 'latest.json'), '{"version":"9.9.9","minVersion":"0.0.0","file":"pos-banhang-9.9.9.apk"}');
+    writeFileSync(join(config.UPDATES_DIR, 'android', 'pos-banhang-9.9.9.apk'), 'PK');
+    const j = await fetch(base + '/updates/android/latest.json', { headers: { origin: 'https://localhost' } });
+    assert.equal(j.headers.get('cache-control'), 'no-cache');
+    assert.equal(j.headers.get('access-control-allow-origin'), '*'); // app APK chạy ở https://localhost
+    assert.equal((await j.json()).version, '9.9.9');
+    const apk = await fetch(base + '/updates/android/pos-banhang-9.9.9.apk');
+    assert.equal(apk.headers.get('content-type'), 'application/vnd.android.package-archive');
   });
 });
 

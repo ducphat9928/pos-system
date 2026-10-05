@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+// Khoá ký bản phát hành: apps/mobile/keystore/ (pnpm --filter @pos/mobile apk:keygen) — KHÔNG đưa vào git.
+// Mọi bản APK phải ký cùng một khoá thì máy khách mới cài đè được (giữ dữ liệu); mất khoá = khách phải gỡ app cài lại.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('../keystore/keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+
 android {
     namespace "vn.poslinhkien.banhang"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,7 +13,8 @@ android {
         applicationId "vn.poslinhkien.banhang"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // Tăng theo phiên bản (1.2.3 → 10203) để Android cho cài đè — build-apk.mjs truyền -PversionCode
+        versionCode((project.findProperty("versionCode") ?: "1").toInteger())
         // pnpm --filter @pos/mobile apk truyền -PversionName theo package.json
         versionName project.findProperty("versionName") ?: "1.0"
         // Máy chủ http:// chỉ khi chạy thử (POS_ALLOW_HTTP=1 → -PallowHttp=true); bản thật bắt buộc https
@@ -19,8 +26,19 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile rootProject.file('../keystore/' + keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig keystoreProps['storeFile'] ? signingConfigs.release : null
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

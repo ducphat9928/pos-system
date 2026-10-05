@@ -11,6 +11,7 @@ import { OrdersScreen } from './screens/OrdersScreen';
 import { ProductsScreen } from './screens/ProductsScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { SalesScreen } from './screens/SalesScreen';
+import { ApkUpdateGate } from './components/ApkUpdate';
 import { rememberedServer, takeZaloParams } from './zalo';
 
 /** Vừa quay về từ Zalo (?zalo_ticket= / zalo_error / zalo_linked) — đọc một lần lúc mở trang. */
@@ -81,12 +82,17 @@ export function App() {
     );
   }
   if (!license) return <div className="m-center m-muted">Đang mở dữ liệu…</div>;
-  if (license.status !== 'active') return <LoginScreen license={license} onDone={setLicense} initialError={zaloError} />;
   return (
-    // Form sản phẩm của desktop đọc tính năng gói qua useFeature (LicenseProvider)
-    <LicenseProvider>
-      <Shell license={license} onLicense={setLicense} />
-    </LicenseProvider>
+    <ApkUpdateGate serverUrl={license.serverUrl}>
+      {license.status !== 'active' ? (
+        <LoginScreen license={license} onDone={setLicense} initialError={zaloError} />
+      ) : (
+        // Form sản phẩm của desktop đọc tính năng gói qua useFeature (LicenseProvider)
+        <LicenseProvider>
+          <Shell license={license} onLicense={setLicense} />
+        </LicenseProvider>
+      )}
+    </ApkUpdateGate>
   );
 }
 
