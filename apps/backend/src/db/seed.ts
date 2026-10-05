@@ -41,7 +41,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     vertical: 'retail',
     monthly: 99_000,
     description: 'Bán hàng siêu tốc, in bill K80, VietQR động, quản lý kho, báo cáo lãi/lỗ',
-    limits: { maxPosDevices: 1, maxStaff: 3, maxProducts: null },
+    limits: { maxPosDevices: 1, maxStaff: 0, maxProducts: null }, // chỉ tài khoản chủ shop
     features: NONE,
   },
   {

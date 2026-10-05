@@ -109,6 +109,12 @@ export function Pricing({ plans }: { plans: PublicPlan[] }) {
                   <Check size={17} />
                   {p.limits.maxPosDevices ? `Tối đa ${p.limits.maxPosDevices} máy bán hàng` : 'Không giới hạn máy bán hàng'} · 1 cửa hàng
                 </li>
+                {p.limits.maxStaff != null && (
+                  <li>
+                    <Check size={17} />
+                    {p.limits.maxStaff > 0 ? `Chủ shop + ${p.limits.maxStaff} tài khoản thu ngân` : '1 tài khoản (chủ shop tự bán)'}
+                  </li>
+                )}
                 <li>
                   <Check size={17} />
                   VietQR động, in bill K80, xuất Excel
