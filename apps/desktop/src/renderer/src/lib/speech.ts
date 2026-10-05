@@ -12,10 +12,12 @@ export interface SpeakerPrefs {
   volume: number;
   /** 0.5–1.5 */
   rate: number;
+  /** 0–2; > 1 = giọng cao, trong hơn (Windows chỉ có giọng tiếng Việt nam "An"). */
+  pitch: number;
 }
 
 const KEY = 'pos.speaker';
-const DEFAULTS: SpeakerPrefs = { enabled: true, voiceURI: '', volume: 1, rate: 1 };
+const DEFAULTS: SpeakerPrefs = { enabled: true, voiceURI: '', volume: 1, rate: 1, pitch: 1 };
 
 export function getSpeakerPrefs(): SpeakerPrefs {
   try {
@@ -84,6 +86,7 @@ export async function announce(text: string, prefs = getSpeakerPrefs()): Promise
   u.lang = voice.lang;
   u.volume = prefs.volume;
   u.rate = prefs.rate;
+  u.pitch = prefs.pitch;
   setTimeout(() => speechSynthesis.speak(u), 600); // đợi tiếng "ting" xong
   return 'voice';
 }

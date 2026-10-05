@@ -98,6 +98,14 @@ export function SpeakerSettingsCard() {
               <option value="1.2">Nhanh</option>
             </Select>
           </Field>
+          <Field label="Độ cao giọng">
+            <Select value={String(prefs.pitch)} onChange={(e) => update({ pitch: Number(e.target.value) })} disabled={!prefs.enabled || !tts}>
+              <option value="0.8">Trầm</option>
+              <option value="1">Bình thường</option>
+              <option value="1.3">Cao</option>
+              <option value="1.6">Rất cao</option>
+            </Select>
+          </Field>
         </FormGrid>
         {voices.length > 0 && viVoices.length === 0 && (
           <Alert tone="warning">
