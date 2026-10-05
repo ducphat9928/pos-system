@@ -1557,8 +1557,10 @@ describe('Cổng chủ shop /portal', () => {
     assert.equal((await portal(otherToken, 'POST', `/portal/staff/${cashier.id}/reset-password`)).status, 404, 'shop khác không đụng được');
   });
 
+  let cashierPhone = '';
   test('app bán hàng: thu ngân đăng nhập → tự kích hoạt máy, nhận license; đăng nhập lại cùng máy không tốn thêm suất', async () => {
     const phone = randomUUID();
+    cashierPhone = phone;
     const login = (email: string, password: string, deviceId: string) => api('POST', '/pos/login', { email, password, deviceId, machineName: 'Điện thoại Lan', os: 'Android 14' }, false);
     assert.equal((await login(cashier.email, 'sai-mat-khau', phone)).status, 401);
     const r = await login(cashier.email.toUpperCase(), cashier.password, phone);
@@ -1581,6 +1583,32 @@ describe('Cổng chủ shop /portal', () => {
     assert.match(r.body.error, /tối đa 3 máy POS/);
     assert.equal((await portal(owner.token, 'POST', `/portal/staff/${cashier.id}/active`, { active: false })).status, 200);
     assert.equal((await api('POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: randomUUID() }, false)).status, 401);
+  });
+
+  test('mạng cửa hàng: kích hoạt máy đầu tiên tự lưu mạng; thu ngân ngoài mạng bị chặn, chủ shop thêm mạng thì vào được', async () => {
+    await portal(owner.token, 'POST', `/portal/staff/${cashier.id}/active`, { active: true });
+    const nets = (await portal(owner.token, 'GET', '/portal/networks')).body as any[];
+    assert.deepEqual(nets.map((n) => [n.ip, n.source]), [['127.0.0.1', 'setup']], 'mạng lúc kích hoạt máy desktop đầu tiên');
+    assert.equal((await portal(otherToken, 'GET', '/portal/networks')).body.length, 0, 'shop khác không thấy');
+
+    // Quán đổi sang mạng khác (máy thử chạy ở 127.0.0.1 → coi như thu ngân đang ở ngoài quán)
+    assert.equal((await portal(owner.token, 'POST', '/portal/networks', { ip: '203.0.113.7', label: 'Wi-Fi quán' })).status, 201);
+    assert.equal((await portal(owner.token, 'POST', '/portal/networks', { ip: '203.0.113.7' })).status, 409);
+    assert.equal((await portal(owner.token, 'POST', '/portal/networks', { ip: 'abc' })).status, 400);
+    assert.equal((await portal(otherToken, 'DELETE', `/portal/networks/${nets[0].id}`)).status, 404, 'shop khác không xoá được');
+    assert.equal((await portal(owner.token, 'DELETE', `/portal/networks/${nets[0].id}`)).status, 200);
+
+    const login = () => api('POST', '/pos/login', { email: cashier.email, password: cashier.password, deviceId: cashierPhone }, false);
+    const blocked = await login();
+    assert.equal(blocked.status, 403);
+    assert.match(blocked.body.error, /mạng của cửa hàng.*IP 127\.0\.0\.1/);
+    // Chủ shop đăng nhập ở đâu cũng được, và không tự thêm mạng khi shop đã có mạng
+    const ownerPw = (await api('POST', `/admin/owners/${owner.id}/reset-password`)).body.password;
+    assert.equal((await api('POST', '/pos/login', { email: owner.email, password: ownerPw, deviceId: cashierPhone }, false)).status, 200);
+    assert.equal((await portal(owner.token, 'GET', '/portal/networks')).body.length, 1);
+
+    assert.equal((await portal(owner.token, 'POST', '/portal/networks', { ip: '::ffff:127.0.0.1' })).status, 201);
+    assert.equal((await login()).status, 200);
   });
 });
 
