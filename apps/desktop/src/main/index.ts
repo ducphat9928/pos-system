@@ -47,9 +47,10 @@ function createWindow(): void {
   }
 }
 
-// Bản cài: dữ liệu ở %APPDATA%/PosLinhKien (tên ASCII, cố định từ trước khi đổi tên Mở Hàng) — giữ nguyên để máy đã cài không mất DB.
+// Thư mục dữ liệu cố định, không theo productName — đổi tên app không được sinh DB mới (mất license, mã máy mới).
+// Bản cài: %APPDATA%/PosLinhKien (tên ASCII, có từ trước khi đổi tên Mở Hàng). Bản dev: thư mục cũ "POS Linh kiện".
 // Phải đặt trước khi app ready và trước requestSingleInstanceLock.
-if (app.isPackaged) app.setPath('userData', join(app.getPath('appData'), 'PosLinhKien'));
+app.setPath('userData', join(app.getPath('appData'), app.isPackaged ? 'PosLinhKien' : 'POS Linh kiện'));
 // Kiểm thử tự động: thư mục dữ liệu riêng, không đụng DB thật của máy
 if (process.env['POS_E2E_USER_DATA']) app.setPath('userData', process.env['POS_E2E_USER_DATA']);
 
