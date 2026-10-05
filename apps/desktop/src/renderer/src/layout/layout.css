@@ -100,6 +100,32 @@
 .sidebar__item > span:nth-child(2) {
   flex: 1;
 }
+.sidebar__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+.sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  min-width: 0;
+}
+.sidebar__user-name {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar__user-role {
+  font-size: 11.5px;
+}
 
 /* Màn nhỏ (máy POS 1024×768, laptop 1366): thanh bên chỉ còn icon, nhường chỗ cho giỏ hàng / bảng. */
 @media (max-width: 1279px) {
@@ -112,9 +138,14 @@
     padding: 4px 0 18px;
   }
   .sidebar__brand > div:last-child,
+  .sidebar__user > div,
   .sidebar__item > span:nth-child(2),
   .sidebar__kbd {
     display: none;
+  }
+  .sidebar__user {
+    justify-content: center;
+    padding: 6px 0;
   }
   .sidebar__item {
     position: relative;
