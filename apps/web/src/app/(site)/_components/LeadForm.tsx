@@ -19,9 +19,9 @@ const NEEDS: { id: LeadInput['need']; label: string }[] = [
 const EMPTY: LeadInput = { name: '', phone: '', shopName: '', address: '', shopType: '', need: 'trial', message: '', source: '', website: '' };
 
 /** Form đăng ký dùng thử / nhận báo giá — gửi về trang "Khách đăng ký" của Admin. */
-export function LeadForm({ support }: { support: { phone: string | null; zalo: string | null } }) {
+export function LeadForm({ support, initial }: { support: { phone: string | null; zalo: string | null }; initial?: LeadPrefill }) {
   const pathname = usePathname();
-  const [v, setV] = useState<LeadInput>(EMPTY);
+  const [v, setV] = useState<LeadInput>({ ...EMPTY, ...initial });
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
