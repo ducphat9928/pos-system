@@ -104,7 +104,7 @@ export function CloudDataCard({ tenantId, data }: { tenantId: string; data: Clou
         >
           <p>
             {confirm === 'archive'
-              ? 'Nén dữ liệu cloud của shop, giữ 24 tháng. Máy POS và cổng chủ shop không đồng bộ được cho tới khi khôi phục. Dữ liệu trên máy shop không bị xoá.'
+              ? 'Nén dữ liệu cloud của shop, giữ tới 12 tháng kể từ ngày hết hạn gói (ít nhất 30 ngày, có báo shop trước khi xoá). Máy POS và cổng chủ shop không đồng bộ được cho tới khi khôi phục. Dữ liệu trên máy shop không bị xoá.'
               : 'Giải nén dữ liệu về lại — thường tự chạy khi shop gia hạn. Máy POS sẽ kéo lại dữ liệu ở lần đồng bộ kế tiếp.'}
           </p>
         </Modal>

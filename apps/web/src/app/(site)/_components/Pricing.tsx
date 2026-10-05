@@ -136,7 +136,7 @@ export function Pricing({ plans }: { plans: PublicPlan[] }) {
       </div>
 
       <p className="pricing__fine">
-        <ShieldCheck size={16} /> Không phí khởi tạo · quá hạn vẫn có 3 ngày ân hạn · dữ liệu luôn thuộc về shop, được bảo lưu khi tạm nghỉ — xuất Excel bất cứ lúc nào.
+        <ShieldCheck size={16} /> Không phí khởi tạo · quá hạn vẫn có 3 ngày ân hạn · dữ liệu luôn thuộc về shop, được bảo lưu 12 tháng khi tạm nghỉ — xuất Excel bất cứ lúc nào.
       </p>
     </div>
   );

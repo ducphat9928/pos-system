@@ -171,7 +171,7 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 
 - **Trial:** 14 ngày, gói Pro đầy đủ. ✅
 - **Tạo hoá đơn tự động:** trước `current_period_end` **7 ngày** → hoá đơn `open` + gửi nhắc (Zalo/SMS ở giai đoạn sau, trước mắt hiện trên Dashboard).
-- **Các mốc hết hạn:** ân hạn H → H+3, khoá mềm H+4 → H+7, khoá cứng từ H+8, đóng băng cloud từ H+180. ✅ Chi tiết mục 11.
+- **Các mốc hết hạn:** ân hạn H → H+3, khoá mềm H+4 → H+7, khoá cứng từ H+8, đóng băng cloud từ H+180, xoá dữ liệu cloud ở H+365 (báo trước 30 và 7 ngày). ✅ Chi tiết mục 11.
 - **Kỳ nghỉ (Tết, lễ dài):** Admin cấu hình các khoảng nghỉ (bảng `holiday_windows`); nếu một mốc rơi vào kỳ nghỉ thì mốc đó **lùi sang ngày đầu tiên sau kỳ nghỉ**. Không kéo dài ân hạn cho mọi shop quanh năm.
 - **Trả tiền** → kéo dài **một kỳ theo `billing_cycle`**, **tính từ ngày hết hạn cũ**, không phải ngày trả (trả muộn không được lợi).
 - **Đổi gói giữa kỳ:** nâng cấp có hiệu lực ngay, tính phần chênh lệch theo số ngày còn lại; hạ cấp có hiệu lực từ kỳ sau.
@@ -187,7 +187,7 @@ Mọi dữ liệu nghiệp vụ của shop (sản phẩm, đơn hàng, khách h�
 | `overdue_grace` | H → H+3 | ✅ | ✅ | ✅ | ✅ | Banner vàng |
 | `soft_locked` | H+4 → H+7 | ✅ sau khi bấm "Dùng tạm hôm nay" (1 lần/ngày) | ✅ | ✅ | ❌ | Pop-up mỗi lần mở app + QR |
 | `suspended` | từ H+8 | ❌ (trừ đơn chờ tạo trước đó) | ✅ | ❌ dừng push | ❌ | Banner đỏ cố định + QR, giao diện Read-Only |
-| `archived` / `cancelled` | từ H+180 | ❌ | ✅ (dữ liệu trên máy) | ❌ | ❌ | Như `suspended` |
+| `archived` / `cancelled` | từ H+180 | ❌ | ✅ (dữ liệu trên máy) | ❌ | ❌ | Như `suspended` + ngày xoá dữ liệu cloud (H+365) |
 
 **Nguyên tắc bắt buộc khi khoá:**
 1. **Không bao giờ khoá giữa một đơn đang bán** — chỉ kiểm tra trạng thái lúc mở app và lúc bắt đầu đơn mới.
@@ -393,10 +393,10 @@ Khi hết hạn, hệ thống **không xoá** tài khoản/dữ liệu mà chuy�
 ### 11.2 Quy trình theo thời gian
 
 ```text
- [H − 7 ngày]        [Ngày H: hết hạn]      [H + 4 ngày]          [H + 8 ngày]             [H + 180 ngày]
-──────┼────────────────────┼─────────────────────┼─────────────────────┼────────────────────────┼──────────►
- Nhắc cước nhẹ        Ân hạn 3 ngày          Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage
- (Banner/Zalo ZNS)    (vẫn bán bình thường)  (pop-up ép chọn)      (khoá bán, Read-Only)    (lưu trữ nén 24 tháng)
+ [H − 7 ngày]        [Ngày H: hết hạn]      [H + 4 ngày]          [H + 8 ngày]             [H + 180 ngày]           [H + 365 ngày]
+──────┼────────────────────┼─────────────────────┼─────────────────────┼────────────────────────┼────────────────────────┼──────────►
+ Nhắc cước nhẹ        Ân hạn 3 ngày          Bật Soft-Lock         Bật Hard-Lock            Chuyển Cold Storage      Xoá dữ liệu cloud
+ (Banner/Zalo ZNS)    (vẫn bán bình thường)  (pop-up ép chọn)      (khoá bán, Read-Only)    (nén lại)                (báo trước 30 & 7 ngày)
 ```
 
 | Giai đoạn | Thời điểm | `status` | Hành động |
@@ -405,7 +405,8 @@ Khi hết hạn, hệ thống **không xoá** tài khoản/dữ liệu mà chuy�
 | 2. Ân hạn | H → H+3 | `overdue_grace` | Vẫn bán hàng và in bill bình thường — xử lý thanh toán muộn, ngân hàng lỗi. Tết/lễ dài: mốc tự lùi theo `holiday_windows` |
 | 3. Khoá mềm | H+4 → H+7 | `soft_locked` | Mỗi lần mở app hiện pop-up + QR. Bấm **"Dùng tạm hôm nay"** (tối đa **1 lần/ngày**) thì bán được tới hết ngày |
 | 4. Khoá cứng | Từ H+8 | `suspended` | Khoá tạo đơn mới & in bill. Chuyển **Read-Only**: xem lịch sử, xuất Excel, sổ thu chi vẫn dùng được. Đơn chờ tạo trước đó vẫn xử lý được |
-| 5. Đóng băng | Từ H+180 | `archived` | **Chỉ bản sao trên cloud** được nén, lưu 24 tháng. Dữ liệu trên máy shop **không bao giờ tự xoá**. Khách đóng phí → khôi phục trong vài phút |
+| 5. Đóng băng | Từ H+180 | `archived` | **Chỉ bản sao trên cloud** được nén. Dữ liệu trên máy shop **không bao giờ tự xoá**. Khách đóng phí → khôi phục trong vài phút |
+| 6. Xoá cloud | H+365 | `archived` | Bảo lưu 12 tháng kể từ ngày hết hạn (đã chốt 2026-10-05). Báo shop qua Zalo/SMS (`data_purge`) trước **30 và 7 ngày**, banner khoá trên POS ghi ngày xoá. Quá hạn chưa gia hạn → xoá bản nén. Admin nén tay shop đã hết hạn lâu → vẫn chừa ít nhất 30 ngày |
 
 **Mã mở khoá khẩn cấp:** ở giai đoạn 3–4, Admin có thể cấp mã (gửi qua Zalo) mở khoá **72 giờ**; desktop tự kiểm chữ ký offline. Mọi lần cấp đều ghi `audit_logs`.
 

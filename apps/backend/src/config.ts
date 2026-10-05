@@ -36,6 +36,7 @@ const schema = z.object({
   ZNS_TEMPLATE_RENEWAL: z.string().default(''),
   ZNS_TEMPLATE_PAID: z.string().default(''),
   ZNS_TEMPLATE_OVERDUE: z.string().default(''),
+  ZNS_TEMPLATE_PURGE: z.string().default(''),
   // Thư mục chứa bản cài desktop cho tự cập nhật (latest.yml + .exe), phục vụ tại /updates. Đường dẫn tương đối tính từ apps/backend.
   UPDATES_DIR: z.string().default('updates'),
   // Ảnh lắp đặt / bảo hành thiết bị (UPLOADS_DIR/devices/<id>/). Đường dẫn tương đối tính từ apps/backend. Cần sao lưu cùng Postgres.

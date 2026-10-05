@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
 import { classifyDescription } from './bank/match.js';
-import { runArchiveJob } from './billing/archive.js';
+import { runArchiveJob, warnUpcomingPurges } from './billing/archive.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
 import { config } from './config.js';
@@ -1315,6 +1315,40 @@ describe('Lưu trữ lạnh dữ liệu cloud (H+180)', () => {
     assert.ok(s.archives[0].gzBytes < s.archives[0].rawBytes / 3, `nén ${s.archives[0].gzBytes}/${s.archives[0].rawBytes}`);
     assert.equal(s.archives[0].restoredAt, null);
     assert.equal((await call('GET', '/sync/pull')).status, 402);
+  });
+
+  test('bản lưu giữ tới hết hạn gói + 12 tháng, báo trước 30 và 7 ngày (mỗi mốc một lần)', async () => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      const a = (
+        await db.query(
+          `SELECT a.id, a.expires_at, s.current_period_end FROM tenant_archives a JOIN subscriptions s ON s.tenant_id = a.tenant_id
+           WHERE a.tenant_id = $1 AND a.restored_at IS NULL`,
+          [tenantId],
+        )
+      ).rows[0];
+      const want = Math.max(a.current_period_end.getTime() + 365 * 86_400_000, Date.now() + 30 * 86_400_000);
+      assert.ok(Math.abs(a.expires_at.getTime() - want) < 60_000, `hạn xoá ${a.expires_at.toISOString()}`);
+
+      const purgeNotes = async () =>
+        (await db.query("SELECT dedupe_key, preview FROM notifications WHERE tenant_id = $1 AND template = 'data_purge' ORDER BY created_at", [tenantId])).rows;
+      await db.query("UPDATE tenant_archives SET expires_at = now() + interval '20 days' WHERE id = $1", [a.id]);
+      await withAdmin((x) => warnUpcomingPurges(x));
+      await withAdmin((x) => warnUpcomingPurges(x)); // chạy lại không gửi trùng
+      let notes = await purgeNotes();
+      assert.deepEqual(notes.map((n) => n.dedupe_key), [`purge:${a.id}:30`]);
+      assert.match(notes[0].preview, /còn 20 ngày/);
+
+      await db.query("UPDATE tenant_archives SET expires_at = now() + interval '5 days' WHERE id = $1", [a.id]);
+      await withAdmin((x) => warnUpcomingPurges(x));
+      notes = await purgeNotes();
+      assert.deepEqual(notes.map((n) => n.dedupe_key), [`purge:${a.id}:30`, `purge:${a.id}:7`]);
+
+      await db.query('UPDATE tenant_archives SET expires_at = $2 WHERE id = $1', [a.id, a.expires_at]); // trả lại cho test khôi phục
+    } finally {
+      await db.end();
+    }
   });
 
   test('gia hạn (thu đủ hoá đơn gói) → tự khôi phục, máy POS kéo lại được', async () => {

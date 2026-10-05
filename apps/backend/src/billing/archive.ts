@@ -2,10 +2,13 @@
  * Lưu trữ lạnh dữ liệu cloud (ADMIN_PLAN mục 11.2, bước 5 "Đóng băng"):
  * shop `archived` (H+180) → nén toàn bộ sync_records của shop vào tenant_archives rồi xoá khỏi bảng nóng.
  * Gia hạn (hoá đơn gói thu đủ) → giải nén, ghi lại (seq mới → máy POS kéo về lại được), đánh dấu đã khôi phục.
- * Bản lưu giữ 24 tháng; quá hạn mà chưa khôi phục thì xoá. Dữ liệu trên máy shop không bị đụng tới.
+ * Bản lưu giữ tới 12 tháng kể từ ngày hết hạn gói (báo shop trước 30 và 7 ngày); quá hạn mà chưa khôi phục thì xoá.
+ * Dữ liệu trên máy shop không bị đụng tới.
  */
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { PHASE_DAYS } from '@pos/shared-types';
 import type { Db } from '../db/pool.js';
+import { enqueueNotification, vnDate } from '../notify/index.js';
 import { notifyTenant } from '../realtime/notify.js';
 
 interface ArchivedRow {
@@ -26,12 +29,14 @@ export async function archiveTenant(db: Db, tenantId: string): Promise<{ rows: n
   if (!r.rowCount) return null;
   const raw = Buffer.from(JSON.stringify(r.rows), 'utf8');
   const payload = gzipSync(raw, { level: 9 });
-  await db.query('INSERT INTO tenant_archives (tenant_id, row_count, raw_bytes, payload) VALUES ($1, $2, $3, $4)', [
-    tenantId,
-    r.rowCount,
-    raw.length,
-    payload,
-  ]);
+  // Hạn xoá = ngày hết hạn gói + 12 tháng, chừa ít nhất 30 ngày để kịp báo shop (vd. Admin nén tay shop vừa hết hạn lâu)
+  await db.query(
+    `INSERT INTO tenant_archives (tenant_id, row_count, raw_bytes, payload, expires_at)
+     VALUES ($1, $2, $3, $4, GREATEST(
+       COALESCE((SELECT max(current_period_end) FROM subscriptions WHERE tenant_id = $1 AND status <> 'cancelled'), now()) + make_interval(days => $5),
+       now() + interval '30 days'))`,
+    [tenantId, r.rowCount, raw.length, payload, PHASE_DAYS.purgeAfter],
+  );
   await db.query('DELETE FROM sync_records WHERE tenant_id = $1', [tenantId]);
   await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('tenant.cloud_archive', 'tenant', $1, $2)", [
     tenantId,
@@ -73,13 +78,40 @@ export async function restoreTenant(db: Db, tenantId: string): Promise<number> {
   return restored;
 }
 
-/** Job: lưu trữ shop vừa sang `archived`, xoá bản lưu quá 24 tháng chưa khôi phục. */
+/** Mốc báo trước khi xoá (ngày). */
+const PURGE_WARN_DAYS = [30, 7] as const;
+
+/** Báo shop có bản lưu sắp bị xoá — mỗi mốc một lần (dedupe theo bản lưu + mốc). Trả về số tin đã xếp hàng. */
+export async function warnUpcomingPurges(db: Db): Promise<number> {
+  const due = await db.query<{ id: string; tenant_id: string; expires_at: Date }>(
+    `SELECT id, tenant_id, expires_at FROM tenant_archives
+     WHERE restored_at IS NULL AND expires_at > now() AND expires_at <= now() + make_interval(days => $1)`,
+    [PURGE_WARN_DAYS[0]],
+  );
+  let n = 0;
+  for (const a of due.rows) {
+    const daysLeft = Math.ceil((a.expires_at.getTime() - Date.now()) / 86_400_000);
+    // Mốc nhỏ nhất còn ≥ số ngày còn lại: còn 20 ngày → mốc 30, còn 5 ngày → mốc 7
+    const mark = [...PURGE_WARN_DAYS].reverse().find((d) => daysLeft <= d)!;
+    await enqueueNotification(db, {
+      tenantId: a.tenant_id,
+      template: 'data_purge',
+      params: { purge_date: vnDate(a.expires_at), days_left: daysLeft },
+      dedupeKey: `purge:${a.id}:${mark}`,
+    });
+    n++;
+  }
+  return n;
+}
+
+/** Job: lưu trữ shop vừa sang `archived`, báo trước khi xoá, xoá bản lưu quá hạn chưa khôi phục. */
 export async function runArchiveJob(db: Db): Promise<{ archived: number; purged: number }> {
   const due = await db.query<{ id: string }>(
     "SELECT t.id FROM tenants t WHERE t.status = 'archived' AND EXISTS (SELECT 1 FROM sync_records s WHERE s.tenant_id = t.id)",
   );
   let archived = 0;
   for (const t of due.rows) if (await archiveTenant(db, t.id)) archived++;
+  await warnUpcomingPurges(db);
   const purged = await db.query('DELETE FROM tenant_archives WHERE restored_at IS NULL AND expires_at < now()');
   return { archived, purged: purged.rowCount ?? 0 };
 }
