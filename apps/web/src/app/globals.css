@@ -434,6 +434,22 @@ a.row-link {
 .overview-grid .ui-stat__value {
   font-size: 22px;
 }
+/* Ô số liệu bấm được → danh sách đã lọc tương ứng */
+.overview-stat-link {
+  display: grid;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
+.overview-stat-link .ui-stat {
+  height: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.overview-stat-link:hover .ui-stat,
+.overview-stat-link:focus-visible .ui-stat {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
+}
 .overview-alerts {
   margin: 0;
   padding-left: 18px;

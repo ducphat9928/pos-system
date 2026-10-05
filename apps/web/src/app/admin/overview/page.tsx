@@ -48,18 +48,26 @@ export default async function OverviewPage() {
       <PageHeader title="Tổng quan" subtitle={`${customers} shop đang trả phí · ${o.tenantsByStatus.trial ?? 0} shop dùng thử`} />
 
       <div className="overview-grid">
-        <Stat
-          label="Doanh thu định kỳ (MRR)"
-          value={`${formatVnd(o.mrr)}đ`}
-          hint={o.mrrAtRisk > 0 ? `${formatVnd(o.mrrAtRisk)}đ từ shop đang quá hạn` : `${o.payingTenants} gói đã trả tiền`}
-        />
-        <Stat label="Đã thu tháng này" value={`${formatVnd(o.revenue.thisMonth)}đ`} hint={changeHint(o.revenue.thisMonth, o.revenue.lastMonth)} />
-        <Stat
-          label="Hoá đơn chờ thu"
-          value={`${formatVnd(o.openInvoices.amount)}đ`}
-          hint={`${o.openInvoices.count} hoá đơn${o.openInvoices.overdue ? ` · ${o.openInvoices.overdue} quá hạn` : ''}`}
-        />
-        <Stat label="Shop mới tháng này" value={o.revenue.newTenants.toLocaleString('vi-VN')} hint={`Tổng ${Object.values(o.tenantsByStatus).reduce((s, n) => s + n, 0)} shop`} />
+        <Link href="/admin/tenants?view=paying" className="overview-stat-link">
+          <Stat
+            label="Doanh thu định kỳ (MRR)"
+            value={`${formatVnd(o.mrr)}đ`}
+            hint={o.mrrAtRisk > 0 ? `${formatVnd(o.mrrAtRisk)}đ từ shop đang quá hạn` : `${o.payingTenants} gói đã trả tiền`}
+          />
+        </Link>
+        <Link href="/admin/invoices?status=paid&month=this" className="overview-stat-link">
+          <Stat label="Đã thu tháng này" value={`${formatVnd(o.revenue.thisMonth)}đ`} hint={changeHint(o.revenue.thisMonth, o.revenue.lastMonth)} />
+        </Link>
+        <Link href="/admin/invoices?status=open" className="overview-stat-link">
+          <Stat
+            label="Hoá đơn chờ thu"
+            value={`${formatVnd(o.openInvoices.amount)}đ`}
+            hint={`${o.openInvoices.count} hoá đơn${o.openInvoices.overdue ? ` · ${o.openInvoices.overdue} quá hạn` : ''}`}
+          />
+        </Link>
+        <Link href="/admin/tenants?view=new" className="overview-stat-link">
+          <Stat label="Shop mới tháng này" value={o.revenue.newTenants.toLocaleString('vi-VN')} hint={`Tổng ${Object.values(o.tenantsByStatus).reduce((s, n) => s + n, 0)} shop`} />
+        </Link>
       </div>
 
       {alerts.length > 0 && (
