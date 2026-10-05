@@ -19,7 +19,7 @@ import {
   Tags,
   type LucideIcon,
 } from 'lucide-react';
-import { Alert, Button, Checkbox, Field, FormGrid, IconButton, Input, Modal, MoneyInput, NumberInput, Select, Textarea, useToast } from '@pos/ui';
+import { Alert, Button, Checkbox, Field, FormGrid, IconButton, Input, Modal, MoneyInput, NumberInput, Select, Textarea, useFieldErrors, useToast } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { DEVICE_TYPE, SUPPLY_TYPES, type DeviceModel, type DeviceType } from '@/lib/types';
 import { saveDeviceModel, stockSupply, type DeviceModelInput } from '../../../actions';
@@ -113,8 +113,12 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(model?.image ? modelImageUrl(model.image) : null);
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<keyof DeviceModelInput>();
   const [pending, start] = useTransition();
-  const set = (patch: Partial<DeviceModelInput>) => setV((x) => ({ ...x, ...patch }));
+  const set = (patch: Partial<DeviceModelInput>) => {
+    setV((x) => ({ ...x, ...patch }));
+    fe.clear(...(Object.keys(patch) as (keyof DeviceModelInput)[]));
+  };
   const supply = v.tracking === 'quantity';
   const margin = v.salePrice - v.costPrice;
 
@@ -134,8 +138,18 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
   const submit = () =>
     start(async () => {
       setError(null);
+      const ok = fe.check({
+        brand: !v.brand.trim() && 'Nhập hãng',
+        model: !v.model.trim() && 'Nhập tên mặt hàng',
+        unit: !v.unit.trim() && 'Nhập đơn vị',
+        warrantyMonths: (v.warrantyMonths < 0 || v.warrantyMonths > 120) && 'Bảo hành từ 0 đến 120 tháng',
+      });
+      if (!ok) return;
       const r = await saveDeviceModel(model?.id ?? null, { ...v, description: v.description?.trim() || null });
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       if (file) {
         try {
           await uploadModelImage(r.id, file);
@@ -163,7 +177,7 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             Huỷ
           </Button>
-          <Button type="submit" variant="primary" loading={pending} disabled={!v.brand.trim() || !v.model.trim() || !v.unit.trim()}>
+          <Button type="submit" variant="primary" loading={pending}>
             Lưu
           </Button>
         </>
@@ -202,7 +216,7 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
           )}
         </div>
         <FormGrid>
-          <Field label="Loại">
+          <Field label="Loại" error={fe.errors.type}>
             <Select value={v.type} onChange={(e) => pickType(e.target.value as DeviceType)}>
               <optgroup label="Thiết bị">
                 {(Object.keys(DEVICE_TYPE) as DeviceType[])
@@ -222,23 +236,24 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
               </optgroup>
             </Select>
           </Field>
-          <Field label="Tính kho" hint={model ? 'Chỉ đổi được khi chưa nhập / bán' : undefined}>
+          <Field label="Tính kho" error={fe.errors.tracking} hint={model ? 'Chỉ đổi được khi chưa nhập / bán' : undefined}>
             <Select value={v.tracking} onChange={(e) => set({ tracking: e.target.value as DeviceModelInput['tracking'] })}>
               <option value="serial">Theo serial (từng máy, có bảo hành)</option>
               <option value="quantity">Theo số lượng (vật tư)</option>
             </Select>
           </Field>
-          <Field label="Hãng" required>
+          <Field label="Hãng" required error={fe.errors.brand}>
             <Input autoFocus value={v.brand} onChange={(e) => set({ brand: e.target.value })} placeholder={supply ? 'VD: Hanel' : 'VD: Xprinter'} />
           </Field>
-          <Field label="Tên mặt hàng" required>
+          <Field label="Tên mặt hàng" required error={fe.errors.model}>
             <Input value={v.model} onChange={(e) => set({ model: e.target.value })} placeholder={supply ? 'VD: Giấy K80 Ø45mm' : 'VD: XP-K200L'} />
           </Field>
-          <Field label="Giá nhập">
+          <Field label="Giá nhập" error={fe.errors.costPrice}>
             <MoneyInput value={v.costPrice} onChange={(costPrice) => set({ costPrice })} />
           </Field>
           <Field
             label="Giá bán"
+            error={fe.errors.salePrice}
             hint={
               v.salePrice > 0
                 ? `Lãi ${formatVnd(margin)}đ / ${v.unit || 'cái'}${v.costPrice > 0 ? ` (${Math.round((margin / v.costPrice) * 100)}%)` : ''}`
@@ -247,13 +262,13 @@ function ModelModal({ model, onClose }: { model: DeviceModel | null; onClose: ()
           >
             <MoneyInput value={v.salePrice} onChange={(salePrice) => set({ salePrice })} />
           </Field>
-          <Field label="Đơn vị">
+          <Field label="Đơn vị" required error={fe.errors.unit}>
             <Input value={v.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="cái, cuộn, hộp…" />
           </Field>
-          <Field label="Bảo hành (tháng)">
+          <Field label="Bảo hành (tháng)" error={fe.errors.warrantyMonths}>
             <NumberInput value={v.warrantyMonths} min={0} max={120} onChange={(warrantyMonths) => set({ warrantyMonths })} />
           </Field>
-          <Field label="Mô tả" full>
+          <Field label="Mô tả" full error={fe.errors.description}>
             <Textarea
               rows={2}
               value={v.description ?? ''}
@@ -298,12 +313,18 @@ export function StockSupplyButton({ model }: { model: DeviceModel }) {
   const [cost, setCost] = useState(model.costPrice);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'qty' | 'costPrice' | 'note'>();
   const [pending, start] = useTransition();
 
   const submit = () =>
     start(async () => {
+      setError(null);
+      if (!fe.check({ qty: (qty < 1 || qty > 100_000) && 'Số lượng từ 1 đến 100.000' })) return;
       const r = await stockSupply(model.id, qty, cost, note.trim());
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       toast.success(`Đã nhập ${qty} ${model.unit}`, `${model.brand} ${model.model} · tồn ${r.stockQty}`);
       setOpen(false);
       router.refresh();
@@ -320,20 +341,29 @@ export function StockSupplyButton({ model }: { model: DeviceModel }) {
           onClose={() => setOpen(false)}
           onSubmit={submit}
           footer={
-            <Button type="submit" variant="primary" block loading={pending} disabled={qty < 1}>
+            <Button type="submit" variant="primary" block loading={pending}>
               Nhập {qty} {model.unit} · {formatVnd(qty * cost)}đ
             </Button>
           }
         >
           {error && <Alert className="mb">{error}</Alert>}
           <FormGrid>
-            <Field label={`Số lượng (${model.unit})`}>
-              <NumberInput autoFocus value={qty} min={1} max={100000} onChange={setQty} />
+            <Field label={`Số lượng (${model.unit})`} required error={fe.errors.qty}>
+              <NumberInput
+                autoFocus
+                value={qty}
+                min={1}
+                max={100000}
+                onChange={(n) => {
+                  setQty(n);
+                  fe.clear('qty');
+                }}
+              />
             </Field>
-            <Field label="Giá nhập / đơn vị">
+            <Field label="Giá nhập / đơn vị" error={fe.errors.costPrice}>
               <MoneyInput value={cost} onChange={setCost} />
             </Field>
-            <Field label="Ghi chú" full>
+            <Field label="Ghi chú" full error={fe.errors.note}>
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nhà cung cấp, số phiếu…" />
             </Field>
           </FormGrid>

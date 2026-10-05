@@ -72,7 +72,7 @@ function SubscribeModal({ tenantId, plans, currentPlanCode, preferredPlanId, def
     >
       <Stack gap={16}>
         {error && <Alert>{error}</Alert>}
-        <Field label="Gói cước">
+        <Field label="Gói cước" required>
           <Select value={planId} onChange={(e) => setPlanId(e.target.value)}>
             {plans.map((p) => (
               <option key={p.id} value={p.id}>

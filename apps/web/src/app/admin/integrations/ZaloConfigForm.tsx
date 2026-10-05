@@ -15,17 +15,18 @@ export interface ZaloAppConfig {
 /** Một dòng cấu hình: bật / tắt, App ID, Secret key (để trống = giữ secret đã lưu). */
 export function ZaloConfigForm({ config }: { config: ZaloAppConfig }) {
   const [state, action, pending] = useActionState(saveZaloConfig.bind(null, config.app), null);
+  const fields = state && !state.ok ? state.fields : undefined;
   return (
-    <form action={action} className="zalo-config">
+    <form noValidate action={action} className="zalo-config">
       <div className="zalo-config__head">
         <b>{config.label}</b>
         {config.enabled ? <Badge tone="success">Đang bật</Badge> : <Badge>Tắt</Badge>}
       </div>
       <div className="zalo-config__row">
-        <Field label="App ID">
+        <Field label="App ID" error={fields?.['appId']}>
           <DigitsInput name="appId" defaultValue={config.appId} placeholder="vd 1234567890123456789" maxLength={30} />
         </Field>
-        <Field label="Secret key" hint={config.hasSecret ? 'Đã lưu — để trống nếu không đổi' : undefined}>
+        <Field label="Secret key" error={fields?.['secret']} hint={config.hasSecret ? 'Đã lưu — để trống nếu không đổi' : undefined}>
           <Input name="secret" type="password" autoComplete="off" placeholder={config.hasSecret ? '••••••••' : ''} />
         </Field>
       </div>

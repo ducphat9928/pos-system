@@ -80,25 +80,36 @@ function PinModal({ employee, onClose, onDone }: { employee: AttendanceEmployee;
   const toast = useToast();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const goingOut = !!employee.openSince;
 
   const submit = async (value = pin) => {
-    if (!/^\d{4,6}$/.test(value) || busy) return;
-    setBusy(true);
+    if (busy) return;
     setError(null);
+    if (!/^\d{4,6}$/.test(value)) return setPinError(value ? 'PIN gồm 4–6 chữ số' : 'Nhập PIN chấm công');
+    setBusy(true);
     try {
       onDone(await window.pos.attendance.punch(employee.id, value));
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
       setPin('');
-      if (!/PIN/.test((e as Error).message)) toast.error('Không chấm công được', (e as Error).message);
+      // Sai PIN → báo dưới ô PIN; lỗi khác (mạng, máy chủ) → báo trên cùng
+      if (/PIN/.test(msg)) setPinError(msg);
+      else {
+        setError(msg);
+        toast.error('Không chấm công được', msg);
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const press = (d: string) => setPin((p) => (p.length < 6 ? p + d : p));
+  const edit = (next: (p: string) => string) => {
+    setPin(next);
+    setPinError(null);
+  };
+  const press = (d: string) => edit((p) => (p.length < 6 ? p + d : p));
 
   return (
     <Modal
@@ -108,7 +119,7 @@ function PinModal({ employee, onClose, onDone }: { employee: AttendanceEmployee;
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
-        <Button type="submit" variant="primary" block icon={goingOut ? LogOut : LogIn} loading={busy} disabled={pin.length < 4}>
+        <Button type="submit" variant="primary" block icon={goingOut ? LogOut : LogIn} loading={busy}>
           {goingOut ? 'Ra ca' : 'Vào ca'}
         </Button>
       }
@@ -121,22 +132,29 @@ function PinModal({ employee, onClose, onDone }: { employee: AttendanceEmployee;
         type="password"
         value={pin}
         maxLength={6}
-        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        onChange={(e) => edit(() => e.target.value.replace(/\D/g, '').slice(0, 6))}
         aria-label="PIN"
+        aria-invalid={!!pinError}
+        style={pinError ? { borderColor: 'var(--danger)', marginBottom: 6 } : undefined}
       />
+      {pinError && (
+        <p className="ui-field__error" style={{ margin: '0 0 12px', textAlign: 'center' }}>
+          {pinError}
+        </p>
+      )}
       <div className="pin-pad">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
           <button key={d} type="button" onClick={() => press(d)}>
             {d}
           </button>
         ))}
-        <button type="button" onClick={() => setPin('')}>
+        <button type="button" onClick={() => edit(() => '')}>
           Xoá
         </button>
         <button type="button" onClick={() => press('0')}>
           0
         </button>
-        <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} aria-label="Xoá 1 số">
+        <button type="button" onClick={() => edit((p) => p.slice(0, -1))} aria-label="Xoá 1 số">
           <Delete size={20} />
         </button>
       </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, QrCode } from 'lucide-react';
 import { findBank } from '@pos/shared-types';
 import type { PosBilling, PosInvoice } from '@shared/ipc';
-import { Alert, Button, formatVnd, Modal, Segmented, Select, Stack, VietQrImage } from '@pos/ui';
+import { Alert, Button, Field, formatVnd, Modal, Segmented, Select, Stack, VietQrImage } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import { formatDateTime } from '../../lib/format';
 import './license.css';
@@ -19,6 +19,7 @@ export function RenewModal({ onClose }: { onClose: () => void }) {
   const [billing, setBilling] = useState<PosBilling | null>(null);
   const [needPlan, setNeedPlan] = useState(false);
   const [planCode, setPlanCode] = useState('');
+  const [planError, setPlanError] = useState<string | null>(null);
   const [cycle, setCycle] = useState<Cycle>('yearly');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -97,13 +98,21 @@ export function RenewModal({ onClose }: { onClose: () => void }) {
         ) : needPlan ? (
           <>
             <p className="muted">Bạn đang dùng thử. Chọn gói để tiếp tục sử dụng sau khi hết hạn dùng thử:</p>
-            <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
-              {plans.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name} — {formatVnd(p.priceMonthly)}đ/tháng
-                </option>
-              ))}
-            </Select>
+            <Field label="Gói cước" required error={planError}>
+              <Select
+                value={planCode}
+                onChange={(e) => {
+                  setPlanCode(e.target.value);
+                  setPlanError(null);
+                }}
+              >
+                {plans.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name} — {formatVnd(p.priceMonthly)}đ/tháng
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Segmented
               value={cycle}
               onChange={setCycle}
@@ -113,7 +122,9 @@ export function RenewModal({ onClose }: { onClose: () => void }) {
                 { id: 'yearly', label: `Năm · ${formatVnd(priceOf('yearly'))}đ` },
               ]}
             />
-            <Button variant="primary" icon={QrCode} loading={busy} disabled={!planCode} onClick={() => void start({ planCode, billingCycle: cycle })}>
+            <Button variant="primary" icon={QrCode} loading={busy}
+              onClick={() => (planCode ? void start({ planCode, billingCycle: cycle }) : setPlanError('Chọn gói cước'))}
+            >
               Tạo mã thanh toán {formatVnd(priceOf(cycle))}đ
             </Button>
           </>

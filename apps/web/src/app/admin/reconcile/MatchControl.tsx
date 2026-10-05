@@ -16,6 +16,7 @@ export function MatchControl({ txnId, amount, invoices }: Props) {
   const toast = useToast();
   const suggested = invoices.find((i) => i.remaining === amount)?.id ?? '';
   const [invoiceId, setInvoiceId] = useState(suggested);
+  const [pickError, setPickError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const run = (target: { invoiceId: string } | { ignore: true }) =>
@@ -27,8 +28,14 @@ export function MatchControl({ txnId, amount, invoices }: Props) {
 
   return (
     <Row gap={6}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <Select value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
+      <div className={pickError ? 'ui-field--error' : undefined} style={{ flex: 1, minWidth: 0 }}>
+        <Select
+          value={invoiceId}
+          onChange={(e) => {
+            setInvoiceId(e.target.value);
+            setPickError(null);
+          }}
+        >
           <option value="">— Chọn hoá đơn —</option>
           {invoices.map((i) => (
             <option key={i.id} value={i.id}>
@@ -37,8 +44,15 @@ export function MatchControl({ txnId, amount, invoices }: Props) {
             </option>
           ))}
         </Select>
+        {pickError && <span className="ui-field__error">{pickError}</span>}
       </div>
-      <Button size="sm" variant="primary" icon={Link2} disabled={!invoiceId} loading={pending} onClick={() => run({ invoiceId })}>
+      <Button
+        size="sm"
+        variant="primary"
+        icon={Link2}
+        loading={pending}
+        onClick={() => (invoiceId ? run({ invoiceId }) : setPickError('Chọn hoá đơn để gán'))}
+      >
         Gán
       </Button>
       <Button size="sm" variant="ghost" disabled={pending} onClick={() => run({ ignore: true })}>

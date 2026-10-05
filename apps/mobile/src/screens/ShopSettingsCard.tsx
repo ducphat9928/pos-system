@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BANKS } from '@pos/shared-types';
-import { Button, Card, Field, Input, PhoneInput, Segmented, Select, Stack, useToast } from '@pos/ui';
+import { BANKS, phoneError } from '@pos/shared-types';
+import { Button, Card, Field, Input, PhoneInput, Segmented, Select, Stack, useFieldErrors, useToast } from '@pos/ui';
 import type { ShopSettings } from '@shared/ipc';
 import type { PaperWidth } from '@shared/receipt';
 import { pos } from '../api';
@@ -15,9 +15,20 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
   const [form, setForm] = useState(settings);
   const [paper, setPaper] = useState<PaperWidth>(getPaperWidth);
   const [busy, setBusy] = useState(false);
-  const set = <K extends keyof ShopSettings>(k: K, v: ShopSettings[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo'>();
+  const set = <K extends keyof ShopSettings>(k: K, v: ShopSettings[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    fe.clear(k as 'phone');
+  };
 
   async function save() {
+    const hasBank = !!(form.bankBin || form.bankAccountNo);
+    const ok = fe.check({
+      phone: phoneError(form.phone),
+      bankBin: hasBank && !form.bankBin && 'Chọn ngân hàng nhận tiền',
+      bankAccountNo: hasBank && !/^[0-9A-Za-z]{4,19}$/.test(form.bankAccountNo) && 'Số tài khoản phải gồm 4–19 chữ số/chữ cái',
+    });
+    if (!ok) return toast.error('Kiểm tra lại các ô báo đỏ');
     setBusy(true);
     try {
       const s = await pos.settings.update(form);
@@ -25,7 +36,12 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
       onSaved(s);
       toast.success('Đã lưu');
     } catch (err) {
-      toast.error((err as Error).message);
+      const msg = (err as Error).message;
+      // Lỗi kiểm tra → đúng ô nếu nhận ra
+      if (/^Số điện thoại/.test(msg)) fe.setErrors({ phone: msg });
+      else if (/ngân hàng|Ngân hàng/.test(msg)) fe.setErrors({ bankBin: msg });
+      else if (/^Số tài khoản/.test(msg)) fe.setErrors({ bankAccountNo: msg });
+      else toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -37,13 +53,13 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
         <Field label="Tên cửa hàng (in trên bill)">
           <Input value={form.shopName} onChange={(e) => set('shopName', e.target.value)} />
         </Field>
-        <Field label="Điện thoại">
+        <Field label="Điện thoại" error={fe.errors.phone}>
           <PhoneInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
         </Field>
         <Field label="Địa chỉ">
           <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
         </Field>
-        <Field label="Ngân hàng nhận chuyển khoản">
+        <Field label="Ngân hàng nhận chuyển khoản" error={fe.errors.bankBin}>
           <Select value={form.bankBin} onChange={(e) => set('bankBin', e.target.value)}>
             <option value="">— Chưa chọn —</option>
             {BANKS.map((b) => (
@@ -53,7 +69,7 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
             ))}
           </Select>
         </Field>
-        <Field label="Số tài khoản">
+        <Field label="Số tài khoản" error={fe.errors.bankAccountNo}>
           {/* Chữ số và chữ cái (tài khoản ảo / định danh — VietQR cho phép), bỏ dấu cách / ký tự lạ */}
           <Input maxLength={19} autoComplete="off" value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value.replace(/[^0-9A-Za-z]/g, ''))} />
         </Field>

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useState } from 'react';
 import { User, UserPlus, X } from 'lucide-react';
 import type { Customer } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
-import { Alert, Button, IconButton, Input, Kbd, Row, Stack } from '@pos/ui';
+import { Alert, Button, Field, IconButton, Input, Kbd, Row, Stack } from '@pos/ui';
 
 interface Props {
   customer: Customer | null;
@@ -17,6 +17,7 @@ export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function Custo
   const [results, setResults] = useState<Customer[]>([]);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const q = useDebouncedValue(query.trim());
 
   useEffect(() => {
@@ -34,13 +35,17 @@ export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function Custo
     setResults([]);
     setNewName('');
     setError(null);
+    setNameError(null);
   };
 
   const create = async () => {
+    if (!newName.trim()) return setNameError('Nhập tên khách mới');
     try {
       pick(await window.pos.customers.create({ name: newName, phone: query }));
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (/^Tên khách/.test(msg)) setNameError(msg);
+      else setError(msg);
     }
   };
 
@@ -96,20 +101,27 @@ export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function Custo
         )}
       </div>
       {canCreate && (
-        <Row>
-          <Input
-            size="sm"
-            placeholder="Tên khách mới"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void create();
-              }
-            }}
-          />
-          <Button size="sm" variant="primary" icon={UserPlus} disabled={!newName.trim()} onClick={() => void create()}>
+        <Row style={{ alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Field error={nameError}>
+              <Input
+                size="sm"
+                placeholder="Tên khách mới"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setNameError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void create();
+                  }
+                }}
+              />
+            </Field>
+          </div>
+          <Button size="sm" variant="primary" icon={UserPlus} onClick={() => void create()}>
             Thêm
           </Button>
         </Row>

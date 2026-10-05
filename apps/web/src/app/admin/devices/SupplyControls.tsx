@@ -19,6 +19,7 @@ export function SellSuppliesButton({ tenantId, models, size = 'md' }: { tenantId
   const [withInvoice, setWithInvoice] = useState(true);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   // Còn hàng lên trước, hết hàng xuống cuối
@@ -27,12 +28,16 @@ export function SellSuppliesButton({ tenantId, models, size = 'md' }: { tenantId
   const picked = Object.entries(lines).filter(([, l]) => l.qty > 0);
   const total = picked.reduce((s, [, l]) => s + l.qty * l.price, 0);
 
-  const setQty = (m: DeviceModel, qty: number) =>
+  const setQty = (m: DeviceModel, qty: number) => {
+    setItemsError(null);
     setLines((all) => ({ ...all, [m.id]: { qty: Math.max(0, Math.min(qty, m.inStock)), price: all[m.id]?.price ?? m.salePrice } }));
+  };
 
   const submit = () =>
     start(async () => {
       setError(null);
+      if (!picked.length) return setItemsError('Chọn số lượng cho ít nhất một mặt hàng');
+      if (picked.length > 30) return setItemsError('Tối đa 30 mặt hàng mỗi lần bán');
       const r = await sellSupplies(
         tenantId,
         picked.map(([modelId, l]) => ({ modelId, qty: l.qty, price: l.price })),
@@ -71,7 +76,7 @@ export function SellSuppliesButton({ tenantId, models, size = 'md' }: { tenantId
               <Button variant="ghost" onClick={() => setOpen(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" icon={PackageOpen} loading={pending} disabled={!picked.length}>
+              <Button type="submit" variant="primary" icon={PackageOpen} loading={pending} disabled={!supplies.length}>
                 Bán {picked.length} mặt hàng · {formatVnd(total)}đ
               </Button>
             </>
@@ -124,6 +129,7 @@ export function SellSuppliesButton({ tenantId, models, size = 'md' }: { tenantId
                     );
                   })}
                 </div>
+                {itemsError && <span className="ui-field__error">{itemsError}</span>}
               </>
             )}
             <Field label="Ghi chú hoá đơn">

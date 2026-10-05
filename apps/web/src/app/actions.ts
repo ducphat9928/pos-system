@@ -25,8 +25,12 @@ export async function login(_prev: ActionResult | null, form: FormData): Promise
     });
     role = user.role;
   } catch (err) {
-    if (err instanceof BackendError && err.status === 400) return { ok: false, error: 'Nhập email và mật khẩu hợp lệ' };
-    return toActionError(err);
+    const email = String(form.get('email') ?? '');
+    if (err instanceof BackendError && err.status === 400) {
+      const e = toActionError(err, { email });
+      return { ...e, ok: false, error: 'Nhập email và mật khẩu hợp lệ' };
+    }
+    return toActionError(err, { email });
   }
   // Kỹ thuật viên dùng giao diện điện thoại /tech
   redirect(role === 'technician' ? '/tech' : '/admin/overview');
@@ -106,7 +110,7 @@ export async function updateTenant(id: string, _prev: ActionResult | null, form:
 /** Cấp mã mới — mã chỉ trả về một lần (backend chỉ lưu bản băm). */
 export async function createActivationCode(
   tenantId: string,
-): Promise<{ ok: true; code: string; expiresAt: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; code: string; expiresAt: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await backend<{ code: string; expiresAt: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/activation-codes`, {
       method: 'POST',
@@ -115,7 +119,7 @@ export async function createActivationCode(
     return { ok: true, ...r };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -224,13 +228,13 @@ export async function deleteHoliday(id: string): Promise<ActionResult> {
   return { ok: true, message: 'Đã xoá kỳ nghỉ' };
 }
 
-export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true; token: string; expiresAt: string } | { ok: false; error: string }> {
+export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true; token: string; expiresAt: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await backend<{ token: string; expiresAt: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/emergency-unlock`, { method: 'POST' });
     return { ok: true, ...r };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -239,14 +243,14 @@ export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true
 /** Địa chỉ backend mà SePay gọi tới (tên miền public khi lên VPS). */
 const PUBLIC_BACKEND_URL = (process.env['PUBLIC_BACKEND_URL'] || process.env['BACKEND_URL'] || 'http://localhost:4000').replace(/\/+$/, '');
 
-export async function issueShopBankWebhook(tenantId: string): Promise<{ ok: true; apiKey: string; url: string } | { ok: false; error: string }> {
+export async function issueShopBankWebhook(tenantId: string): Promise<{ ok: true; apiKey: string; url: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await backend<{ apiKey: string; path: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook`, { method: 'POST' });
     revalidatePath(`/admin/tenants/${tenantId}`);
     return { ok: true, apiKey: r.apiKey, url: PUBLIC_BACKEND_URL + r.path };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -262,7 +266,7 @@ export async function disableShopBankWebhook(tenantId: string): Promise<ActionRe
 
 // ---------- Thiết bị (bước G) ----------
 
-type Done<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
+type Done<T = unknown> = ({ ok: true } & T) | { ok: false; error: string; fields?: Record<string, string> };
 
 async function devCall<T extends object>(path: string, method: string, body: unknown, revalidate: string[]): Promise<Done<T>> {
   let out: T;
@@ -270,7 +274,7 @@ async function devCall<T extends object>(path: string, method: string, body: unk
     out = await backend<T>(path, { method, body });
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
   for (const p of ['/admin/devices', ...revalidate]) revalidatePath(p);
   return { ok: true, ...out };
@@ -425,7 +429,7 @@ export async function updateLead(id: string, patch: { status?: string; note?: st
     await backend(`/admin/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error };
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error, fields: e.ok ? undefined : e.fields };
   }
   revalidatePath('/admin/leads');
   revalidatePath(`/admin/leads/${id}`);
@@ -439,7 +443,7 @@ export async function updateIncident(id: string, patch: { status?: string; note?
     await backend(`/admin/incidents/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error };
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error, fields: e.ok ? undefined : e.fields };
   }
   revalidatePath('/admin/incidents');
   revalidatePath(`/admin/incidents/${id}`);

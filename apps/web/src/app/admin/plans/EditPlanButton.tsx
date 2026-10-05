@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Pencil, Save } from 'lucide-react';
-import { Alert, Button, Checkbox, Field, FormGrid, Input, Modal, MoneyInput, NumberInput, Stack, useToast } from '@pos/ui';
+import { Alert, Button, Checkbox, Field, FormGrid, Input, Modal, MoneyInput, NumberInput, Stack, useFieldErrors, useToast } from '@pos/ui';
 import { FEATURE_LABEL, type Plan, type PlanFeatureKey } from '@/lib/types';
 import { updatePlan } from '../../actions';
 
@@ -23,14 +23,31 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const [form, setForm] = useState(plan);
   const [unlimited, setUnlimited] = useState(plan.limits.maxProducts === null);
   const [error, setError] = useState<string | null>(null);
+  // Khoá lỗi theo đường dẫn của backend: name, priceMonthly, limits.maxStaff…
+  const fe = useFieldErrors();
   const [pending, startTransition] = useTransition();
 
-  const set = <K extends keyof Plan>(k: K, v: Plan[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const setLimit = (k: keyof Plan['limits'], v: number | null) => setForm((f) => ({ ...f, limits: { ...f.limits, [k]: v } }));
+  const set = <K extends keyof Plan>(k: K, v: Plan[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    fe.clear(k);
+  };
+  const setLimit = (k: keyof Plan['limits'], v: number | null) => {
+    setForm((f) => ({ ...f, limits: { ...f.limits, [k]: v } }));
+    fe.clear(`limits.${k}`);
+  };
   const setFeature = (k: PlanFeatureKey, v: boolean) => setForm((f) => ({ ...f, features: { ...f.features, [k]: v } }));
 
   const save = () =>
     startTransition(async () => {
+      setError(null);
+      const { maxPosDevices, maxStaff, maxProducts } = form.limits;
+      const ok = fe.check({
+        name: !form.name.trim() && 'Nhập tên gói',
+        'limits.maxPosDevices': (maxPosDevices < 1 || maxPosDevices > 100) && 'Từ 1 đến 100 máy',
+        'limits.maxStaff': (maxStaff < 1 || maxStaff > 1000) && 'Từ 1 đến 1000 nhân viên',
+        'limits.maxProducts': !unlimited && (maxProducts ?? 0) < 1 && 'Ít nhất 1 sản phẩm',
+      });
+      if (!ok) return;
       const res = await updatePlan(plan.id, {
         name: form.name,
         description: form.description,
@@ -44,7 +61,10 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
       if (res.ok) {
         toast.success(res.message ?? 'Đã lưu', form.name);
         onClose();
-      } else setError(res.error);
+      } else {
+        fe.setErrors(res.fields ?? {});
+        setError(res.error);
+      }
     });
 
   // Gợi ý giá theo công thức trong BOOTSTRAPPED_POS_PLAN: 6 tháng = −5%, năm = 10 tháng.
@@ -76,26 +96,26 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
       <Stack gap={18}>
         {error && <Alert>{error}</Alert>}
         <FormGrid>
-          <Field label="Tên gói" required>
+          <Field label="Tên gói" required error={fe.errors.name}>
             <Input value={form.name} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <div className="ui-field">
             <span className="ui-field__label">Hiển thị trên trang giá</span>
             <Checkbox checked={form.isPublic} onChange={(v) => set('isPublic', v)} label="Công khai" />
           </div>
-          <Field label="Mô tả" full>
+          <Field label="Mô tả" full error={fe.errors.description}>
             <Input value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </Field>
         </FormGrid>
 
         <FormGrid cols={3}>
-          <Field label="Giá / tháng">
+          <Field label="Giá / tháng" error={fe.errors.priceMonthly}>
             <MoneyInput value={form.priceMonthly} onChange={(v) => set('priceMonthly', v)} />
           </Field>
-          <Field label="Giá 6 tháng">
+          <Field label="Giá 6 tháng" error={fe.errors.priceSemiannual}>
             <MoneyInput value={form.priceSemiannual} onChange={(v) => set('priceSemiannual', v)} />
           </Field>
-          <Field label="Giá / năm">
+          <Field label="Giá / năm" error={fe.errors.priceYearly}>
             <MoneyInput value={form.priceYearly} onChange={(v) => set('priceYearly', v)} />
           </Field>
         </FormGrid>
@@ -106,13 +126,13 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
         </div>
 
         <FormGrid cols={3}>
-          <Field label="Số máy POS tối đa">
+          <Field label="Số máy POS tối đa" required error={fe.errors['limits.maxPosDevices']}>
             <NumberInput min={1} value={form.limits.maxPosDevices} onChange={(v) => setLimit('maxPosDevices', v)} />
           </Field>
-          <Field label="Số nhân viên tối đa">
+          <Field label="Số nhân viên tối đa" required error={fe.errors['limits.maxStaff']}>
             <NumberInput min={1} value={form.limits.maxStaff} onChange={(v) => setLimit('maxStaff', v)} />
           </Field>
-          <Field label="Số sản phẩm tối đa">
+          <Field label="Số sản phẩm tối đa" error={fe.errors['limits.maxProducts']}>
             {unlimited ? (
               <Button onClick={() => (setUnlimited(false), setLimit('maxProducts', form.limits.maxProducts ?? 500))}>Không giới hạn — bấm để đặt</Button>
             ) : (
@@ -122,7 +142,14 @@ function EditPlanModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
         </FormGrid>
         {!unlimited && (
           <div>
-            <Button size="sm" variant="ghost" onClick={() => setUnlimited(true)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setUnlimited(true);
+                fe.clear('limits.maxProducts');
+              }}
+            >
               Bỏ giới hạn số sản phẩm
             </Button>
           </div>

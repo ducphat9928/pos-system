@@ -10,19 +10,24 @@ export function UnlockModal({ onClose }: { onClose: () => void }) {
   const { applyUnlock } = useLicense();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
-    if (!code.trim() || busy) return;
-    setBusy(true);
+    if (busy) return;
     setError(null);
+    if (!code.trim()) return setCodeError('Dán mã mở khoá vào đây');
+    setBusy(true);
     try {
       await applyUnlock(code);
       const s = await window.pos.license.get();
       toast.success('Đã mở khoá', s.status === 'active' && s.unlockUntil ? `Dùng được đến ${formatDateTime(s.unlockUntil)}` : undefined);
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      // Mã sai / hết hạn / không dành cho shop này → báo dưới ô mã
+      if (/^Mã/.test(msg)) setCodeError(msg);
+      else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -39,14 +44,14 @@ export function UnlockModal({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <Button onClick={onClose}>Huỷ</Button>
-          <Button type="submit" variant="primary" icon={KeyRound} loading={busy} disabled={!code.trim()}>
+          <Button type="submit" variant="primary" icon={KeyRound} loading={busy}>
             Mở khoá
           </Button>
         </>
       }
     >
       <Stack gap={12}>
-        <Field label="Mã mở khoá">
+        <Field label="Mã mở khoá" required error={codeError}>
           <Textarea
             autoFocus
             rows={5}
@@ -54,7 +59,10 @@ export function UnlockModal({ onClose }: { onClose: () => void }) {
             style={{ fontSize: 12, wordBreak: 'break-all' }}
             placeholder="Dán toàn bộ mã vào đây"
             value={code}
-            onChange={(e) => setCode(e.target.value)}
+            onChange={(e) => {
+              setCode(e.target.value);
+              setCodeError(null);
+            }}
           />
         </Field>
         {error && <Alert>{error}</Alert>}

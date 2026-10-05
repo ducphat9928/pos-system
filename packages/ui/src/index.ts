@@ -9,6 +9,7 @@ export { cx } from './cx';
 export { Alert, Badge, EmptyState, type Tone } from './Feedback';
 export { Field, FormGrid } from './Field';
 export { useDebouncedValue } from './hooks/useDebouncedValue';
+export { useFieldErrors } from './hooks/useFieldErrors';
 export { hasOpenModal, useHotkeys } from './hooks/useHotkeys';
 export { CustomerDisplay } from './CustomerDisplay';
 export { Checkbox, cleanDigits, DigitsInput, Input, MoneyInput, NumberInput, PhoneInput, Select, Textarea } from './Input';

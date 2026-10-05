@@ -14,16 +14,16 @@ export function HolidayForm() {
   const error = state && !state.ok ? state : null;
   const v = error?.values ?? {};
   return (
-    <form action={action}>
+    <form noValidate action={action}>
       <Stack gap={14}>
         {error && <Alert>{error.error}</Alert>}
-        <Field label="Tên" error={error?.fields?.['name']}>
+        <Field label="Tên" required error={error?.fields?.['name']}>
           <Input name="name" placeholder="VD: Tết Nguyên đán 2027" defaultValue={v['name']} required />
         </Field>
-        <Field label="Từ ngày">
+        <Field label="Từ ngày" required error={error?.fields?.['startsOn']}>
           <Input name="startsOn" type="date" defaultValue={v['startsOn']} required />
         </Field>
-        <Field label="Đến ngày (tính cả ngày này)" error={error?.fields?.['endsOn']}>
+        <Field label="Đến ngày (tính cả ngày này)" required error={error?.fields?.['endsOn']}>
           <Input name="endsOn" type="date" defaultValue={v['endsOn']} required />
         </Field>
         <Button type="submit" variant="primary" icon={Plus} loading={pending}>

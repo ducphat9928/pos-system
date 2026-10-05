@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Save } from 'lucide-react';
-import { Button, Card, Field, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Button, Card, Field, Select, Stack, Textarea, useFieldErrors, useToast } from '@pos/ui';
 import { LEAD_STATUS, type LeadDetail, type LeadStatus } from '@/lib/types';
 import { updateLead } from '../../../actions';
 
@@ -13,6 +13,7 @@ export function LeadActions({ lead, tenants }: { lead: LeadDetail; tenants: { id
   const [note, setNote] = useState('');
   const [adminNote, setAdminNote] = useState(lead.adminNote ?? '');
   const [tenantId, setTenantId] = useState(lead.tenantId ?? '');
+  const fe = useFieldErrors<'note' | 'adminNote' | 'tenantId'>();
   const [pending, start] = useTransition();
 
   const save = () =>
@@ -23,7 +24,10 @@ export function LeadActions({ lead, tenants }: { lead: LeadDetail; tenants: { id
         ...(adminNote.trim() !== (lead.adminNote ?? '') ? { adminNote: adminNote.trim() || null } : {}),
         ...(tenantId !== (lead.tenantId ?? '') ? { tenantId: tenantId || null } : {}),
       });
-      if (!r.ok) return void toast.error('Không lưu được', r.error);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return void toast.error('Không lưu được', r.error);
+      }
       toast.success(status !== lead.status ? `Đã chuyển sang “${LEAD_STATUS[status].label}”` : 'Đã lưu');
       setNote('');
     });
@@ -38,14 +42,34 @@ export function LeadActions({ lead, tenants }: { lead: LeadDetail; tenants: { id
             </button>
           ))}
         </div>
-        <Field label="Ghi chú lần liên hệ này" hint="Lưu vào lịch sử chăm sóc, vd: đã gọi, hẹn thứ 5 qua quán lắp máy">
-          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        <Field label="Ghi chú lần liên hệ này" error={fe.errors.note} hint="Lưu vào lịch sử chăm sóc, vd: đã gọi, hẹn thứ 5 qua quán lắp máy">
+          <Textarea
+            rows={2}
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+              fe.clear('note');
+            }}
+          />
         </Field>
-        <Field label="Ghi chú chung về khách">
-          <Textarea rows={3} value={adminNote} onChange={(e) => setAdminNote(e.target.value)} placeholder="Nhu cầu, ngân sách, người quyết định…" />
+        <Field label="Ghi chú chung về khách" error={fe.errors.adminNote}>
+          <Textarea
+            rows={3}
+            value={adminNote}
+            onChange={(e) => {
+              setAdminNote(e.target.value);
+              fe.clear('adminNote');
+            }}
+            placeholder="Nhu cầu, ngân sách, người quyết định…" />
         </Field>
-        <Field label="Cửa hàng đã tạo cho khách" hint="Gắn khi khách đã chốt và đã tạo cửa hàng ở mục Cửa hàng">
-          <Select value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+        <Field label="Cửa hàng đã tạo cho khách" error={fe.errors.tenantId} hint="Gắn khi khách đã chốt và đã tạo cửa hàng ở mục Cửa hàng">
+          <Select
+            value={tenantId}
+            onChange={(e) => {
+              setTenantId(e.target.value);
+              fe.clear('tenantId');
+            }}
+          >
             <option value="">— Chưa có —</option>
             {tenants.map((t) => (
               <option key={t.id} value={t.id}>

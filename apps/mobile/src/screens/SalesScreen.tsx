@@ -248,6 +248,7 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
   const [step, setStep] = useState<Step>({ kind: 'cart' });
   const [discount, setDiscount] = useState(0);
   const [received, setReceived] = useState(0);
+  const [receivedError, setReceivedError] = useState<string | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [busy, setBusy] = useState<'cash' | 'vietqr' | null>(null);
   const bankReady = !!(settings.bankBin && settings.bankAccountNo);
@@ -258,7 +259,9 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
 
   async function pay(method: 'cash' | 'vietqr') {
     if (busy) return;
-    if (method === 'cash' && paidWith < total) return toast.error('Khách đưa chưa đủ tiền');
+    // Báo ngay dưới ô "Khách đưa" thay vì toast
+    if (method === 'cash' && paidWith < total) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(total - paidWith)} ₫`);
+    setReceivedError(null);
     setBusy(method);
     try {
       const result = await pos.orders.checkout({
@@ -272,7 +275,9 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
       onDone();
       setStep(method === 'cash' ? { kind: 'done', result, received: paidWith } : { kind: 'qr', detail: result });
     } catch (err) {
-      toast.error((err as Error).message);
+      const msg = (err as Error).message;
+      if (method === 'cash' && /khách đưa|Khách đưa/.test(msg)) setReceivedError(msg);
+      else toast.error(msg);
     } finally {
       setBusy(null);
     }
@@ -405,12 +410,30 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
         <div className="m-pay-row">
           <span className="m-muted">Khách đưa (tiền mặt)</span>
           <div style={{ width: 140 }}>
-            <MoneyInput value={received} onChange={setReceived} placeholder={formatVnd(total)} inputMode="numeric" />
+            <MoneyInput
+              value={received}
+              onChange={(v) => {
+                setReceived(v);
+                setReceivedError(null);
+              }}
+              placeholder={formatVnd(total)}
+              inputMode="numeric"
+              invalid={!!receivedError}
+            />
           </div>
         </div>
+        {receivedError && (
+          <span className="ui-field__error" style={{ textAlign: 'right' }}>
+            {receivedError}
+          </span>
+        )}
         <div className="m-chips">
           {cashSuggestions(total).map((v) => (
-            <button key={v} type="button" className={received === v ? 'm-chip m-chip--on' : 'm-chip'} onClick={() => setReceived(v)}>
+            <button key={v} type="button" className={received === v ? 'm-chip m-chip--on' : 'm-chip'} onClick={() => {
+                setReceived(v);
+                setReceivedError(null);
+              }}
+            >
               {formatVnd(v)}
             </button>
           ))}

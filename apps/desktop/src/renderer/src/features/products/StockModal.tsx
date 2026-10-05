@@ -20,6 +20,7 @@ import {
   TableWrap,
   Tabs,
   Textarea,
+  useFieldErrors,
   useToast,
   type Tone,
 } from '@pos/ui';
@@ -81,6 +82,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
   const [serials, setSerials] = useState<ProductSerial[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const fe = useFieldErrors<'qty' | 'serials' | 'unitCost' | 'expiry'>();
 
   const serialCount = splitSerials(serialText).length;
   const receiveCount = isSerial ? serialCount : qty;
@@ -102,9 +104,14 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
   }, [loadLists]);
 
   const submit = async () => {
-    if (receiveCount <= 0) return;
-    setSaving(true);
     setError(null);
+    const ok = fe.check({
+      serials: isSerial && serialCount === 0 && 'Quét hoặc nhập ít nhất một serial',
+      qty: !isSerial && qty <= 0 && 'Số lượng nhập phải lớn hơn 0',
+      expiry: isBatch && !expiry && 'Nhập hạn dùng (in trên bao bì)',
+    });
+    if (!ok) return;
+    setSaving(true);
     try {
       const res = await window.pos.stock.receive({
         productId: product.id,
@@ -127,7 +134,13 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
       onChanged();
       await loadLists();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      // Lỗi kiểm tra từ máy → đúng ô nếu nhận ra
+      if (/^Giá nhập/.test(msg)) fe.setErrors({ unitCost: msg });
+      else if (/^Số lượng nhập/.test(msg)) fe.setErrors({ qty: msg });
+      else if (/[Ss]erial/.test(msg)) fe.setErrors({ serials: msg });
+      else if (/hạn dùng/.test(msg)) fe.setErrors({ expiry: msg });
+      else setError(msg);
     } finally {
       setSaving(false);
     }
@@ -151,7 +164,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
           <Button variant="ghost" onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" variant="primary" icon={PackagePlus} loading={saving} disabled={receiveCount <= 0 || (isBatch && !expiry)}>
+          <Button type="submit" variant="primary" icon={PackagePlus} loading={saving}>
             Nhập {receiveCount > 0 ? `${receiveCount} ${product.unit}` : 'kho'}
           </Button>
         </>
@@ -162,6 +175,8 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
           {isSerial ? (
             <Field
               label="Serial / IMEI"
+              required
+              error={fe.errors.serials}
               hint={`${serialCount} serial · mỗi dòng một serial, có thể quét liên tục`}
               full
             >
@@ -171,21 +186,46 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
                 rows={4}
                 placeholder={'SN0001\nSN0002\n…'}
                 value={serialText}
-                onChange={(e) => setSerialText(e.target.value)}
+                onChange={(e) => {
+                  setSerialText(e.target.value);
+                  fe.clear('serials');
+                }}
               />
             </Field>
           ) : (
-            <Field label="Số lượng nhập">
-              <NumberInput autoFocus min={1} value={qty} onChange={setQty} right={product.unit} />
+            <Field label="Số lượng nhập" required error={fe.errors.qty}>
+              <NumberInput
+                autoFocus
+                min={1}
+                value={qty}
+                onChange={(v) => {
+                  setQty(v);
+                  fe.clear('qty');
+                }}
+                right={product.unit}
+              />
             </Field>
           )}
-          <Field label={`Giá nhập / ${product.unit}`}>
-            <MoneyInput value={unitCost} onChange={setUnitCost} />
+          <Field label={`Giá nhập / ${product.unit}`} error={fe.errors.unitCost}>
+            <MoneyInput
+              value={unitCost}
+              onChange={(v) => {
+                setUnitCost(v);
+                fe.clear('unitCost');
+              }}
+            />
           </Field>
           {isBatch && (
             <>
-              <Field label="Hạn dùng" required hint={expiry ? expiryBadge(expiry).label : 'In trên bao bì'}>
-                <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+              <Field label="Hạn dùng" required error={fe.errors.expiry} hint={expiry ? expiryBadge(expiry).label : 'In trên bao bì'}>
+                <Input
+                  type="date"
+                  value={expiry}
+                  onChange={(e) => {
+                    setExpiry(e.target.value);
+                    fe.clear('expiry');
+                  }}
+                />
               </Field>
               <Field label="Số lô" hint="Không bắt buộc — cùng số lô + hạn dùng thì cộng vào lô cũ">
                 <Input className="mono" value={batchNo} onChange={(e) => setBatchNo(e.target.value.toUpperCase())} />

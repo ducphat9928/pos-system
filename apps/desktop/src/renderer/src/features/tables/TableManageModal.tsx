@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Pencil, Plus, Printer, QrCode, Trash2, Wand2, X } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
-import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Stack, TableWrap, useToast } from '@pos/ui';
+import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Stack, TableWrap, useFieldErrors, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { TableQrModal } from '../qr/TableQrModal';
 
@@ -22,6 +22,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   const qrOrder = useFeature('qrOrder');
   const [qrFor, setQrFor] = useState<TableView | null>(null);
   const [printingAll, setPrintingAll] = useState(false);
+  const fe = useFieldErrors<'name' | 'area' | 'quickArea' | 'quickTo' | 'editName' | 'editArea'>();
 
   const printAll = async () => {
     setPrintingAll(true);
@@ -35,7 +36,8 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
     }
   };
 
-  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+  /** `fields`: ô tên bàn / khu vực — lỗi kiểm tra từ máy hiện dưới ô đó thay vì toast. */
+  const run = async (fn: () => Promise<unknown>, ok?: string, fields?: { name: 'name' | 'editName'; area: 'area' | 'editArea' }) => {
     setBusy(true);
     try {
       await fn();
@@ -43,7 +45,10 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
       onChanged();
       return true;
     } catch (e) {
-      toast.error('Không lưu được', (e as Error).message);
+      const msg = (e as Error).message;
+      if (fields && /^Nhập tên bàn|^Tên bàn|^Đã có bàn/.test(msg)) fe.setErrors({ [fields.name]: msg });
+      else if (fields && /^Tên khu vực/.test(msg)) fe.setErrors({ [fields.area]: msg });
+      else toast.error('Không lưu được', msg);
       return false;
     } finally {
       setBusy(false);
@@ -51,12 +56,22 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   };
 
   const addOne = async () => {
-    if (await run(() => window.pos.tables.save(null, { name, area: area || null }), `Đã thêm ${name.trim()}`)) setName('');
+    if (!fe.check({ name: !name.trim() && 'Nhập tên bàn' })) return;
+    if (await run(() => window.pos.tables.save(null, { name, area: area || null }), `Đã thêm ${name.trim()}`, { name: 'name', area: 'area' })) setName('');
+  };
+
+  const saveEdit = async (id: string) => {
+    if (!edit) return;
+    if (!fe.check({ editName: !edit.name.trim() && 'Nhập tên bàn' })) return;
+    if (await run(() => window.pos.tables.save(id, { name: edit.name, area: edit.area || null }), undefined, { name: 'editName', area: 'editArea' })) setEdit(null);
   };
 
   const addMany = async () => {
     const { prefix, from, to } = quick;
-    if (to < from || to - from >= 200) return toast.error('Khoảng số không hợp lệ', 'Tạo tối đa 200 bàn một lần.');
+    const ok = fe.check({
+      quickTo: to < from ? 'Số cuối phải lớn hơn hoặc bằng số đầu' : to - from >= 200 && 'Tạo tối đa 200 bàn một lần',
+    });
+    if (!ok) return;
     const names = Array.from({ length: to - from + 1 }, (_, i) => `${prefix.trim()} ${from + i}`.trim());
     setBusy(true);
     try {
@@ -64,7 +79,10 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
       toast.success(n ? `Đã tạo ${n} bàn` : 'Các bàn này đã có');
       onChanged();
     } catch (e) {
-      toast.error('Không tạo được', (e as Error).message);
+      const msg = (e as Error).message;
+      if (/200 bàn/.test(msg)) fe.setErrors({ quickTo: msg });
+      else if (/^Tên khu vực/.test(msg)) fe.setErrors({ quickArea: msg });
+      else toast.error('Không tạo được', msg);
     } finally {
       setBusy(false);
     }
@@ -74,7 +92,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
     <Modal title="Quản lý bàn" subtitle="Bàn / phòng / ghế — đồng bộ sang các máy POS khác của quán" size="lg" onClose={onClose}>
       <Stack gap={20}>
         <div className="manage-forms">
-          <form
+          <form noValidate
             className="manage-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -83,14 +101,30 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
           >
             <b>Thêm một bàn</b>
             <FormGrid>
-              <Field label="Tên bàn">
-                <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Vd: Bàn 5, VIP 1, Ghế nail 2" />
+              <Field label="Tên bàn" required error={fe.errors.name}>
+                <Input
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    fe.clear('name');
+                  }}
+                  maxLength={40}
+                  placeholder="Vd: Bàn 5, VIP 1, Ghế nail 2"
+                />
               </Field>
-              <Field label="Khu vực (không bắt buộc)">
-                <Input value={area} onChange={(e) => setArea(e.target.value)} maxLength={40} placeholder="Vd: Tầng 1" />
+              <Field label="Khu vực (không bắt buộc)" error={fe.errors.area}>
+                <Input
+                  value={area}
+                  onChange={(e) => {
+                    setArea(e.target.value);
+                    fe.clear('area');
+                  }}
+                  maxLength={40}
+                  placeholder="Vd: Tầng 1"
+                />
               </Field>
             </FormGrid>
-            <Button type="submit" icon={Plus} loading={busy} disabled={!name.trim()}>
+            <Button type="submit" icon={Plus} loading={busy}>
               Thêm bàn
             </Button>
           </form>
@@ -100,14 +134,36 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
               <Field label="Tên đầu">
                 <Input value={quick.prefix} maxLength={30} onChange={(e) => setQuick({ ...quick, prefix: e.target.value })} />
               </Field>
-              <Field label="Khu vực">
-                <Input value={quick.area} maxLength={40} onChange={(e) => setQuick({ ...quick, area: e.target.value })} placeholder="Không bắt buộc" />
+              <Field label="Khu vực" error={fe.errors.quickArea}>
+                <Input
+                  value={quick.area}
+                  maxLength={40}
+                  onChange={(e) => {
+                    setQuick({ ...quick, area: e.target.value });
+                    fe.clear('quickArea');
+                  }}
+                  placeholder="Không bắt buộc"
+                />
               </Field>
               <Field label="Từ số">
-                <NumberInput min={0} value={quick.from} onChange={(from) => setQuick({ ...quick, from })} />
+                <NumberInput
+                  min={0}
+                  value={quick.from}
+                  onChange={(from) => {
+                    setQuick({ ...quick, from });
+                    fe.clear('quickTo');
+                  }}
+                />
               </Field>
-              <Field label="Đến số">
-                <NumberInput min={0} value={quick.to} onChange={(to) => setQuick({ ...quick, to })} />
+              <Field label="Đến số" error={fe.errors.quickTo}>
+                <NumberInput
+                  min={0}
+                  value={quick.to}
+                  onChange={(to) => {
+                    setQuick({ ...quick, to });
+                    fe.clear('quickTo');
+                  }}
+                />
               </Field>
             </FormGrid>
             <Button icon={Wand2} loading={busy} onClick={() => void addMany()}>
@@ -143,10 +199,31 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                   edit?.id === t.id ? (
                     <tr key={t.id}>
                       <td>
-                        <Input size="sm" autoFocus value={edit.name} maxLength={40} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+                        <Field error={fe.errors.editName}>
+                          <Input
+                            size="sm"
+                            autoFocus
+                            value={edit.name}
+                            maxLength={40}
+                            onChange={(e) => {
+                              setEdit({ ...edit, name: e.target.value });
+                              fe.clear('editName');
+                            }}
+                          />
+                        </Field>
                       </td>
                       <td>
-                        <Input size="sm" value={edit.area} maxLength={40} onChange={(e) => setEdit({ ...edit, area: e.target.value })} />
+                        <Field error={fe.errors.editArea}>
+                          <Input
+                            size="sm"
+                            value={edit.area}
+                            maxLength={40}
+                            onChange={(e) => {
+                              setEdit({ ...edit, area: e.target.value });
+                              fe.clear('editArea');
+                            }}
+                          />
+                        </Field>
                       </td>
                       <td />
                       <td>
@@ -156,11 +233,18 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                             variant="secondary"
                             icon={Check}
                             label="Lưu"
-                            onClick={async () => {
-                              if (await run(() => window.pos.tables.save(t.id, { name: edit.name, area: edit.area || null }))) setEdit(null);
+                            onClick={() => void saveEdit(t.id)}
+                          />
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            icon={X}
+                            label="Huỷ"
+                            onClick={() => {
+                              setEdit(null);
+                              fe.clear('editName', 'editArea');
                             }}
                           />
-                          <IconButton size="sm" variant="ghost" icon={X} label="Huỷ" onClick={() => setEdit(null)} />
                         </Row>
                       </td>
                     </tr>
@@ -172,7 +256,16 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                       <td>
                         <Row gap={4}>
                           {qrOrder && <IconButton size="sm" variant="ghost" icon={QrCode} label="Mã QR gọi món" onClick={() => setQrFor(t)} />}
-                          <IconButton size="sm" variant="ghost" icon={Pencil} label="Sửa" onClick={() => setEdit({ id: t.id, name: t.name, area: t.area ?? '' })} />
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            icon={Pencil}
+                            label="Sửa"
+                            onClick={() => {
+                              setEdit({ id: t.id, name: t.name, area: t.area ?? '' });
+                              fe.clear('editName', 'editArea');
+                            }}
+                          />
                           <IconButton
                             size="sm"
                             variant="danger-ghost"

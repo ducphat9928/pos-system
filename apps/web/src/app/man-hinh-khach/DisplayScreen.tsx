@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MonitorSmartphone, Volume2 } from 'lucide-react';
 import type { DisplayState } from '@pos/shared-types';
-import { Alert, Button, CustomerDisplay, Input } from '@pos/ui';
+import { Alert, Button, CustomerDisplay, Field, Input } from '@pos/ui';
 import './display-page.css';
 
 const KEY = 'pos.display';
@@ -43,6 +43,7 @@ export function DisplayScreen({ backendUrl, initialCode }: { backendUrl: string;
   // ---------- Ghép ----------
   const [code, setCode] = useState(initialCode);
   const [claiming, setClaiming] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const claim = useCallback(
     async (c: string) => {
@@ -161,6 +162,7 @@ export function DisplayScreen({ backendUrl, initialCode }: { backendUrl: string;
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (code.replace(/\s/g, '').length !== 6) return setCodeError('Nhập đủ mã ghép 6 số');
     void claim(code);
   }
 
@@ -177,17 +179,22 @@ export function DisplayScreen({ backendUrl, initialCode }: { backendUrl: string;
           <p>
             Trên máy bán hàng: <b>Thiết bị quầy → Hộp QR / máy tính bảng → Thêm thiết bị</b>, rồi nhập mã 6 số hiện ra (hoặc quét mã QR bên cạnh mã).
           </p>
-          <form onSubmit={submit} className="dpage__form">
-            <Input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="Mã ghép 6 số"
-              value={code}
-              maxLength={7}
-              onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))}
-              className="dpage__code"
-            />
-            <Button type="submit" size="lg" block loading={claiming} disabled={code.replace(/\s/g, '').length !== 6}>
+          <form noValidate onSubmit={submit} className="dpage__form">
+            <Field error={codeError}>
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="Mã ghép 6 số"
+                value={code}
+                maxLength={7}
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/[^\d\s]/g, ''));
+                  setCodeError(null);
+                }}
+                className="dpage__code"
+              />
+            </Field>
+            <Button type="submit" size="lg" block loading={claiming}>
               Ghép
             </Button>
           </form>

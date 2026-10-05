@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { Check, Copy, KeyRound, Lock, LockOpen, UserPlus } from 'lucide-react';
-import { Alert, Badge, Button, Field, IconButton, Input, Modal, Select, Stack, TableWrap, useToast } from '@pos/ui';
+import { Alert, Badge, Button, Field, IconButton, Input, Modal, Select, Stack, TableWrap, useFieldErrors, useToast } from '@pos/ui';
 import type { AdminAccount, AdminUser } from '@/lib/types';
+import { emailError } from '@/lib/validate';
 import { createAdminUser, resetAdminPassword, setAdminActive } from '../../actions';
 
 const ROLE: Record<AdminUser['role'], { label: string; tone: 'primary' | 'neutral' }> = {
@@ -18,15 +19,25 @@ export function UsersManager({ users, meId, loginUrl }: { users: AdminAccount[];
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<{ email: string; name: string; role: AdminUser['role'] }>({ email: '', name: '', role: 'technician' });
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'email' | 'name' | 'role'>();
   const [issued, setIssued] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
 
+  const set = (patch: Partial<typeof form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    fe.clear(...(Object.keys(patch) as (keyof typeof form)[]));
+  };
+
   const create = () =>
     start(async () => {
       setError(null);
-      const r = await createAdminUser(form.email, form.name, form.role);
-      if (!r.ok) return setError(r.error);
+      if (!fe.check({ name: !form.name.trim() && 'Nhập họ tên', email: emailError(form.email, true) })) return;
+      const r = await createAdminUser(form.email.trim(), form.name.trim(), form.role);
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       setCreating(false);
       setForm({ email: '', name: '', role: 'technician' });
       setCopied(false);
@@ -53,7 +64,15 @@ export function UsersManager({ users, meId, loginUrl }: { users: AdminAccount[];
   return (
     <>
       <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button variant="primary" icon={UserPlus} onClick={() => setCreating(true)}>
+        <Button
+          variant="primary"
+          icon={UserPlus}
+          onClick={() => {
+            setError(null);
+            fe.setErrors({});
+            setCreating(true);
+          }}
+        >
           Tạo tài khoản
         </Button>
       </div>
@@ -114,7 +133,7 @@ export function UsersManager({ users, meId, loginUrl }: { users: AdminAccount[];
               <Button variant="ghost" onClick={() => setCreating(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" icon={UserPlus} loading={pending} disabled={!form.email || !form.name}>
+              <Button type="submit" variant="primary" icon={UserPlus} loading={pending}>
                 Tạo
               </Button>
             </>
@@ -122,14 +141,15 @@ export function UsersManager({ users, meId, loginUrl }: { users: AdminAccount[];
         >
           <Stack gap={12}>
             {error && <Alert>{error}</Alert>}
-            <Field label="Họ tên" required>
-              <Input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Field label="Họ tên" required error={fe.errors.name}>
+              <Input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field label="Email đăng nhập" required>
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Field label="Email đăng nhập" required error={fe.errors.email}>
+              {/* Không dùng type="email": trình duyệt sẽ chặn bằng bong bóng riêng, không hiện lỗi dưới ô */}
+              <Input inputMode="email" autoComplete="off" value={form.email} onChange={(e) => set({ email: e.target.value })} />
             </Field>
-            <Field label="Vai trò" hint="Kỹ thuật viên chỉ xem / xử lý thiết bị & bảo hành, chụp ảnh lắp đặt">
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as AdminUser['role'] })}>
+            <Field label="Vai trò" error={fe.errors.role} hint="Kỹ thuật viên chỉ xem / xử lý thiết bị & bảo hành, chụp ảnh lắp đặt">
+              <Select value={form.role} onChange={(e) => set({ role: e.target.value as AdminUser['role'] })}>
                 <option value="technician">Kỹ thuật viên</option>
                 <option value="super_admin">Quản trị (toàn quyền)</option>
               </Select>

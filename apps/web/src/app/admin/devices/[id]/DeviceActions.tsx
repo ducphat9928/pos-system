@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, MessageSquarePlus, PackageCheck, Wrench } from 'lucide-react';
-import { Alert, Button, Field, Input, Modal, MoneyInput, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Alert, Button, Field, Input, Modal, MoneyInput, Select, Stack, Textarea, useFieldErrors, useToast } from '@pos/ui';
 import type { Device } from '@/lib/types';
 import { addDeviceNote, deviceWarrantyIn, deviceWarrantyOut, disposeDevice } from '../../../actions';
 
@@ -19,6 +19,7 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
   const [fee, setFee] = useState(0);
   const [to, setTo] = useState<'returned' | 'retired'>('returned');
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'note' | 'repairFee' | 'loanDeviceId'>();
   const [pending, start] = useTransition();
   const inWarranty = !!device.warrantyUntil && Date.parse(device.warrantyUntil) > Date.now();
 
@@ -26,29 +27,37 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
     setKind(k);
     setNote('');
     setError(null);
+    fe.setErrors({});
     setFee(0);
     setLoanId('');
+  };
+
+  /** Lỗi từ máy chủ: báo dưới ô + câu chung ở đầu. */
+  const fail = (r: { error: string; fields?: Record<string, string> }) => {
+    fe.setErrors(r.fields ?? {});
+    setError(r.error);
   };
 
   const submit = () =>
     start(async () => {
       setError(null);
+      if (!fe.check({ note: kind === 'note' && !note.trim() && 'Nhập nội dung ghi chú' })) return;
       if (kind === 'in') {
         const r = await deviceWarrantyIn(device.id, note, loanId || null);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return fail(r);
         toast.success('Đã nhận máy bảo hành', loanId ? 'Đã ghi nhận máy cho mượn' : undefined);
       } else if (kind === 'out') {
         const r = await deviceWarrantyOut(device.id, note, fee);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return fail(r);
         toast.success('Đã trả máy cho shop', r.invoice ? `Hoá đơn phí sửa ${r.invoice.code}` : undefined);
         if (r.invoice) router.push(`/admin/invoices/${r.invoice.id}`);
       } else if (kind === 'dispose') {
         const r = await disposeDevice(device.id, to, note);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return fail(r);
         toast.success(to === 'returned' ? 'Đã trả nhà phân phối' : 'Đã thanh lý');
       } else if (kind === 'note') {
         const r = await addDeviceNote(device.id, note);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return fail(r);
       }
       setKind(null);
     });
@@ -96,7 +105,7 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
               <Button variant="ghost" onClick={() => setKind(null)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" loading={pending} disabled={kind === 'note' && !note.trim()}>
+              <Button type="submit" variant="primary" loading={pending}>
                 Xác nhận
               </Button>
             </>
@@ -111,7 +120,7 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
                     ? 'Máy còn bảo hành — lỗi kỹ thuật gửi thẳng trung tâm bảo hành hãng.'
                     : 'Máy đã hết bảo hành — sửa có thu phí (nhập phí lúc trả máy).'}
                 </Alert>
-                <Field label="Cho shop mượn máy khác trong lúc sửa (không bắt buộc)">
+                <Field label="Cho shop mượn máy khác trong lúc sửa (không bắt buộc)" error={fe.errors.loanDeviceId}>
                   <Select value={loanId} onChange={(e) => setLoanId(e.target.value)}>
                     <option value="">— Không cho mượn —</option>
                     {stock.map((d) => (
@@ -130,7 +139,7 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
                     Máy cho mượn <b className="mono">{device.loanDeviceSerial}</b> sẽ được thu hồi về kho.
                   </Alert>
                 )}
-                <Field label="Phí sửa chữa" hint="Lỗi do người dùng (cháy đầu in, rơi vỡ…) hoặc hết bảo hành → tạo hoá đơn. Để 0 nếu miễn phí.">
+                <Field label="Phí sửa chữa" error={fe.errors.repairFee} hint="Lỗi do người dùng (cháy đầu in, rơi vỡ…) hoặc hết bảo hành → tạo hoá đơn. Để 0 nếu miễn phí.">
                   <MoneyInput value={fee} onChange={setFee} />
                 </Field>
               </>
@@ -143,11 +152,26 @@ export function DeviceActions({ device, stock }: { device: Device; stock: Device
                 </Select>
               </Field>
             )}
-            <Field label={kind === 'in' ? 'Tình trạng lỗi' : kind === 'out' ? 'Đã sửa / thay gì' : 'Ghi chú'}>
+            <Field label={kind === 'in' ? 'Tình trạng lỗi' : kind === 'out' ? 'Đã sửa / thay gì' : 'Ghi chú'} required={kind === 'note'} error={fe.errors.note}>
               {kind === 'note' ? (
-                <Textarea autoFocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+                <Textarea
+                  autoFocus
+                  rows={3}
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    fe.clear('note');
+                  }}
+                />
               ) : (
-                <Input autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+                <Input
+                  autoFocus
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    fe.clear('note');
+                  }}
+                />
               )}
             </Field>
           </Stack>

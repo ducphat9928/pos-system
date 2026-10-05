@@ -25,7 +25,7 @@ export async function portalLogin(_prev: ActionResult | null, form: FormData): P
       maxAge: 12 * 60 * 60,
     });
   } catch (err) {
-    if (err instanceof BackendError) return { ok: false, error: err.status === 400 ? 'Nhập email và mật khẩu hợp lệ' : err.message, values: { email } };
+    if (err instanceof BackendError) return { ...toActionError(err), ok: false, error: err.status === 400 ? 'Nhập email và mật khẩu hợp lệ' : err.message, values: { email } };
     throw err;
   }
   redirect(mustChange ? '/portal/password' : '/portal');
@@ -39,11 +39,12 @@ export async function portalLogout(): Promise<void> {
 export async function changeOwnerPassword(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const current = String(form.get('current') ?? '');
   const next = String(form.get('next') ?? '');
-  if (next !== String(form.get('confirm') ?? '')) return { ok: false, error: 'Hai lần nhập mật khẩu mới không khớp' };
+  if (next !== String(form.get('confirm') ?? ''))
+    return { ok: false, error: 'Hai lần nhập mật khẩu mới không khớp', fields: { confirm: 'Không khớp với mật khẩu mới' } };
   try {
     await portalBackend('/portal/password', { method: 'POST', body: { current, next } });
   } catch (err) {
-    if (err instanceof BackendError) return { ok: false, error: err.issues?.[0]?.message ?? err.message };
+    if (err instanceof BackendError) return { ...toActionError(err), ok: false, error: err.issues?.[0]?.message ?? err.message };
     throw err;
   }
   return { ok: true, message: 'Đã đổi mật khẩu' };
@@ -51,7 +52,7 @@ export async function changeOwnerPassword(_prev: ActionResult | null, form: Form
 
 // ---------- Nhân viên thu ngân (app bán hàng) ----------
 
-type StaffDone<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+type StaffDone<T = object> = ({ ok: true } & T) | { ok: false; error: string; fields?: Record<string, string> };
 
 async function staffCall<T extends object>(path: string, body: unknown): Promise<StaffDone<T>> {
   try {
@@ -60,7 +61,7 @@ async function staffCall<T extends object>(path: string, body: unknown): Promise
     return { ok: true, ...out };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -78,7 +79,7 @@ export async function setStaffActive(id: string, active: boolean) {
 
 // ---------- Chấm công & tính lương (modules/payroll.ts) ----------
 
-type PayDone<T> = ({ ok: true } & T) | { ok: false; error: string };
+type PayDone<T> = ({ ok: true } & T) | { ok: false; error: string; fields?: Record<string, string> };
 
 async function payrollCall<T extends object>(path: string, method: string, body: unknown): Promise<PayDone<T>> {
   try {
@@ -87,7 +88,7 @@ async function payrollCall<T extends object>(path: string, method: string, body:
     return { ok: true, ...out };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
 
@@ -153,13 +154,13 @@ export interface IncidentInput {
   context: Record<string, unknown>;
 }
 
-export async function reportIncident(input: IncidentInput): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+export async function reportIncident(input: IncidentInput): Promise<{ ok: true; code: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await portalBackend<{ code: string }>('/portal/incidents', { method: 'POST', body: input });
     revalidatePath('/portal/support');
     return { ok: true, code: r.code };
   } catch (err) {
     const e = toActionError(err);
-    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+    return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }

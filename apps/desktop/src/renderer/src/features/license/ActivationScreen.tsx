@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, Server, ShieldX } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
-import { Alert, BrandMark, Button, Field, Input, Stack } from '@pos/ui';
+import { Alert, BrandMark, Button, Field, Input, Stack, useFieldErrors } from '@pos/ui';
 import { useLicense } from '../../hooks/useLicense';
 import { SupportLine, useSupportInfo } from '../settings/SupportCard';
 import './license.css';
@@ -15,6 +15,7 @@ export function ActivationScreen() {
   const [showServer, setShowServer] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fe = useFieldErrors<'code' | 'server'>();
   const revoked = license?.status === 'revoked';
 
   // Chưa kích hoạt thì không vào được Cài đặt → cho xuất log ngay tại đây để gửi hỗ trợ.
@@ -28,12 +29,25 @@ export function ActivationScreen() {
   };
 
   const submit = async () => {
-    setBusy(true);
     setError(null);
+    const ok = fe.check({
+      code: !code.trim() ? 'Nhập mã kích hoạt' : code.trim().length < 5 && 'Mã kích hoạt chưa đủ (dạng TÊNSHOP-XXXXXX)',
+      server: !!server.trim() && !/^https?:\/\/[^\s]+$/.test(server.trim()) && 'Địa chỉ máy chủ không hợp lệ (vd: https://pos.tenmien.vn)',
+    });
+    if (!ok) {
+      // Ô máy chủ đang ẩn mà sai → mở ra cho thấy lỗi
+      if (server.trim() && !/^https?:\/\/[^\s]+$/.test(server.trim())) setShowServer(true);
+      return;
+    }
+    setBusy(true);
     try {
       await activate(code, server);
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (/^Địa chỉ máy chủ/.test(msg)) {
+        setShowServer(true);
+        fe.setErrors({ server: msg });
+      } else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -41,7 +55,7 @@ export function ActivationScreen() {
 
   return (
     <div className="activation">
-      <form
+      <form noValidate
         className="activation__card"
         onSubmit={(e) => {
           e.preventDefault();
@@ -66,7 +80,7 @@ export function ActivationScreen() {
 
         <Stack gap={16}>
           {error && <Alert>{error}</Alert>}
-          <Field label="Mã kích hoạt">
+          <Field label="Mã kích hoạt" required error={fe.errors.code}>
             <Input
               autoFocus
               size="lg"
@@ -74,13 +88,24 @@ export function ActivationScreen() {
               className="mono activation__code"
               placeholder="MINHPHAT-7K2Q9X"
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase());
+                fe.clear('code');
+              }}
             />
           </Field>
 
           {showServer ? (
-            <Field label="Địa chỉ máy chủ" hint="Chỉ đổi khi nhà cung cấp hướng dẫn">
-              <Input icon={Server} className="mono" value={server} onChange={(e) => setServer(e.target.value)} />
+            <Field label="Địa chỉ máy chủ" error={fe.errors.server} hint="Chỉ đổi khi nhà cung cấp hướng dẫn">
+              <Input
+                icon={Server}
+                className="mono"
+                value={server}
+                onChange={(e) => {
+                  setServer(e.target.value);
+                  fe.clear('server');
+                }}
+              />
             </Field>
           ) : (
             <button type="button" className="activation__link" onClick={() => setShowServer(true)}>
@@ -88,7 +113,7 @@ export function ActivationScreen() {
             </button>
           )}
 
-          <Button type="submit" variant="primary" size="lg" block icon={KeyRound} loading={busy} disabled={code.trim().length < 5}>
+          <Button type="submit" variant="primary" size="lg" block icon={KeyRound} loading={busy}>
             Kích hoạt
           </Button>
 

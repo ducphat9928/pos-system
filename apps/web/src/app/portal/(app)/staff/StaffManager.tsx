@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { Check, Copy, KeyRound, Lock, LockOpen, UserPlus } from 'lucide-react';
-import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, PhoneInput, Stack, useToast } from '@pos/ui';
+import { phoneError } from '@pos/shared-types';
+import { Alert, Badge, Button, Card, Field, IconButton, Input, Modal, PhoneInput, Stack, useFieldErrors, useToast } from '@pos/ui';
+import { emailError } from '@/lib/validate';
 import { createStaff, resetStaffPassword, setStaffActive } from '../../actions';
 
 export interface StaffAccount {
@@ -24,15 +26,30 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ email: '', name: '', phone: '' });
   const [error, setError] = useState<string | null>(null);
+  const fe = useFieldErrors<'email' | 'name' | 'phone'>();
   const [issued, setIssued] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
 
+  const set = (patch: Partial<typeof form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    fe.clear(...(Object.keys(patch) as (keyof typeof form)[]));
+  };
+
   const create = () =>
     start(async () => {
       setError(null);
-      const r = await createStaff(form.email, form.name, form.phone);
-      if (!r.ok) return setError(r.error);
+      const ok = fe.check({
+        name: !form.name.trim() && 'Nhập họ tên',
+        email: emailError(form.email, true),
+        phone: phoneError(form.phone),
+      });
+      if (!ok) return;
+      const r = await createStaff(form.email.trim(), form.name.trim(), form.phone.trim());
+      if (!r.ok) {
+        fe.setErrors(r.fields ?? {});
+        return setError(r.error);
+      }
       setCreating(false);
       setForm({ email: '', name: '', phone: '' });
       setCopied(false);
@@ -61,7 +78,16 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
       title="Tài khoản"
       description="Chủ shop và thu ngân đều đăng nhập được app bán hàng; mỗi máy đăng nhập tính vào số máy POS của gói"
       actions={
-        <Button size="sm" variant="primary" icon={UserPlus} onClick={() => setCreating(true)}>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={UserPlus}
+          onClick={() => {
+            setError(null);
+            fe.setErrors({});
+            setCreating(true);
+          }}
+        >
           Thêm thu ngân
         </Button>
       }
@@ -102,7 +128,7 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
               <Button variant="ghost" onClick={() => setCreating(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" variant="primary" icon={UserPlus} loading={pending} disabled={!form.email || !form.name}>
+              <Button type="submit" variant="primary" icon={UserPlus} loading={pending}>
                 Tạo
               </Button>
             </>
@@ -110,14 +136,15 @@ export function StaffManager({ staff, appUrl }: { staff: StaffAccount[]; appUrl:
         >
           <Stack gap={12}>
             {error && <Alert>{error}</Alert>}
-            <Field label="Họ tên" required>
-              <Input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Field label="Họ tên" required error={fe.errors.name}>
+              <Input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field label="Email đăng nhập" required>
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Field label="Email đăng nhập" required error={fe.errors.email}>
+              {/* Không dùng type="email": trình duyệt sẽ chặn bằng bong bóng riêng, không hiện lỗi dưới ô */}
+              <Input inputMode="email" autoComplete="off" value={form.email} onChange={(e) => set({ email: e.target.value })} />
             </Field>
-            <Field label="Số điện thoại">
-              <PhoneInput value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Field label="Số điện thoại" error={fe.errors.phone}>
+              <PhoneInput value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
             </Field>
           </Stack>
         </Modal>

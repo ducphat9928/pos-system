@@ -177,7 +177,7 @@ function QrBoxesCard() {
   const [error, setError] = useState<string | null>(null);
   const [pairing, setPairing] = useState<{ code: string; expiresAt: string; url: string; qr: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -209,12 +209,13 @@ function QrBoxesCard() {
 
   async function rename() {
     if (!editing) return;
+    if (!editing.name.trim()) return setEditing({ ...editing, error: 'Nhập tên thiết bị' });
     try {
       await window.pos.devices.rename(editing.id, editing.name);
       setEditing(null);
       void load();
     } catch (err) {
-      toast.error((err as Error).message);
+      setEditing({ ...editing, error: (err as Error).message });
     }
   }
 
@@ -294,17 +295,19 @@ function QrBoxesCard() {
                 <tr key={d.id}>
                   <td>
                     {editing?.id === d.id ? (
-                      <span className="row">
-                        <Input
-                          size="sm"
-                          value={editing.name}
-                          autoFocus
-                          onChange={(e) => setEditing({ id: d.id, name: e.target.value })}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') void rename();
-                            if (e.key === 'Escape') setEditing(null);
-                          }}
-                        />
+                      <span className="row" style={{ alignItems: 'flex-start' }}>
+                        <Field error={editing.error}>
+                          <Input
+                            size="sm"
+                            value={editing.name}
+                            autoFocus
+                            onChange={(e) => setEditing({ id: d.id, name: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') void rename();
+                              if (e.key === 'Escape') setEditing(null);
+                            }}
+                          />
+                        </Field>
                         <Button size="sm" onClick={() => void rename()}>
                           Lưu
                         </Button>

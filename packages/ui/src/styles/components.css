@@ -268,6 +268,12 @@
   font-size: 12px;
   color: var(--danger);
 }
+/* Ô đang báo lỗi: viền đỏ để thấy ngay ô nào cần sửa */
+.ui-field--error .ui-input,
+.ui-field--error .ui-select,
+.ui-field--error .ui-textarea {
+  border-color: var(--danger);
+}
 .ui-form-grid {
   display: grid;
   grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));

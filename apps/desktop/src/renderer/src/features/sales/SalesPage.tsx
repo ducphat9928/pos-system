@@ -39,6 +39,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [orderDiscount, setOrderDiscount] = useState(0);
   const [received, setReceived] = useState(0);
+  const [receivedError, setReceivedError] = useState<string | null>(null);
   const [pickSerialFor, setPickSerialFor] = useState<Product | null>(null);
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const [summary, setSummary] = useState<SalesSummary | null>(null);
@@ -118,6 +119,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     setCustomer(null);
     setOrderDiscount(0);
     setReceived(0);
+    setReceivedError(null);
     setMethod('cash');
     setDone(null);
     setPendingQr(null);
@@ -127,6 +129,8 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const pay = async () => {
     if (cart.lines.length === 0 || paying) return;
     if (method === 'vietqr' && !hasBankAccount(settings)) return toast.error('Chưa cài tài khoản nhận chuyển khoản');
+    // Bỏ trống "Khách đưa" = đưa đúng tiền; gõ ít hơn thì báo ngay dưới ô
+    if (method === 'cash' && received && received < total) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(total - received)} ₫`);
     setPaying(true);
     try {
       const res = await window.pos.orders.checkout({
@@ -142,7 +146,9 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         void finish(res);
       }
     } catch (e) {
-      toast.error('Không thanh toán được', (e as Error).message);
+      const msg = (e as Error).message;
+      if (method === 'cash' && /khách đưa|Khách đưa/.test(msg)) setReceivedError(msg);
+      else toast.error('Không thanh toán được', msg);
     } finally {
       setPaying(false);
     }
@@ -211,11 +217,18 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
             orderDiscount={orderDiscount}
             onOrderDiscountChange={setOrderDiscount}
             method={method}
-            onMethodChange={setMethod}
+            onMethodChange={(m) => {
+              setMethod(m);
+              setReceivedError(null);
+            }}
             bankReady={hasBankAccount(settings)}
             onOpenSettings={onOpenSettings}
             received={received}
-            onReceivedChange={setReceived}
+            onReceivedChange={(v) => {
+              setReceived(v);
+              setReceivedError(null);
+            }}
+            receivedError={receivedError}
             paying={paying}
             disabled={cart.lines.length === 0}
             onPay={() => void pay()}

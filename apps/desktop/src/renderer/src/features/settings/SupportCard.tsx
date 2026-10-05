@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Clock, LifeBuoy, Mail, MessageCircle, Phone, Send } from 'lucide-react';
-import { INCIDENT_CATEGORY, INCIDENT_SEVERITY, type IncidentCategory, type IncidentSeverity } from '@pos/shared-types';
+import { INCIDENT_CATEGORY, INCIDENT_SEVERITY, phoneError, type IncidentCategory, type IncidentSeverity } from '@pos/shared-types';
 import type { SupportInfo } from '@shared/ipc';
-import { Alert, Button, Card, Field, FormGrid, Input, Modal, PhoneInput, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Alert, Button, Card, Field, FormGrid, Input, Modal, PhoneInput, Select, Stack, Textarea, useFieldErrors, useToast } from '@pos/ui';
 import './settings.css';
 
 /** Hồ sơ hỗ trợ (hotline / Zalo…) — lấy từ máy chủ, mất mạng thì dùng bản đã lưu. */
@@ -40,16 +40,25 @@ export function ReportIncidentModal({ onClose, errorText }: { onClose: () => voi
   const [contactPhone, setContactPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fe = useFieldErrors<'description' | 'contactPhone'>();
 
   const submit = async () => {
-    setBusy(true);
     setError(null);
+    const ok = fe.check({
+      description: description.trim().length < 5 && 'Mô tả sự cố (ít nhất vài chữ)',
+      contactPhone: phoneError(contactPhone),
+    });
+    if (!ok) return;
+    setBusy(true);
     try {
       const r = await window.pos.support.report({ category, severity, description: description.trim(), contactPhone: contactPhone.trim() || null, errorText: errorText ?? null });
       toast.success(`Đã gửi sự cố ${r.code}`, support?.phone ? `Cần gấp: gọi ${support.phone} và đọc mã ${r.code}` : 'Kỹ thuật sẽ liên hệ sớm');
       onClose();
     } catch (e) {
-      setError((e as Error).message);
+      const msg = (e as Error).message;
+      if (/^Mô tả/.test(msg)) fe.setErrors({ description: msg });
+      else if (/^Số điện thoại/.test(msg)) fe.setErrors({ contactPhone: msg });
+      else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -69,7 +78,7 @@ export function ReportIncidentModal({ onClose, errorText }: { onClose: () => voi
           <Button variant="ghost" onClick={onClose}>
             Huỷ
           </Button>
-          <Button type="submit" variant="primary" icon={Send} loading={busy} disabled={description.trim().length < 5}>
+          <Button type="submit" variant="primary" icon={Send} loading={busy}>
             Gửi báo cáo
           </Button>
         </>
@@ -100,11 +109,26 @@ export function ReportIncidentModal({ onClose, errorText }: { onClose: () => voi
               ))}
             </Select>
           </Field>
-          <Field label="Mô tả" required full>
-            <Textarea autoFocus rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Đang gặp gì, từ lúc nào, đã thử gì…" />
+          <Field label="Mô tả" required full error={fe.errors.description}>
+            <Textarea
+              autoFocus
+              rows={4}
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                fe.clear('description');
+              }}
+              placeholder="Đang gặp gì, từ lúc nào, đã thử gì…"
+            />
           </Field>
-          <Field label="SĐT liên hệ" hint="Bỏ trống = gọi SĐT của cửa hàng">
-            <PhoneInput value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+          <Field label="SĐT liên hệ" error={fe.errors.contactPhone} hint="Bỏ trống = gọi SĐT của cửa hàng">
+            <PhoneInput
+              value={contactPhone}
+              onChange={(e) => {
+                setContactPhone(e.target.value);
+                fe.clear('contactPhone');
+              }}
+            />
           </Field>
         </FormGrid>
       </Stack>

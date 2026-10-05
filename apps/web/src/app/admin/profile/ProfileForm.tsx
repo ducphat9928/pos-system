@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { Save } from 'lucide-react';
+import { phoneError } from '@pos/shared-types';
 import { Alert, Button, Card, Field, FormGrid, Input, PhoneInput, Stack, useToast } from '@pos/ui';
+import { emailError } from '@/lib/validate';
 import { saveProviderProfile, type ProviderProfileInput } from '../../actions';
 
 const LABELS: { key: keyof ProviderProfileInput; label: string; hint?: string; placeholder?: string; full?: boolean }[] = [
@@ -25,11 +27,21 @@ export function ProfileForm({ initial }: { initial: Partial<Record<keyof Provide
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
+  const set = (key: keyof ProviderProfileInput, value: string) => {
+    setV((x) => ({ ...x, [key]: value }));
+    setFields(({ [key]: _, ...rest }) => rest);
+  };
 
   const save = () =>
     start(async () => {
       setError(null);
-      setFields({});
+      const local: Record<string, string> = {};
+      const phone = phoneError(v.phone);
+      const email = emailError(v.email);
+      if (phone) local['phone'] = phone;
+      if (email) local['email'] = email;
+      setFields(local);
+      if (Object.keys(local).length) return;
       const r = await saveProviderProfile(v);
       if (!r.ok) {
         setFields(r.fields);
@@ -40,7 +52,7 @@ export function ProfileForm({ initial }: { initial: Partial<Record<keyof Provide
 
   return (
     <Card title="Thông tin liên hệ">
-      <form
+      <form noValidate
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -52,9 +64,9 @@ export function ProfileForm({ initial }: { initial: Partial<Record<keyof Provide
             {LABELS.map(({ key, label, hint, placeholder, full }) => (
               <Field key={key} label={label} hint={hint} full={full} error={fields[key]}>
                 {key === 'phone' ? (
-                  <PhoneInput value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => setV((x) => ({ ...x, [key]: e.target.value }))} />
+                  <PhoneInput value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => set(key, e.target.value)} />
                 ) : (
-                  <Input value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => setV((x) => ({ ...x, [key]: e.target.value }))} />
+                  <Input value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => set(key, e.target.value)} />
                 )}
               </Field>
             ))}

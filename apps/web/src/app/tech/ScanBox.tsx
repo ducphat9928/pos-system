@@ -65,7 +65,7 @@ export function ScanBox({ initial }: { initial: string }) {
 
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <form
+      <form noValidate
         className="row"
         style={{ gap: 8 }}
         onSubmit={(e) => {
