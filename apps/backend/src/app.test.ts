@@ -196,7 +196,10 @@ describe('Cửa hàng (tenants)', () => {
     const list = (await api('GET', '/admin/tenants?shopType=beauty')).body as any[];
     assert.ok(list.some((t) => t.id === nail.body.id));
     assert.ok(list.every((t) => t.shopType === 'beauty'));
-    assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai loại', shopType: 'karaoke' })).status, 400);
+    assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai loại', shopType: 'casino' })).status, 400);
+    const k = await api('POST', '/admin/tenants', { code: 'ZZTKARA', name: 'Karaoke Thử', shopType: 'karaoke', shopScale: 'small' });
+    assert.equal(k.status, 201, JSON.stringify(k.body));
+    assert.deepEqual([k.body.shopType, k.body.preferredPlanCode], ['karaoke', 'fnb_basic']);
     const badQty = { cycle: 'yearly', items: [{ modelId: null, type: 'scanner', name: 'Máy quét', qty: 0, unitPrice: 1 }] };
     assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai SL', hardwareQuote: badQty })).status, 400);
   });
@@ -230,6 +233,11 @@ describe('Gói cước', () => {
     assert.strictEqual(basic.priceYearly, 990000);
     assert.strictEqual(basic.priceSemiannual, 564000);
     assert.equal(basic.features.serialTracking, false);
+    // Tính tiền theo giờ chỉ có ở gói F&B / Spa
+    assert.deepEqual(
+      ['retail_basic', 'retail_pro', 'fnb_basic', 'fnb_pro'].map((c) => r.body.find((p: any) => p.code === c).features.timeBilling === true),
+      [false, false, true, true],
+    );
   });
 
   test('gói sai cấu trúc tính năng → 400', async () => {
@@ -1204,6 +1212,17 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
     assert.deepEqual(pulled.filter((x: any) => x.entity === 'dining_tables').map((x: any) => x.data.name), ['Bàn 1']);
     assert.equal(pulled.find((x: any) => x.entity === 'orders' && x.data.id === 'o-tb1')?.data.table_id, 'tb1');
+  });
+
+  test('bảng giá giờ + phiên tính giờ (karaoke, bida) đồng bộ được giữa các máy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const rate = await call(a, 'POST', '/sync/push', { entity: 'time_rates', rows: [row(a, 'rate1', { name: 'Phòng thường', product_id: 'p-gio', price_per_hour: 120000, windows: '[]' })] });
+    assert.equal(rate.status, 200, JSON.stringify(rate.body));
+    const ses = await call(a, 'POST', '/sync/push', { entity: 'time_sessions', rows: [row(a, 'ses1', { order_id: 'o-tb1', table_id: 'tb1', rate_id: 'rate1', started_at: new Date().toISOString(), ended_at: null, pauses: '[]' })] });
+    assert.equal(ses.status, 200, JSON.stringify(ses.body));
+    const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
+    assert.equal(pulled.find((x: any) => x.entity === 'time_sessions')?.data.rate_id, 'rate1');
+    assert.equal(pulled.find((x: any) => x.entity === 'time_rates')?.data.price_per_hour, 120000);
   });
 
   test('ảnh sản phẩm: tải lên theo mã băm, máy khác cùng shop tải về, shop khác không thấy', async () => {

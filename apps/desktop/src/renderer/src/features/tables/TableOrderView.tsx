@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRightLeft, ChefHat, CupSoda, Minus, Plus, Printer, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
 import type { Product } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView } from '@shared/ipc';
+import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView, TimerView } from '@shared/ipc';
 import { Alert, Badge, Button, EmptyState, formatVnd, IconButton, Modal, useHotkeys, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
@@ -14,6 +14,7 @@ import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { MoveTableModal } from './MoveTableModal';
 import { NoteModal } from './NoteModal';
 import { TablePayModal } from './TablePayModal';
+import { TimerBar } from './TimerBar';
 import { minutesSince } from './time';
 
 const NO_SERIALS = new Set<string>();
@@ -37,6 +38,8 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const { printing, printOrder } = usePrinter();
   const { cupLabelsEnabled, printingCups, printCups, reportAuto } = useCupLabels();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [timer, setTimer] = useState<TimerView | null>(null);
+  const timeBilling = useFeature('timeBilling');
   const [busy, setBusy] = useState(false);
   const [noteFor, setNoteFor] = useState<OrderItemDetail | null>(null);
   const [removeSent, setRemoveSent] = useState<OrderItemDetail | null>(null);
@@ -47,7 +50,14 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => window.pos.tables.order(table.id).then(setDetail), [table.id]);
+  const load = useCallback(
+    () =>
+      Promise.all([window.pos.tables.order(table.id), window.pos.tables.timer(table.id)]).then(([d, t]) => {
+        setDetail(d);
+        setTimer(t);
+      }),
+    [table.id],
+  );
 
   // Máy khác của quán có thể vừa gọi thêm món cho bàn này
   useEffect(() => {
@@ -93,6 +103,37 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     void load();
   };
 
+  const timerAction = async (fn: () => Promise<TimerView>, errorTitle: string) => {
+    const t = await run(fn, errorTitle);
+    if (!t) return;
+    setTimer(t);
+    void load();
+    onOrdersChanged();
+  };
+
+  /** Dừng giờ → tiền giờ thành một dòng đơn. Trả về đơn sau khi dừng (null = bàn trống lại). */
+  const stopTimer = async (): Promise<OrderDetail | null | undefined> => {
+    const d = await run(() => window.pos.tables.stopTimer(table.id), 'Không dừng được giờ');
+    if (d === undefined) return undefined;
+    setTimer(null);
+    setDetail(d);
+    onOrdersChanged();
+    if (!d) {
+      toast.show({ tone: 'info', title: 'Chưa đủ 1 phút — không tính tiền', description: `${table.name} trống lại.` });
+      onBack();
+    }
+    return d;
+  };
+
+  /** Thanh toán: phòng đang tính giờ thì dừng giờ trước. */
+  const startPay = async () => {
+    if (timer) {
+      const d = await stopTimer();
+      if (!d) return;
+    }
+    setPaying(true);
+  };
+
   const finish = async (result: CheckoutResult) => {
     setDone(result);
     onOrdersChanged();
@@ -108,14 +149,15 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const order = detail?.order;
   const isDraft = order?.status === 'draft';
   const items = detail?.items ?? [];
-  const unsent = items.filter((i) => i.kitchenSentAt === null).length;
+  const unsent = items.filter((i) => i.kitchenSentAt === null && !i.timeSessionId).length;
+  const showTimer = !!timer || (timeBilling && !!table.timeRateId);
   const modalOpen = !!(noteFor || removeSent || moving || cancelling || paying || pendingQr || done);
 
   useHotkeys(
     {
       F2: () => searchRef.current?.focus(),
       F8: () => kitchen && isDraft && void sendKitchen(),
-      F9: () => isDraft && items.length > 0 && setPaying(true),
+      F9: () => isDraft && (items.length > 0 || !!timer) && void startPay(),
       Escape: () => !modalOpen && onBack(),
     },
     { enabled: active && !modalOpen },
@@ -139,17 +181,52 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
         {order?.status === 'pending_payment' && (
           <Alert tone="warning">Bàn đang chờ chuyển khoản. Huỷ mã QR (ở màn Đơn hàng hoặc mở lại thanh toán) để gọi thêm / sửa món.</Alert>
         )}
+        {showTimer && (
+          <TimerBar
+            timer={timer}
+            editable={order?.status !== 'pending_payment'}
+            busy={busy}
+            onStart={() => void timerAction(() => window.pos.tables.startTimer(table.id), 'Không bắt đầu được giờ')}
+            onPause={() => void timerAction(() => window.pos.tables.pauseTimer(table.id), 'Không tạm dừng được')}
+            onResume={() => void timerAction(() => window.pos.tables.resumeTimer(table.id), 'Không tiếp tục được')}
+            onStop={() => void stopTimer()}
+          />
+        )}
         <ProductSearch ref={searchRef} serialIdsInCart={NO_SERIALS} onAdd={(p) => void add(p)} onError={(m) => toast.error(m)} />
         <QuickPick active={active} onAdd={(p) => void add(p)} />
       </section>
 
       <aside className="table-order__side">
         <div className="table-order__items">
-          {items.length === 0 ? (
+          {items.length === 0 && !timer ? (
             <EmptyState icon={ChefHat} title="Chưa gọi món" description="Tìm món ở ô bên trái hoặc bấm ô Chọn nhanh." />
           ) : (
             items.map((i) => {
               const sent = i.kitchenSentAt !== null;
+              if (i.timeSessionId) {
+                return (
+                  <div key={i.id} className="order-line">
+                    <div className="order-line__info">
+                      <div className="order-line__name">{i.productName}</div>
+                      {i.discount > 0 && <div className="order-line__sub">Giảm {formatVnd(i.discount)} ₫</div>}
+                    </div>
+                    <span className="order-line__count" />
+                    <div className="order-line__total">{formatVnd(i.lineTotal)}</div>
+                    {isDraft && (
+                      <div className="order-line__actions">
+                        <IconButton
+                          size="sm"
+                          variant="danger-ghost"
+                          icon={Trash2}
+                          label="Bỏ tiền giờ"
+                          disabled={busy}
+                          onClick={() => confirm('Bỏ dòng tiền giờ này? Khách sẽ không phải trả phần giờ này.') && void update(i, { qty: 0 })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              }
               return (
                 <div key={i.id} className="order-line">
                   <div className="order-line__info">
@@ -197,9 +274,10 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
 
         <div className="table-order__foot">
           <div className="table-order__sum">
-            <span>Tạm tính · {items.reduce((n, i) => n + i.qty, 0)} món</span>
-            <b>{formatVnd(order?.total ?? 0)} ₫</b>
+            <span>Tạm tính · {items.filter((i) => !i.timeSessionId).reduce((n, i) => n + i.qty, 0)} món</span>
+            <b>{formatVnd((order?.total ?? 0) + (timer?.amount ?? 0))} ₫</b>
           </div>
+          {timer && <div className="muted" style={{ fontSize: 12.5 }}>Gồm tiền giờ đang chạy {formatVnd(timer.amount)} ₫ — chốt khi dừng giờ / thanh toán</div>}
           {isDraft && (
             <>
               <div className="table-order__buttons">
@@ -223,8 +301,8 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
                   Huỷ bàn
                 </Button>
               </div>
-              <Button variant="primary" size="lg" block icon={Wallet} shortcut="F9" disabled={items.length === 0} onClick={() => setPaying(true)}>
-                Thanh toán
+              <Button variant="primary" size="lg" block icon={Wallet} shortcut="F9" disabled={items.length === 0 && !timer} loading={busy && !!timer} onClick={() => void startPay()}>
+                {timer ? 'Dừng giờ & thanh toán' : 'Thanh toán'}
               </Button>
             </>
           )}
@@ -296,8 +374,12 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
           onClose={() => setMoving(false)}
           onMove={async (to) => {
             const d = await run(() => window.pos.tables.move(table.id, to.id), 'Không chuyển được bàn');
-            if (!d) return;
+            if (d === undefined) return;
             setMoving(false);
+            if (d === null) {
+              toast.show({ tone: 'info', title: 'Chưa đủ 1 phút — không tính tiền', description: `${table.name} trống lại.` });
+              return onBack();
+            }
             toast.success(to.order ? `Đã gộp vào ${to.name}` : `Đã chuyển sang ${to.name}`);
             onMoved(to.id);
           }}

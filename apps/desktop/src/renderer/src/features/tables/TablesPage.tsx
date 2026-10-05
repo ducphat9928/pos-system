@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Armchair, Clock, Settings2 } from 'lucide-react';
+import { Armchair, Clock, Pause, Settings2, Timer } from 'lucide-react';
+import { formatMinutes } from '@pos/shared-types';
 import type { TableView } from '@shared/ipc';
 import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
 import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
 import { TableOrderView } from './TableOrderView';
+import { TimeRatesModal } from './TimeRatesModal';
 import { minutesSince } from './time';
 import './tables.css';
 
@@ -24,6 +26,8 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
   const [area, setArea] = useState<string>('__all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
+  const [rating, setRating] = useState(false);
+  const timeBilling = useFeature('timeBilling');
   const [, setTick] = useState(0);
   const qr = useQrRequests(useFeature('qrOrder'));
   const qrByTable = useMemo(() => new Set(qr.requests.map((r) => r.tableId)), [qr.requests]);
@@ -74,6 +78,11 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
         actions={
           <Row gap={8}>
             {tables && tables.length > 0 && <Stat label="Đang phục vụ" value={`${busy}/${tables.length}`} />}
+            {timeBilling && (
+              <Button icon={Timer} onClick={() => setRating(true)}>
+                Giá theo giờ
+              </Button>
+            )}
             <Button icon={Settings2} onClick={() => setManaging(true)}>
               Quản lý {seat}
             </Button>
@@ -115,10 +124,18 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
                 {qrByTable.has(t.id) && <span className="table-card__qr">Gọi món QR</span>}
                 {t.order ? (
                   <>
-                    <span className="table-card__total">{formatVnd(t.order.total)} ₫</span>
-                    <span className="table-card__meta">
-                      <Clock size={13} /> {minutesSince(t.order.openedAt)} · {t.order.itemCount} món
-                    </span>
+                    <span className="table-card__total">{formatVnd(t.order.total + (t.timer?.amount ?? 0))} ₫</span>
+                    {t.timer ? (
+                      <span className={cx('table-card__timer', t.timer.paused && 'table-card__timer--paused')}>
+                        {t.timer.paused ? <Pause size={13} /> : <Timer size={13} />} {formatMinutes(t.timer.minutes)}
+                        {t.timer.paused ? ' · tạm dừng' : ''}
+                        {t.order.itemCount > 0 ? ` · ${t.order.itemCount} món` : ''}
+                      </span>
+                    ) : (
+                      <span className="table-card__meta">
+                        <Clock size={13} /> {minutesSince(t.order.openedAt)} · {t.order.itemCount} món
+                      </span>
+                    )}
                     {t.order.status === 'pending_payment' ? (
                       <span className="table-card__tag table-card__tag--warn">Chờ chuyển khoản</span>
                     ) : (
@@ -132,6 +149,16 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
             ))}
           </div>
         </>
+      )}
+
+      {rating && (
+        <TimeRatesModal
+          onChanged={load}
+          onClose={() => {
+            setRating(false);
+            load();
+          }}
+        />
       )}
 
       {managing && tables && (

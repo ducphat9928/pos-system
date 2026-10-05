@@ -19,6 +19,7 @@ import type {
   ProductSerial,
   SerialStatus,
   StockMovement,
+  TimeRate,
   TrackingMode,
   VND,
   DisplayState,
@@ -261,6 +262,8 @@ export interface ShopSettings {
 export interface OrderItemDetail extends OrderItem {
   /** Chuỗi serial (để hiển thị/in hoá đơn), null với hàng không quản lý serial. */
   serialNumber: string | null;
+  /** Dòng tiền giờ (phiên tính giờ đã dừng) — không gửi bếp, không đổi số lượng. */
+  timeSessionId: ID | null;
 }
 
 export interface OrderDetail {
@@ -539,6 +542,25 @@ export interface OrderReturn {
 export interface TableInput {
   name: string;
   area: string | null;
+  /** Bảng giá giờ; bỏ trống (undefined) = giữ nguyên, null = bỏ tính giờ. */
+  timeRateId?: ID | null;
+}
+
+export type TimeRateInput = Pick<TimeRate, 'name' | 'pricePerHour' | 'blockMinutes' | 'minMinutes' | 'windows' | 'isActive'>;
+
+/** Đồng hồ tính giờ của bàn (đang chạy / tạm dừng) kèm tiền tạm tính tới lúc hỏi. */
+export interface TimerView {
+  sessionId: ID;
+  rateId: ID;
+  rateName: string;
+  startedAt: ISODateString;
+  paused: boolean;
+  /** Phút thực tế đã dùng (trừ lúc tạm dừng). */
+  minutes: number;
+  billedMinutes: number;
+  amount: VND;
+  /** Giá/giờ đang áp dụng lúc này (theo khung giờ). */
+  pricePerHourNow: VND;
 }
 
 /** Bàn kèm đơn đang mở (draft = đang phục vụ, pending_payment = chờ chuyển khoản). */
@@ -553,6 +575,7 @@ export interface TableView extends DiningTable {
     unsentCount: number;
     openedAt: ISODateString;
   } | null;
+  timer: TimerView | null;
 }
 
 export interface TableItemInput {
@@ -750,14 +773,26 @@ export interface PosApi {
     updateItem(itemId: ID, patch: TableItemUpdate): Promise<OrderDetail | null>;
     /** In phiếu bếp các món chưa gửi. */
     sendToKitchen(orderId: ID): Promise<KitchenSendResult>;
-    /** Chuyển bàn; bàn đích đang có khách thì gộp món vào đơn của bàn đích. */
-    move(fromTableId: ID, toTableId: ID): Promise<OrderDetail>;
+    /** Chuyển bàn; bàn đích đang có khách thì gộp món vào đơn của bàn đích. null = không còn gì (bàn trống). */
+    move(fromTableId: ID, toTableId: ID): Promise<OrderDetail | null>;
     /** Huỷ cả đơn của bàn (khách về, gọi nhầm bàn). */
     cancel(tableId: ID, reason?: string | null): Promise<void>;
     pay(input: PayDraftInput): Promise<CheckoutResult>;
     getKitchenPrinter(): Promise<KitchenPrinterSettings>;
     updateKitchenPrinter(input: KitchenPrinterSettings): Promise<KitchenPrinterSettings>;
     printKitchenTest(): Promise<void>;
+    /** Bảng giá giờ (karaoke, bida…). */
+    rates(): Promise<TimeRate[]>;
+    /** id = null → thêm bảng giá mới. */
+    saveRate(id: ID | null, input: TimeRateInput): Promise<TimeRate>;
+    removeRate(id: ID): Promise<void>;
+    timer(tableId: ID): Promise<TimerView | null>;
+    /** Bắt đầu tính giờ; bàn trống thì mở đơn mới. */
+    startTimer(tableId: ID): Promise<TimerView>;
+    pauseTimer(tableId: ID): Promise<TimerView>;
+    resumeTimer(tableId: ID): Promise<TimerView>;
+    /** Dừng giờ: tiền giờ thành một dòng của đơn. null = dưới 1 phút và đơn không còn gì (bàn trống lại). */
+    stopTimer(tableId: ID): Promise<OrderDetail | null>;
   };
   qr: {
     state(): Promise<QrFeedState>;
@@ -921,7 +956,7 @@ export const IPC_CHANNELS = {
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   qr: ['state', 'refresh', 'tableQr', 'printTables', 'accept', 'reject'],
-  tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest'],
+  tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest', 'rates', 'saveRate', 'removeRate', 'timer', 'startTimer', 'pauseTimer', 'resumeTimer', 'stopTimer'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'review', 'summary'],
   sync: ['status', 'now'],

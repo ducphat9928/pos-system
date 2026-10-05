@@ -233,4 +233,34 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE cash_entries ADD COLUMN reviewed_at TEXT;
   ALTER TABLE cash_entries ADD COLUMN review_note TEXT;
   `,
+
+  // 11 — tính tiền theo giờ: bảng giá gắn vào bàn / phòng, phiên tính giờ gắn vào đơn đang mở của bàn.
+  // Dừng giờ → tiền thành một dòng đơn (order_items.time_session_id), không gửi bếp.
+  `
+  CREATE TABLE time_rates (${SYNC_COLUMNS},
+    name           TEXT NOT NULL,
+    product_id     TEXT NOT NULL REFERENCES products(id),
+    price_per_hour INTEGER NOT NULL,
+    block_minutes  INTEGER NOT NULL DEFAULT 1,
+    min_minutes    INTEGER NOT NULL DEFAULT 0,
+    windows        TEXT NOT NULL DEFAULT '[]',
+    is_active      INTEGER NOT NULL DEFAULT 1
+  );
+  ALTER TABLE dining_tables ADD COLUMN time_rate_id TEXT REFERENCES time_rates(id);
+
+  CREATE TABLE time_sessions (${SYNC_COLUMNS},
+    order_id      TEXT NOT NULL REFERENCES orders(id),
+    table_id      TEXT NOT NULL REFERENCES dining_tables(id),
+    rate_id       TEXT NOT NULL REFERENCES time_rates(id),
+    started_at    TEXT NOT NULL,
+    ended_at      TEXT,
+    pauses        TEXT NOT NULL DEFAULT '[]',
+    amount        INTEGER,
+    order_item_id TEXT
+  );
+  CREATE INDEX time_sessions_order_idx ON time_sessions(order_id);
+  CREATE INDEX time_sessions_running_idx ON time_sessions(table_id) WHERE ended_at IS NULL AND deleted_at IS NULL;
+
+  ALTER TABLE order_items ADD COLUMN time_session_id TEXT;
+  `,
 ];

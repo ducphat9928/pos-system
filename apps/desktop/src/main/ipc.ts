@@ -15,7 +15,7 @@ import {
   renameDisplayDevice,
   updateDeviceSettings,
 } from './devices';
-import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate } from '@shared/ipc';
+import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput } from '@shared/ipc';
 import { getDeviceId } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
@@ -31,9 +31,15 @@ import {
   moveTable,
   removeTable,
   saveTable,
+  pauseTimer,
+  resumeTimer,
+  startTimer,
+  stopTimer,
+  tableTimer,
   unsentLines,
   updateTableItem,
 } from './repos/tables';
+import { listRates, removeRate, saveRate } from './repos/timing';
 import { getKitchenPrinter, printKitchenTest, printKitchenTicket, sendToKitchen, updateKitchenPrinter } from './kitchen';
 import { acceptQr, getQrState, getTableQr, printTableQrs, refreshQr, rejectQr } from './qr-orders';
 import { getSettings, updateSettings } from './repos/settings';
@@ -180,6 +186,21 @@ export function registerIpc(dbPath: string): void {
       getKitchenPrinter,
       updateKitchenPrinter,
       printKitchenTest,
+      rates: listRates,
+      saveRate: (id: string | null, input: TimeRateInput) => {
+        requireFeature('timeBilling', 'Gói hiện tại chưa có tính tiền theo giờ');
+        return saveRate(id, input);
+      },
+      removeRate,
+      timer: tableTimer,
+      startTimer: (tableId: string) => {
+        requireFeature('timeBilling', 'Gói hiện tại chưa có tính tiền theo giờ');
+        if (!hasOpenOrder(tableId)) assertCanSell();
+        return startTimer(tableId);
+      },
+      pauseTimer,
+      resumeTimer,
+      stopTimer,
     },
     settings: {
       get: getSettings,

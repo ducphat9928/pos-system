@@ -69,6 +69,7 @@ interface ItemRow extends SyncRow {
   warranty_months: number;
   note: string | null;
   kitchen_sent_at: string | null;
+  time_session_id: string | null;
 }
 
 interface PaymentRow extends SyncRow {
@@ -107,7 +108,7 @@ export function getOrder(id: ID): OrderDetail | null {
   const items = db
     .prepare(
       `SELECT ${prefixed('i', SYNC_SELECT)}, i.order_id, i.product_id, i.product_name, i.serial_id, i.qty, i.unit_price,
-        i.discount, i.line_total, i.warranty_months, i.note, i.kitchen_sent_at, s.serial AS serial_number
+        i.discount, i.line_total, i.warranty_months, i.note, i.kitchen_sent_at, i.time_session_id, s.serial AS serial_number
        FROM order_items i LEFT JOIN product_serials s ON s.id = i.serial_id
        WHERE i.order_id = ? AND i.deleted_at IS NULL ORDER BY i.rowid`,
     )
@@ -136,6 +137,7 @@ export function getOrder(id: ID): OrderDetail | null {
       warrantyMonths: r.warranty_months,
       note: r.note,
       kitchenSentAt: r.kitchen_sent_at,
+      timeSessionId: r.time_session_id,
       serialNumber: r.serial_number,
     })),
     payments: payments.map((r) => ({
@@ -397,6 +399,8 @@ export function payDraft(input: PayDraftInput): CheckoutResult {
     const { order, items } = detail;
     if (order.status !== 'draft') throw new Error(`Đơn ${order.code} không còn mở`);
     if (items.length === 0) throw new Error('Đơn chưa có món nào');
+    const running = getDb().prepare('SELECT 1 FROM time_sessions WHERE order_id = ? AND ended_at IS NULL AND deleted_at IS NULL').get(order.id);
+    if (running) throw new Error('Phòng đang tính giờ — dừng giờ trước khi thanh toán');
     if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
     const lines = prepareLines(
       items.map((i) => ({ productId: i.productId, serialId: i.serialId, qty: i.qty, unitPrice: i.unitPrice, discount: i.discount })),

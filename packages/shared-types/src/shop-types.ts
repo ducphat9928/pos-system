@@ -4,7 +4,7 @@
  * - loại hình + quy mô quyết định gợi ý gói / thiết bị lúc tạo shop và app HIỂN THỊ thế nào cho hợp nghề.
  * Thêm loại mới: thêm vào SHOP_TYPES rồi thêm giá trị vào CHECK của cột tenants.shop_type (migration mới).
  */
-export type ShopType = 'cafe' | 'restaurant' | 'beauty' | 'phone' | 'petshop' | 'grocery' | 'fashion' | 'other';
+export type ShopType = 'cafe' | 'restaurant' | 'beauty' | 'karaoke' | 'phone' | 'petshop' | 'grocery' | 'fashion' | 'other';
 export type ShopScale = 'small' | 'medium' | 'large';
 export type BillingCycle = 'monthly' | 'semiannual' | 'yearly';
 
@@ -91,6 +91,21 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'tables',
     seatLabel: 'Ghế',
+  },
+  karaoke: {
+    label: 'Karaoke / bida / game',
+    emoji: '🎤',
+    examples: 'Karaoke, bida, phòng game, PlayStation',
+    vertical: 'fnb',
+    // Tính tiền theo giờ có ở cả hai gói F&B; đông phòng thì cần nhiều máy + loa báo tiền
+    plans: { small: 'fnb_basic', medium: 'fnb_pro', large: 'fnb_pro' },
+    devices: {
+      small: [['printer_k80', 1], ['cash_drawer', 1]],
+      medium: [['pos_pc', 1], ['printer_k80', 2], ['cash_drawer', 1], ['iot', 1]],
+      large: [['pos_pc', 2], ['printer_k80', 3], ['cash_drawer', 2], ['display', 1], ['iot', 1]],
+    },
+    startPage: 'tables',
+    seatLabel: 'Phòng',
   },
   phone: {
     label: 'Điện thoại / linh kiện',
