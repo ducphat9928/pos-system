@@ -37,7 +37,7 @@ const INDUSTRIES = [
 ];
 
 const STEPS = [
-  { title: 'Nhắn Zalo nhận mã', text: 'Cho biết tên shop — nhận mã kích hoạt dùng thử 14 ngày trong vài phút.' },
+  { title: 'Để lại số điện thoại', text: 'Điền form bên dưới hoặc nhắn Zalo — nhận mã kích hoạt dùng thử 7 ngày trong vài phút.' },
   { title: 'Cài app hoặc mở trên điện thoại', text: 'Máy tính Windows cài trong 3 phút; điện thoại chỉ cần đăng nhập.' },
   { title: 'Bán ngay', text: 'Thêm sản phẩm (chụp ảnh, quét mã vạch), in bill, nhận chuyển khoản — xong.' },
 ];
@@ -53,7 +53,7 @@ export default async function Home() {
             Bán nhanh, thu tiền chuẩn, <span className="site-accent">giá chỉ từ {formatVnd(from)}đ</span>/tháng
           </>
         }
-        text="In bill K80, VietQR đúng số tiền, mất mạng vẫn bán. Dùng trên máy tính tiền, điện thoại và máy POS — không phí khởi tạo, dùng thử 14 ngày miễn phí."
+        text="In bill K80, VietQR đúng số tiền, mất mạng vẫn bán. Dùng trên máy tính tiền, điện thoại và máy POS — không phí khởi tạo, dùng thử 7 ngày miễn phí."
         visual={<HeroPos />}
         secondary={{ href: '/bang-gia', label: 'Xem bảng giá' }}
       />
@@ -69,11 +69,13 @@ export default async function Home() {
             <span>cài đặt xong</span>
           </div>
           <div>
-            <b>14 ngày</b>
+            <b>7 ngày</b>
             <span>dùng thử miễn phí</span>
           </div>
           <div>
-            <b>{formatVnd(from)}đ</b>
+            <b>
+              <small>chỉ từ</small> {formatVnd(from)}đ
+            </b>
             <span>mỗi tháng</span>
           </div>
         </div>

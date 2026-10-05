@@ -5,6 +5,7 @@ import { Check, Sparkles } from 'lucide-react';
 import { SHOP_SCALE_KEYS, SHOP_SCALES, SHOP_TYPE_KEYS, SHOP_TYPES, type DeviceKind, type ShopScale, type ShopType } from '@pos/shared-types';
 import { formatVnd } from '@pos/ui/utils';
 import type { PublicPlan } from '../_data';
+import { LEAD_PREFILL_EVENT, type LeadPrefill } from './LeadForm';
 
 const DEVICE_LABEL: Record<DeviceKind, string> = {
   printer_k80: 'Máy in bill K80',
@@ -83,7 +84,17 @@ export function SetupAdvisor({ plans }: { plans: PublicPlan[] }) {
             </li>
           )}
         </ul>
-        <a href="#lien-he" className="site-btn site-btn--primary site-btn--block">
+        <a
+          href="#lien-he"
+          className="site-btn site-btn--primary site-btn--block"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent<LeadPrefill>(LEAD_PREFILL_EVENT, {
+                detail: { need: 'quote', shopType: type, message: `Quy mô ${SHOP_SCALES[scale].label.toLowerCase()} — gợi ý ${plan?.name ?? ''}: ${kit.map(([k, n]) => `${n} ${DEVICE_LABEL[k].toLowerCase()}`).join(', ')}` },
+              }),
+            )
+          }
+        >
           Nhận báo giá thiết bị
         </a>
         <p className="advisor__note">Thiết bị bán đứt, bảo hành theo hãng. Đã có máy tính / máy in thì dùng lại — chỉ mua phần còn thiếu.</p>

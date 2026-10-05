@@ -4,9 +4,9 @@ import { computeLockFrom, loadHolidays } from '../billing/expiration.js';
 import type { Db } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 
-/** Dùng thử 14 ngày (ADMIN_PLAN mục 5.1): theo gói đã chọn cho shop (tenants.preferred_plan_id), chưa chọn thì gói này. */
+/** Dùng thử 7 ngày (ADMIN_PLAN mục 5.1): theo gói đã chọn cho shop (tenants.preferred_plan_id), chưa chọn thì gói này. */
 export const TRIAL_PLAN_CODE = 'retail_pro';
-export const TRIAL_DAYS = 14;
+export const TRIAL_DAYS = 7;
 export const ACTIVATION_CODE_DAYS = 7;
 
 // Bỏ I, O, 0, 1 để đọc qua điện thoại / Zalo không nhầm.

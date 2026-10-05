@@ -64,6 +64,11 @@ export function ExpiryBanner() {
     tone = 'info';
     Icon = KeyRound;
     text = `Đang dùng mã mở khoá khẩn cấp đến ${formatDateTime(unlockUntil)}. Gia hạn để không bị khoá lại.`;
+  } else if (phase === 'expiring' && license.claims.plan?.isTrial) {
+    // Dùng thử chỉ 7 ngày — luôn trong khoảng nhắc gia hạn → báo nhẹ nhàng số ngày còn lại
+    tone = 'info';
+    Icon = Clock;
+    text = daysLeft === 0 ? 'Hôm nay là ngày dùng thử cuối — gia hạn để bán tiếp.' : `Đang dùng thử miễn phí — còn ${daysLeft} ngày.`;
   } else if (phase === 'expiring') {
     tone = 'warning';
     Icon = Clock;

@@ -1043,3 +1043,83 @@ a.row-link {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Khách đăng ký (admin/leads) ---------- */
+.lead-status-pick {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.lead-status-pick__btn {
+  padding: 9px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted, #64748b);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lead-status-pick__btn.is-on {
+  color: #fff;
+}
+.lead-status-pick__btn--danger.is-on {
+  border-color: #dc2626;
+  background: #dc2626;
+}
+.lead-status-pick__btn--primary.is-on {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.lead-status-pick__btn--warning.is-on {
+  border-color: #d97706;
+  background: #d97706;
+}
+.lead-status-pick__btn--success.is-on {
+  border-color: #16a34a;
+  background: #16a34a;
+}
+.lead-status-pick__btn--neutral.is-on {
+  border-color: #64748b;
+  background: #64748b;
+}
+.lead-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--border);
+  list-style: none;
+}
+.lead-timeline li {
+  position: relative;
+}
+.lead-timeline li::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -20px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.lead-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.lead-timeline p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+@media (max-width: 720px) {
+  .lead-status-pick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -102,7 +102,7 @@ export function Pricing({ plans }: { plans: PublicPlan[] }) {
               </div>
               <div className="plan__save">{cycle !== 'monthly' && save > 0 ? `Tiết kiệm ${formatVnd(save)}đ so với đóng tháng` : `≈ ${formatVnd(Math.round(price(p, cycle) / months[cycle] / 1000) * 1000)}đ mỗi tháng`}</div>
               <a href="#lien-he" className={hot ? 'site-btn site-btn--primary site-btn--block' : 'site-btn site-btn--outline site-btn--block'}>
-                Dùng thử 14 ngày
+                Dùng thử 7 ngày
               </a>
               <ul className="plan__list">
                 <li>
