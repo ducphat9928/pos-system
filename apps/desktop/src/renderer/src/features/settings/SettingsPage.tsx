@@ -3,7 +3,7 @@ import { Landmark, QrCode, Save, Store } from 'lucide-react';
 import { BANKS, findBank } from '@pos/shared-types';
 import type { ShopSettings } from '@shared/ipc';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
-import { useHotkeys } from '@pos/ui';
+import { DigitsInput, PhoneInput, useHotkeys } from '@pos/ui';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
@@ -88,7 +88,7 @@ export function SettingsPage() {
                 <Input value={form.shopName} placeholder="VD: Linh Kiện PC Minh Phát" onChange={(e) => set('shopName', e.target.value)} />
               </Field>
               <Field label="Số điện thoại">
-                <Input value={form.phone} placeholder="VD: 0912 345 678" onChange={(e) => set('phone', e.target.value)} />
+                <PhoneInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
               </Field>
               <Field label="Lời chào cuối hoá đơn">
                 <Input value={form.receiptFooter} onChange={(e) => set('receiptFooter', e.target.value)} />
@@ -119,12 +119,7 @@ export function SettingsPage() {
                 </Select>
               </Field>
               <Field label="Số tài khoản" error={form.bankAccountNo ? qrError : null}>
-                <Input
-                  className="mono"
-                  inputMode="numeric"
-                  value={form.bankAccountNo}
-                  onChange={(e) => set('bankAccountNo', e.target.value.replace(/\s/g, ''))}
-                />
+                <DigitsInput className="mono" maxLength={20} value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value)} />
               </Field>
               <Field label="Tên chủ tài khoản" hint="Tự chuyển IN HOA không dấu khi lưu">
                 <Input value={form.bankAccountName} placeholder="VD: NGUYEN VAN A" onChange={(e) => set('bankAccountName', e.target.value)} />

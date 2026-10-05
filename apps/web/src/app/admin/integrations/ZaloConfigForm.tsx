@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Alert, Badge, Button, Field, Input } from '@pos/ui';
+import { Alert, Badge, Button, DigitsInput, Field, Input } from '@pos/ui';
 import { saveZaloConfig } from './actions';
 
 export interface ZaloAppConfig {
@@ -23,7 +23,7 @@ export function ZaloConfigForm({ config }: { config: ZaloAppConfig }) {
       </div>
       <div className="zalo-config__row">
         <Field label="App ID">
-          <Input name="appId" inputMode="numeric" defaultValue={config.appId} placeholder="vd 1234567890123456789" />
+          <DigitsInput name="appId" defaultValue={config.appId} placeholder="vd 1234567890123456789" maxLength={30} />
         </Field>
         <Field label="Secret key" hint={config.hasSecret ? 'Đã lưu — để trống nếu không đổi' : undefined}>
           <Input name="secret" type="password" autoComplete="off" placeholder={config.hasSecret ? '••••••••' : ''} />

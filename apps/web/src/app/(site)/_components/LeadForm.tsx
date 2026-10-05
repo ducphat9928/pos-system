@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
 import { CheckCircle2, Send } from 'lucide-react';
 import { SHOP_TYPE_KEYS, SHOP_TYPES } from '@pos/shared-types';
+import { cleanDigits } from '@pos/ui';
 import { submitLead, type LeadInput } from '../actions';
 
 /** Sự kiện điền sẵn form từ nơi khác (vd "Nhận báo giá" ở Gợi ý cấu hình). */
@@ -83,7 +84,7 @@ export function LeadForm({ support, initial }: { support: { phone: string | null
         </label>
         <label>
           <span>Số điện thoại / Zalo *</span>
-          <input value={v.phone} onChange={(e) => set({ phone: e.target.value })} inputMode="tel" autoComplete="tel" required aria-invalid={!!fields['phone']} />
+          <input value={v.phone} onChange={(e) => set({ phone: cleanDigits(e.target.value, true) })} type="tel" inputMode="tel" autoComplete="tel" maxLength={15} required aria-invalid={!!fields['phone']} />
           {fields['phone'] && <em>{fields['phone']}</em>}
         </label>
         <label>

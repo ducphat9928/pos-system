@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Save } from 'lucide-react';
-import { Alert, Button, Card, Field, FormGrid, Input, Stack, useToast } from '@pos/ui';
+import { Alert, Button, Card, Field, FormGrid, Input, PhoneInput, Stack, useToast } from '@pos/ui';
 import { saveProviderProfile, type ProviderProfileInput } from '../../actions';
 
 const LABELS: { key: keyof ProviderProfileInput; label: string; hint?: string; placeholder?: string; full?: boolean }[] = [
@@ -51,7 +51,11 @@ export function ProfileForm({ initial }: { initial: Partial<Record<keyof Provide
           <FormGrid>
             {LABELS.map(({ key, label, hint, placeholder, full }) => (
               <Field key={key} label={label} hint={hint} full={full} error={fields[key]}>
-                <Input value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => setV((x) => ({ ...x, [key]: e.target.value }))} />
+                {key === 'phone' ? (
+                  <PhoneInput value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => setV((x) => ({ ...x, [key]: e.target.value }))} />
+                ) : (
+                  <Input value={v[key]} placeholder={placeholder} invalid={!!fields[key]} onChange={(e) => setV((x) => ({ ...x, [key]: e.target.value }))} />
+                )}
               </Field>
             ))}
           </FormGrid>

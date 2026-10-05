@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock, LifeBuoy, Mail, MessageCircle, Phone, Send } from 'lucide-react';
 import { INCIDENT_CATEGORY, INCIDENT_SEVERITY, type IncidentCategory, type IncidentSeverity } from '@pos/shared-types';
 import type { SupportInfo } from '@shared/ipc';
-import { Alert, Button, Card, Field, FormGrid, Input, Modal, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Alert, Button, Card, Field, FormGrid, Input, Modal, PhoneInput, Select, Stack, Textarea, useToast } from '@pos/ui';
 import './settings.css';
 
 /** Hồ sơ hỗ trợ (hotline / Zalo…) — lấy từ máy chủ, mất mạng thì dùng bản đã lưu. */
@@ -104,7 +104,7 @@ export function ReportIncidentModal({ onClose, errorText }: { onClose: () => voi
             <Textarea autoFocus rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Đang gặp gì, từ lúc nào, đã thử gì…" />
           </Field>
           <Field label="SĐT liên hệ" hint="Bỏ trống = gọi SĐT của cửa hàng">
-            <Input value={contactPhone} inputMode="tel" onChange={(e) => setContactPhone(e.target.value)} />
+            <PhoneInput value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
           </Field>
         </FormGrid>
       </Stack>

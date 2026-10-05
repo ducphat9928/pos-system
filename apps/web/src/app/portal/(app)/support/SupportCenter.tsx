@@ -10,7 +10,7 @@ import {
   type IncidentSeverity,
   type IncidentStatus,
 } from '@pos/shared-types';
-import { Alert, Badge, Button, Card, Field, FormGrid, Input, Select, Stack, Textarea, useToast } from '@pos/ui';
+import { Alert, Badge, Button, Card, Field, FormGrid, Input, PhoneInput, Select, Stack, Textarea, useToast } from '@pos/ui';
 import type { SupportInfo } from '@/lib/support';
 import { reportIncident } from '../../actions';
 
@@ -105,7 +105,7 @@ export function SupportCenter({ incidents, support, errorRef }: { incidents: Own
                   <Input value={contactName} onChange={(e) => setContactName(e.target.value)} />
                 </Field>
                 <Field label="SĐT liên hệ" hint="Bỏ trống = gọi SĐT của cửa hàng">
-                  <Input value={contactPhone} inputMode="tel" onChange={(e) => setContactPhone(e.target.value)} />
+                  <PhoneInput value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
                 </Field>
               </FormGrid>
               <div className="row" style={{ justifyContent: 'flex-end' }}>
