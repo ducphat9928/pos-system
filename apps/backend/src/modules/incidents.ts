@@ -10,6 +10,7 @@
 import { randomInt } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
+import { optionalPhone } from '../http/validate.js';
 import { pool, withAdmin, withTenant, type Db } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
@@ -82,7 +83,7 @@ adminIncidentsRouter.put(
     const b = z
       .object({
         name: text(150),
-        phone: text(20),
+        phone: optionalPhone,
         zalo: text(200),
         email: z.email('Email không hợp lệ').nullish().or(z.literal('').transform(() => null)),
         address: text(300),
@@ -115,7 +116,7 @@ const incidentInput = z.object({
   severity: z.enum(['low', 'normal', 'urgent']).default('normal'),
   description: z.string().trim().min(5, 'Mô tả sự cố (ít nhất vài chữ)').max(4000),
   contactName: text(100),
-  contactPhone: text(20),
+  contactPhone: optionalPhone,
   /** Thông tin kỹ thuật app gửi kèm (phiên bản, máy, lỗi, log) — giới hạn ~16 KB. */
   context: z
     .record(z.string(), z.unknown())

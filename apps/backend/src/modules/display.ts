@@ -13,6 +13,7 @@ import { randomInt } from 'node:crypto';
 import { Router, type Request } from 'express';
 import type { WebSocket } from 'ws';
 import { z } from 'zod';
+import { looseAccountNo } from '../http/validate.js';
 import { DISPLAY_MAX_LINES, type DisplayState } from '@pos/shared-types';
 import { signDisplayToken, type DisplayClaims } from '../auth/jwt.js';
 import { config } from '../config.js';
@@ -128,7 +129,7 @@ const stateSchema = z.discriminatedUnion('kind', [
     orderCode: z.string().max(40),
     bankBin: z.string().max(10),
     bankName: z.string().max(100),
-    accountNo: z.string().max(30),
+    accountNo: looseAccountNo(30),
     accountName: z.string().max(60),
   }),
   z.object({ kind: z.literal('paid'), shopName: z.string().max(200), amount: z.number(), method: z.enum(['cash', 'vietqr', 'card']), change: z.number() }),

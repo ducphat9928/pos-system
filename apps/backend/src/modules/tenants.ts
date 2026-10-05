@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { optionalPhone } from '../http/validate.js';
 import { SHOP_SCALE_KEYS, SHOP_TYPE_KEYS, SHOP_TYPES, type ShopScale, type ShopType } from '@pos/shared-types';
 import type { Db } from '../db/pool.js';
 import { withAdmin } from '../db/pool.js';
@@ -28,7 +29,7 @@ const tenantInput = z.object({
     .regex(/^[A-Z0-9]{3,16}$/, 'Mã shop gồm 3–16 chữ IN HOA hoặc số, không dấu'),
   name: z.string().trim().min(1, 'Tên cửa hàng không được trống').max(200),
   ownerName: optionalText,
-  phone: optionalText,
+  phone: optionalPhone,
   email: z.email().nullish().or(z.literal('').transform(() => null)),
   address: optionalText,
   province: optionalText,

@@ -18,6 +18,7 @@
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { optionalPhone } from '../http/validate.js';
 import { computePay, type PayResult } from '@pos/shared-types';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { withTenant, type Db } from '../db/pool.js';
@@ -95,7 +96,7 @@ const EMPLOYEE_SELECT = `SELECT e.id, e.name, e.phone, e.position, e.user_id AS 
 
 const employeeInput = z.object({
   name: z.string().trim().min(1, 'Nhập tên nhân viên').max(120),
-  phone: text(20),
+  phone: optionalPhone,
   position: text(60),
   userId: z.uuid().nullish(),
   payType: z.enum(['monthly', 'daily', 'hourly']).default('monthly'),

@@ -201,6 +201,19 @@ describe('Cửa hàng (tenants)', () => {
     assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTBAD', name: 'Sai SL', hardwareQuote: badQty })).status, 400);
   });
 
+  test('SĐT kiểm tra ở máy chủ: có chữ → 400; dấu cách / chấm bỏ đi; +84 → 0; bỏ trống được', async () => {
+    const bad = await api('POST', '/admin/tenants', { code: 'ZZTPH1', name: 'SĐT sai', phone: '09a1234567' });
+    assert.equal(bad.status, 400);
+    assert.match(JSON.stringify(bad.body), /chỉ gồm chữ số/);
+    assert.equal((await api('POST', '/admin/tenants', { code: 'ZZTPH1', name: 'SĐT ngắn', phone: '0912' })).status, 400);
+    const ok = await api('POST', '/admin/tenants', { code: 'ZZTPH1', name: 'SĐT đẹp', phone: '0912 345.678' });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(ok.body.phone, '0912345678');
+    const p = await api('PATCH', `/admin/tenants/${ok.body.id}`, { phone: '+84 912 345 679' });
+    assert.equal(p.body.phone, '0912345679');
+    assert.equal((await api('PATCH', `/admin/tenants/${ok.body.id}`, { phone: '' })).body.phone, null);
+  });
+
   test('id sai định dạng → 400, không tồn tại → 404', async () => {
     assert.equal((await api('GET', '/admin/tenants/abc')).status, 400);
     assert.equal((await api('GET', '/admin/tenants/00000000-0000-0000-0000-000000000000')).status, 404);
@@ -2226,7 +2239,8 @@ describe('Hồ sơ nhà cung cấp & báo cáo sự cố', () => {
     const r = await api('PUT', '/admin/provider-profile', { name: 'Mở Hàng', phone: '0909 123 456', zalo: '0909123456', email: 'hotro@mohang.vn', address: 'Q.1, TP.HCM', hours: '8:00 – 22:00' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const pub = (await fetch(base + '/public/support').then((x) => x.json())) as any;
-    assert.deepEqual([pub.phone, pub.zalo, pub.email, pub.hours], ['0909 123 456', 'https://zalo.me/84909123456', 'hotro@mohang.vn', '8:00 – 22:00']);
+    // Hotline được chuẩn hoá (bỏ dấu cách) giống mọi SĐT khác
+    assert.deepEqual([pub.phone, pub.zalo, pub.email, pub.hours], ['0909123456', 'https://zalo.me/84909123456', 'hotro@mohang.vn', '8:00 – 22:00']);
     assert.equal((await api('PUT', '/admin/provider-profile', { email: 'khong-phai-email' })).status, 400);
   });
 
@@ -2234,7 +2248,7 @@ describe('Hồ sơ nhà cung cấp & báo cáo sự cố', () => {
     const a = await call(owner, 'POST', '/portal/incidents', { category: 'printer', severity: 'urgent', description: 'Máy in bill không in được từ sáng', contactPhone: '0911000111' });
     assert.equal(a.status, 201, JSON.stringify(a.body));
     assert.match(a.body.code, /^SC\d{6}-[A-HJ-NP-Z2-9]{4}$/);
-    assert.equal(a.body.support.phone, '0909 123 456');
+    assert.equal(a.body.support.phone, '0909123456');
     const b = await call(dev.license, 'POST', '/pos/incidents', { category: 'sync', description: 'Đồng bộ báo lỗi liên tục', context: { appVersion: '0.1.0', lastError: 'ECONNRESET' } }, dev.device);
     assert.equal(b.status, 201, JSON.stringify(b.body));
     assert.equal((await call(owner, 'POST', '/portal/incidents', { category: 'printer', description: 'ab' })).status, 400);
@@ -2608,6 +2622,17 @@ describe('Thông tin cửa hàng dùng chung giữa các máy (bước M3b)', ()
     assert.equal((await req(b, 'PUT', { data: data('Shop B mới'), updatedAt: '2026-10-03T11:00:00.000Z' })).body.accepted, true);
     assert.equal((await req(a, 'GET')).body.data.shopName, 'Shop B mới');
     assert.equal((await req(a, 'PUT', { data: { shopName: 'thiếu trường' }, updatedAt: '2026-10-03T12:00:00.000Z' })).status, 400);
+  });
+
+  test('máy gửi SĐT / số tài khoản dạng cũ → chuẩn hoá, không báo lỗi; số tài khoản giữ chữ cái (VietQR cho phép)', async () => {
+    const [a] = devices as [{ id: string; token: string }];
+    const put = await req(a, 'PUT', {
+      data: { ...data('Shop chuẩn hoá'), phone: '0912 345 678', bankAccountNo: 'VQR 0011-ab99' },
+      updatedAt: '2027-01-01T10:00:00.000Z',
+    });
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    const got = (await req(a, 'GET')).body.data;
+    assert.deepEqual([got.phone, got.bankAccountNo], ['0912345678', 'VQR0011ab99']);
   });
 });
 

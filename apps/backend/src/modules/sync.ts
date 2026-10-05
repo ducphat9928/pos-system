@@ -17,6 +17,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
+import { looseAccountNo, loosePhone } from '../http/validate.js';
 import type { LicenseClaims } from '@pos/shared-types';
 import { withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
@@ -194,10 +195,10 @@ syncRouter.put(
 const shopSettingsSchema = z.object({
   data: z.object({
     shopName: z.string().max(200),
-    phone: z.string().max(40),
+    phone: loosePhone(40),
     address: z.string().max(300),
     bankBin: z.string().max(10),
-    bankAccountNo: z.string().max(30),
+    bankAccountNo: looseAccountNo(30),
     bankAccountName: z.string().max(60),
     receiptFooter: z.string().max(300),
   }),

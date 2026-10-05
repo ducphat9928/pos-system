@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BANKS } from '@pos/shared-types';
-import { Button, Card, DigitsInput, Field, Input, PhoneInput, Segmented, Select, Stack, useToast } from '@pos/ui';
+import { Button, Card, Field, Input, PhoneInput, Segmented, Select, Stack, useToast } from '@pos/ui';
 import type { ShopSettings } from '@shared/ipc';
 import type { PaperWidth } from '@shared/receipt';
 import { pos } from '../api';
@@ -54,7 +54,8 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
           </Select>
         </Field>
         <Field label="Số tài khoản">
-          <DigitsInput maxLength={20} value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value)} />
+          {/* Chữ số và chữ cái (tài khoản ảo / định danh — VietQR cho phép), bỏ dấu cách / ký tự lạ */}
+          <Input maxLength={19} autoComplete="off" value={form.bankAccountNo} onChange={(e) => set('bankAccountNo', e.target.value.replace(/[^0-9A-Za-z]/g, ''))} />
         </Field>
         <Field label="Tên chủ tài khoản">
           <Input value={form.bankAccountName} onChange={(e) => set('bankAccountName', e.target.value)} />
