@@ -75,3 +75,69 @@ export async function resetStaffPassword(id: string) {
 export async function setStaffActive(id: string, active: boolean) {
   return staffCall(`/portal/staff/${encodeURIComponent(id)}/active`, { active });
 }
+
+// ---------- Chấm công & tính lương (modules/payroll.ts) ----------
+
+type PayDone<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function payrollCall<T extends object>(path: string, method: string, body: unknown): Promise<PayDone<T>> {
+  try {
+    const out = await portalBackend<T>(path, { method, body });
+    for (const p of ['/portal/staff', '/portal/attendance', '/portal/payroll']) revalidatePath(p);
+    return { ok: true, ...out };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
+export interface EmployeeInput {
+  name: string;
+  phone: string | null;
+  position: string | null;
+  userId: string | null;
+  payType: 'monthly' | 'daily' | 'hourly';
+  baseSalary: number;
+  rate: number;
+  allowance: number;
+  standardDays: number;
+  startDate: string | null;
+  isActive: boolean;
+  note: string | null;
+}
+
+export async function saveEmployee(id: string | null, input: EmployeeInput) {
+  return payrollCall<{ id: string }>(id ? `/portal/employees/${encodeURIComponent(id)}` : '/portal/employees', id ? 'PATCH' : 'POST', input);
+}
+
+export async function setEmployeePin(id: string, pin: string | null) {
+  return payrollCall(`/portal/employees/${encodeURIComponent(id)}/pin`, 'POST', { pin });
+}
+
+export async function saveShift(id: string | null, input: { employeeId: string; checkIn: string; checkOut: string | null; note: string | null }) {
+  return payrollCall<{ id: string }>(id ? `/portal/attendance/${encodeURIComponent(id)}` : '/portal/attendance', id ? 'PATCH' : 'POST', input);
+}
+
+export async function deleteShift(id: string) {
+  return payrollCall(`/portal/attendance/${encodeURIComponent(id)}`, 'DELETE', undefined);
+}
+
+export async function addAdjustment(input: { employeeId: string; month: string; kind: 'bonus' | 'deduction' | 'advance'; amount: number; note: string | null }) {
+  return payrollCall<{ id: string }>('/portal/payroll/adjustments', 'POST', input);
+}
+
+export async function deleteAdjustment(id: string) {
+  return payrollCall(`/portal/payroll/adjustments/${encodeURIComponent(id)}`, 'DELETE', undefined);
+}
+
+export async function closePayroll(month: string, employeeIds?: string[]) {
+  return payrollCall<{ closed: number }>('/portal/payroll/close', 'POST', { month, ...(employeeIds ? { employeeIds } : {}) });
+}
+
+export async function reopenPayslip(month: string, employeeId: string) {
+  return payrollCall('/portal/payroll/reopen', 'POST', { month, employeeId });
+}
+
+export async function setPayslipPaid(id: string, paid: boolean) {
+  return payrollCall(`/portal/payslips/${encodeURIComponent(id)}/paid`, 'POST', { paid });
+}

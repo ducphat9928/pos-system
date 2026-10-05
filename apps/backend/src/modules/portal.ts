@@ -21,6 +21,7 @@ import { pool, withAdmin, withTenant } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
 import { audit } from './audit.js';
+import { assertStaffLimit } from './payroll.js';
 
 export const portalRouter = Router();
 export const ownerAdminRouter = Router();
@@ -67,7 +68,7 @@ portalRouter.post(
   }),
 );
 
-async function requireOwner(req: Request, _res: Response, next: NextFunction) {
+export async function requireOwner(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return next(new HttpError(401, 'Chưa đăng nhập'));
@@ -307,6 +308,8 @@ portalRouter.post(
       .parse(req.body);
     const dup = await pool.query('SELECT 1 FROM tenant_users WHERE lower(email) = lower($1)', [b.email]);
     if (dup.rowCount) throw new HttpError(409, 'Email đã có tài khoản');
+    // Giới hạn số nhân viên của gói (maxStaff)
+    await withTenant(req.owner!.tenantId, (db) => assertStaffLimit(db, req.owner!.tenantId, 'cashiers'));
     const password = tempPassword();
     const r = await pool.query<{ id: string }>(
       "INSERT INTO tenant_users (tenant_id, email, name, phone, password_hash, role) VALUES ($1, $2, $3, $4, $5, 'cashier') RETURNING id",
@@ -339,6 +342,10 @@ portalRouter.post(
   route(async (req, res) => {
     const id = await ownCashier(req);
     const { active } = z.object({ active: z.boolean() }).parse(req.body);
+    if (active) {
+      const cur = await pool.query<{ is_active: boolean }>('SELECT is_active FROM tenant_users WHERE id = $1', [id]);
+      if (!cur.rows[0]?.is_active) await withTenant(req.owner!.tenantId, (db) => assertStaffLimit(db, req.owner!.tenantId, 'cashiers'));
+    }
     await pool.query('UPDATE tenant_users SET is_active = $2 WHERE id = $1', [id, active]);
     res.json({ ok: true });
   }),

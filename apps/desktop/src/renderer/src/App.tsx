@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Armchair, BarChart3, MonitorSmartphone, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
+import { Armchair, BarChart3, CalendarClock, MonitorSmartphone, Package, ReceiptText, Settings, ShoppingCart, Wallet } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
 import { OrdersPage } from './features/orders/OrdersPage';
@@ -13,12 +13,13 @@ import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { UpdateBanner } from './features/updates/UpdateBanner';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { DevicesPage } from './features/devices/DevicesPage';
+import { AttendancePage } from './features/attendance/AttendancePage';
 import { useHotkeys } from '@pos/ui';
 import { useFeature, useShopType } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'devices' | 'settings';
+type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -30,6 +31,7 @@ export function App() {
   const { settings } = useShopSettings();
   const tableMap = useFeature('tableMap');
   const qrOrder = useFeature('qrOrder');
+  const payroll = useFeature('payroll');
   const shop = useShopType();
 
   // Quán cafe / quán ăn / nail (gói có sơ đồ bàn): mở app là vào thẳng sơ đồ bàn — chỉ lần đầu, không giành lại khi đang dùng
@@ -63,6 +65,8 @@ export function App() {
     { id: 'products', label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' },
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
     { id: 'reports', label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' },
+    // Gói Pro (shop vừa / lớn): nhân viên chấm công bằng PIN
+    ...(payroll ? [{ id: 'attendance' as const, label: 'Chấm công', icon: CalendarClock, shortcut: 'Alt+9' }] : []),
     { id: 'devices', label: 'Thiết bị quầy', icon: MonitorSmartphone, shortcut: 'Alt+8' },
     { id: 'settings', label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' },
   ];
@@ -100,6 +104,7 @@ export function App() {
       {page === 'products' && <ProductsPage />}
       {page === 'cashbook' && <CashbookPage />}
       {page === 'reports' && <ReportsPage />}
+      {page === 'attendance' && payroll && <AttendancePage active />}
       {page === 'devices' && <DevicesPage />}
       {page === 'settings' && <SettingsPage />}
       <BankAlerts onOrdersChanged={refreshPending} />

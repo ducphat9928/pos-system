@@ -2001,6 +2001,140 @@ describe('Tính năng theo gói: webhook ngân hàng', () => {
   });
 });
 
+describe('Chấm công & tính lương (gói Pro)', () => {
+  let tenantId = '';
+  let owner = '';
+  let otherOwner = '';
+  let dev: { license: string; device: string };
+  let monthly = '';
+  let hourly = '';
+  const M = '2026-09';
+
+  const call = (token: string, method: string, path: string, body?: unknown, device?: string) =>
+    fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...(device ? { 'x-device-id': device } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+  const pos = (method: string, path: string, body?: unknown) => call(dev.license, method, path, body, dev.device);
+  const setPlan = async (tid: string, code: string) => {
+    const db = superuserClient();
+    await db.connect();
+    try {
+      await db.query("UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE tenant_id = $1 AND status <> 'cancelled'", [tid, code]);
+    } finally {
+      await db.end();
+    }
+  };
+  const ownerOf = async (tid: string, tag: string) => {
+    const email = `zzt-pay-${tag}-${Date.now()}@example.com`;
+    const o = await api('POST', `/admin/tenants/${tid}/owners`, { email, name: 'Chủ ' + tag });
+    return (await call('', 'POST', '/portal/auth/login', { email, password: o.body.password })).body.token as string;
+  };
+
+  before(async () => {
+    tenantId = (await api('POST', '/admin/tenants', { code: 'ZZTPAY', name: 'Quán Lương' })).body.id;
+    const otherId = (await api('POST', '/admin/tenants', { code: 'ZZTPAY2', name: 'Quán Khác' })).body.id;
+    const code = (await api('POST', `/admin/tenants/${tenantId}/activation-codes`)).body.code;
+    const device = randomUUID();
+    dev = { license: (await api('POST', '/pos/activate', { code, deviceId: device }, false)).body.token, device };
+    await setPlan(tenantId, 'retail_pro');
+    owner = await ownerOf(tenantId, 'a');
+    otherOwner = await ownerOf(otherId, 'b');
+  });
+
+  test('gói chưa có tính năng → 403; gói Pro → bật, giới hạn theo maxStaff', async () => {
+    await setPlan(tenantId, 'retail_basic');
+    assert.equal((await call(owner, 'GET', '/portal/employees')).status, 403);
+    assert.equal((await call(owner, 'GET', '/portal/payroll/status')).body.enabled, false);
+    await setPlan(tenantId, 'retail_pro');
+    const st = (await call(owner, 'GET', '/portal/payroll/status')).body;
+    assert.deepEqual([st.enabled, st.maxStaff], [true, 10]);
+  });
+
+  test('thêm nhân viên lương tháng / lương giờ, đặt PIN; shop khác không sửa được', async () => {
+    const a = await call(owner, 'POST', '/portal/employees', {
+      name: 'Lan', position: 'Thu ngân', payType: 'monthly', baseSalary: 6_500_000, allowance: 500_000, standardDays: 26,
+    });
+    assert.equal(a.status, 201, JSON.stringify(a.body));
+    monthly = a.body.id;
+    assert.equal(a.body.hasPin, false);
+    hourly = (await call(owner, 'POST', '/portal/employees', { name: 'Tú', position: 'Phục vụ', payType: 'hourly', rate: 25_000 })).body.id;
+    assert.equal((await call(owner, 'POST', `/portal/employees/${monthly}/pin`, { pin: '12a4' })).status, 400);
+    assert.equal((await call(owner, 'POST', `/portal/employees/${monthly}/pin`, { pin: '2468' })).status, 200);
+    // Chủ shop khác (chưa có gói) không đọc / sửa được nhân viên shop này
+    assert.ok([403, 404].includes((await call(otherOwner, 'PATCH', `/portal/employees/${monthly}`, { name: 'Hack' })).status));
+    assert.equal((await call(owner, 'GET', '/portal/employees')).body.find((e: any) => e.id === monthly).name, 'Lan');
+  });
+
+  test('máy bán hàng: chấm công bằng PIN — sai PIN 401, đúng thì vào ca rồi ra ca', async () => {
+    const list = (await pos('GET', '/pos/attendance/employees')).body as any[];
+    assert.deepEqual(list.map((e) => [e.name, e.hasPin, e.openSince]), [['Lan', true, null], ['Tú', false, null]]);
+    assert.equal((await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '0000' })).status, 401);
+    assert.equal((await pos('POST', '/pos/attendance/punch', { employeeId: hourly, pin: '1234' })).status, 409); // chưa có PIN
+    const inn = await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468', deviceName: 'Quầy 1' });
+    assert.equal(inn.body.action, 'in', JSON.stringify(inn.body));
+    assert.ok((await pos('GET', '/pos/attendance/employees')).body.find((e: any) => e.id === monthly).openSince);
+    const out = await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' });
+    assert.equal(out.body.action, 'out');
+    // Sai PIN 5 lần → khoá
+    for (let i = 0; i < 5; i++) await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '1111' });
+    assert.equal((await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' })).status, 429);
+    // Đặt lại PIN → mở khoá
+    await call(owner, 'POST', `/portal/employees/${monthly}/pin`, { pin: '2468' });
+    assert.equal((await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' })).body.action, 'in');
+    assert.equal((await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' })).body.action, 'out');
+  });
+
+  test('bảng lương: công theo ngày (≥4 giờ = 1 công, ít hơn = 0,5), thưởng / ứng; chốt lương khoá sửa công', async () => {
+    const shift = (employeeId: string, day: string, from: string, to: string) =>
+      call(owner, 'POST', '/portal/attendance', { employeeId, checkIn: `${M}-${day}T${from}:00+07:00`, checkOut: `${M}-${day}T${to}:00+07:00` });
+    for (const d of ['01', '02', '03']) assert.equal((await shift(monthly, d, '08:00', '16:00')).status, 201);
+    await shift(monthly, '04', '08:00', '11:00'); // 3 giờ → nửa công
+    await shift(hourly, '01', '17:00', '21:30');
+    await shift(hourly, '02', '17:00', '21:30');
+    assert.equal((await shift(monthly, '05', '10:00', '09:00')).status, 400); // ra trước vào
+    const bonus = await call(owner, 'POST', '/portal/payroll/adjustments', { employeeId: monthly, month: M, kind: 'bonus', amount: 200_000, note: 'Thưởng doanh số' });
+    assert.equal(bonus.status, 201);
+    await call(owner, 'POST', '/portal/payroll/adjustments', { employeeId: monthly, month: M, kind: 'advance', amount: 1_000_000 });
+
+    const pr = (await call(owner, 'GET', `/portal/payroll?month=${M}`)).body;
+    const a = pr.rows.find((r: any) => r.employeeId === monthly);
+    const b = pr.rows.find((r: any) => r.employeeId === hourly);
+    assert.deepEqual([a.pay.daysWorked, a.pay.workUnits, a.pay.basePay, a.pay.allowance, a.pay.total], [4, 3.5, 875_000, 500_000, 575_000]);
+    assert.deepEqual([b.pay.hours, b.pay.basePay, b.pay.total], [9, 225_000, 225_000]);
+    assert.equal(pr.total, 800_000);
+
+    const closed = await call(owner, 'POST', '/portal/payroll/close', { month: M });
+    assert.equal(closed.body.closed, 2, JSON.stringify(closed.body));
+    // Đã chốt: không thêm công / thưởng của tháng đó; số trên phiếu giữ nguyên dù đổi mức lương
+    assert.equal((await shift(monthly, '06', '08:00', '16:00')).status, 409);
+    assert.equal((await call(owner, 'POST', '/portal/payroll/adjustments', { employeeId: monthly, month: M, kind: 'bonus', amount: 1 })).status, 409);
+    await call(owner, 'PATCH', `/portal/employees/${monthly}`, { baseSalary: 9_000_000 });
+    const after = (await call(owner, 'GET', `/portal/payroll?month=${M}`)).body.rows.find((r: any) => r.employeeId === monthly);
+    assert.equal(after.pay.total, 575_000);
+    assert.equal(after.payslip.status, 'closed');
+
+    // Đã trả → không mở lại được; bỏ trả → mở lại → tính lại theo mức lương mới
+    assert.equal((await call(owner, 'POST', `/portal/payslips/${after.payslip.id}/paid`, { paid: true })).status, 200);
+    assert.equal((await call(owner, 'POST', '/portal/payroll/reopen', { month: M, employeeId: monthly })).status, 409);
+    await call(owner, 'POST', `/portal/payslips/${after.payslip.id}/paid`, { paid: false });
+    assert.equal((await call(owner, 'POST', '/portal/payroll/reopen', { month: M, employeeId: monthly })).status, 200);
+    const re = (await call(owner, 'GET', `/portal/payroll?month=${M}`)).body.rows.find((r: any) => r.employeeId === monthly);
+    assert.equal(re.payslip, null);
+    assert.equal(re.pay.basePay, Math.round((9_000_000 * 3.5) / 26));
+  });
+
+  test('vượt số nhân viên của gói → 409 (cả nhân viên lẫn tài khoản thu ngân)', async () => {
+    for (let i = 0; i < 8; i++) assert.equal((await call(owner, 'POST', '/portal/employees', { name: `NV ${i}` })).status, 201);
+    const over = await call(owner, 'POST', '/portal/employees', { name: 'NV thừa' });
+    assert.equal(over.status, 409);
+    assert.match(over.body.error, /tối đa 10 nhân viên/);
+    // Nhân viên nghỉ việc không tính
+    assert.equal((await call(owner, 'POST', '/portal/employees', { name: 'NV đã nghỉ', isActive: false })).status, 201);
+  });
+});
+
 describe('Gọi món QR tại bàn (bước I1+)', () => {
   let tenantId = '';
   const devs: { license: string; device: string }[] = [];

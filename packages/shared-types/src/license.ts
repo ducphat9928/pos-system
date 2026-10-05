@@ -25,6 +25,8 @@ export interface PlanFeatures {
   commissions: boolean;
   /** Khách quét mã QR tại bàn để gọi món (bước I1+). */
   qrOrder: boolean;
+  /** Quản lý nhân viên: chấm công (PIN trên máy bán hàng) + tính lương ở Cổng chủ shop. */
+  payroll: boolean;
 }
 
 /**

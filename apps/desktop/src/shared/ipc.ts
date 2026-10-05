@@ -582,6 +582,25 @@ export interface KitchenSendResult {
   cupLabels?: AutoCupLabels | null;
 }
 
+// ---------- Chấm công (gói có payroll) ----------
+
+export interface AttendanceEmployee {
+  id: ID;
+  name: string;
+  position: string | null;
+  hasPin: boolean;
+  /** Đang trong ca từ lúc này; null = chưa vào ca. */
+  openSince: ISODateString | null;
+}
+
+export interface PunchResult {
+  action: 'in' | 'out';
+  name: string;
+  at: ISODateString;
+  /** Số phút của ca vừa ra (action = out). */
+  minutes: number;
+}
+
 /** Kết quả tự in tem dán ly sau thanh toán / gửi bếp — lỗi máy in tem không làm hỏng thao tác chính. */
 export interface AutoCupLabels {
   printed: number;
@@ -788,6 +807,11 @@ export interface PosApi {
     list(orderId: ID): Promise<OrderReturn[]>;
     create(input: ReturnInput): Promise<OrderReturn>;
   };
+  /** Chấm công bằng PIN (gói có payroll) — gọi thẳng máy chủ, cần mạng. */
+  attendance: {
+    employees(): Promise<AttendanceEmployee[]>;
+    punch(employeeId: ID, pin: string): Promise<PunchResult>;
+  };
   /** Tem dán ly / món (cafe, trà sữa) — in bằng máy in tem. */
   cupLabels: {
     getSettings(): Promise<CupLabelSettings>;
@@ -857,6 +881,7 @@ export const IPC_CHANNELS = {
   printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
+  attendance: ['employees', 'punch'],
   cupLabels: ['getSettings', 'updateSettings', 'preview', 'printTest', 'printOrder'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   reports: ['sales', 'day'],

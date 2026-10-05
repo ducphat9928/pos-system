@@ -16,6 +16,7 @@ const FEATURE_TEXT: Record<string, string> = {
   tableMap: 'Sơ đồ bàn / phòng',
   kitchenPrint: 'In phiếu bếp / bar',
   qrOrder: 'Khách quét QR tại bàn tự gọi món',
+  payroll: 'Chấm công, tính lương nhân viên',
   kds: 'Màn hình bếp (KDS)',
   recipes: 'Định lượng nguyên liệu',
   commissions: 'Hoa hồng thợ / KTV',

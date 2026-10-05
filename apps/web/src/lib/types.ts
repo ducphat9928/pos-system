@@ -54,7 +54,8 @@ export type PlanFeatureKey =
   | 'kds'
   | 'recipes'
   | 'commissions'
-  | 'qrOrder';
+  | 'qrOrder'
+  | 'payroll';
 
 export interface Plan {
   id: string;
@@ -102,6 +103,7 @@ export const FEATURE_LABEL: Record<PlanFeatureKey, string> = {
   recipes: 'Định lượng nguyên liệu',
   commissions: 'Hoa hồng thợ / KTV',
   qrOrder: 'Khách quét QR gọi món tại bàn',
+  payroll: 'Chấm công & tính lương nhân viên',
 };
 
 export interface PosInstallation {
