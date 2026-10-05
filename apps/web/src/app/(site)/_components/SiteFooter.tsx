@@ -4,9 +4,10 @@ import { BRAND } from '@pos/shared-types';
 import { BrandMark } from '@pos/ui';
 import type { SupportInfo } from '@/lib/support';
 import { LeadForm } from './LeadForm';
+import { LeadModal } from './LeadModal';
 import { TABS } from './tabs';
 
-/** Khối "Dùng thử" (đích của mọi nút Dùng thử: #lien-he) + chân trang — liên hệ lấy từ Admin → Hồ sơ nhà cung cấp. */
+/** Khối "Dùng thử" cuối trang + hộp đăng ký (mọi nút Dùng thử / #lien-he mở hộp) + chân trang — liên hệ lấy từ Admin → Hồ sơ nhà cung cấp. */
 export function SiteFooter({ support }: { support: SupportInfo }) {
   const { phone, zalo, email, address, hours, facebook } = support;
   return (
@@ -33,6 +34,8 @@ export function SiteFooter({ support }: { support: SupportInfo }) {
           <LeadForm support={{ phone, zalo }} />
         </div>
       </section>
+
+      <LeadModal support={{ phone, zalo }} />
 
       <footer className="site-footer">
         <div className="site-container site-footer__inner">

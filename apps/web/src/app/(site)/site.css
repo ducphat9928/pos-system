@@ -1752,3 +1752,77 @@
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* ---------- Hộp đăng ký (LeadModal) — mở từ mọi nút Dùng thử / Nhận báo giá ---------- */
+.lead-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px 16px;
+  background: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(3px);
+  animation: lead-modal-in 0.15s ease-out;
+}
+.lead-modal__box {
+  width: min(560px, 100%);
+  border-radius: var(--s-radius);
+  background: #fff;
+  color: var(--s-text);
+  box-shadow: 0 30px 80px rgb(15 23 42 / 0.35);
+}
+.lead-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 24px 0;
+}
+.lead-modal__head h2 {
+  color: var(--s-text);
+  font-size: 22px;
+  font-weight: 800;
+}
+.lead-modal__head p {
+  margin: 4px 0 0;
+  color: var(--s-muted);
+  font-size: 14.5px;
+}
+.lead-modal__close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--s-soft);
+  color: var(--s-text-2);
+  cursor: pointer;
+}
+.lead-modal__close:hover {
+  background: var(--s-line);
+}
+.lead-modal .lead-form {
+  flex: none;
+  box-shadow: none;
+}
+@keyframes lead-modal-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 480px) {
+  .lead-modal {
+    place-items: end center;
+    padding: 0;
+  }
+  .lead-modal__box {
+    border-radius: 18px 18px 0 0;
+  }
+  .lead-modal__head {
+    padding: 18px 18px 0;
+  }
+}
