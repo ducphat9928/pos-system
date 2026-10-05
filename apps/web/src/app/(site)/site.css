@@ -470,6 +470,112 @@
   line-height: 1.6;
 }
 
+/* Thuê bao vs mua đứt — hai cột đối chiếu */
+.site-vs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.site-vs__col {
+  padding: 28px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  background: #fff;
+}
+.site-vs__col--good {
+  border-color: #bfe8d6;
+  background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+  box-shadow: var(--s-shadow);
+}
+.site-vs__col h3 {
+  font-size: 20px;
+  font-weight: 800;
+}
+.site-vs__col ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.site-vs__col li {
+  display: flex;
+  gap: 12px;
+  color: var(--s-muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.site-vs__col--good li {
+  color: var(--s-text-2);
+}
+.site-vs__col li svg {
+  flex: none;
+  margin-top: 2px;
+  color: #ef4444;
+}
+.site-vs__col--good li svg {
+  color: #059669;
+}
+.site .site-vs__note {
+  max-width: 980px;
+  margin: 24px auto 0;
+  color: var(--s-muted);
+  font-size: 15px;
+  text-align: center;
+}
+.site-vs__note b {
+  color: var(--s-text);
+}
+
+/* So với phần mềm khác — bảng 3 cột, điện thoại xếp thành thẻ */
+.site-compare {
+  max-width: 980px;
+  margin: 0 auto;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  background: #fff;
+  overflow: hidden;
+}
+.site-compare__row {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 1.4fr;
+  gap: 20px;
+  padding: 18px 24px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.site-compare__row + .site-compare__row {
+  border-top: 1px solid var(--s-line);
+}
+.site-compare__row--head {
+  background: var(--s-soft);
+  color: var(--s-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.site-compare__row--head span:nth-child(2) {
+  color: var(--s-blue);
+}
+.site-compare__us {
+  display: flex;
+  gap: 10px;
+  color: var(--s-text);
+  font-weight: 500;
+}
+.site-compare__us svg {
+  flex: none;
+  margin-top: 2px;
+  color: #059669;
+}
+.site-compare__them {
+  color: var(--s-muted);
+}
+
 /* Bước bắt đầu */
 .site-steps {
   display: grid;
@@ -1432,6 +1538,8 @@
   .site-facts > div:nth-child(n + 3) {
     border-top: 1px solid var(--s-line);
   }
+  .site-vs,
+  .site-compare__row,
   .site-features--2,
   .site-features--3,
   .site-features--4,
@@ -1443,8 +1551,20 @@
     grid-template-columns: 1fr;
   }
   .site-feature,
-  .site-link-card {
+  .site-link-card,
+  .site-vs__col {
     padding: 22px;
+  }
+  .site-compare__row {
+    gap: 8px;
+    padding: 18px 20px;
+  }
+  .site-compare__row--head {
+    display: none;
+  }
+  .site-compare__them::before {
+    content: 'Nơi khác: ';
+    font-weight: 600;
   }
   .plan,
   .plan--hot {
