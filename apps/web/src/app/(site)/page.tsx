@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BadgeCheck,
+  Check,
   Coffee,
   Cpu,
   Database,
@@ -14,9 +15,10 @@ import {
   Smartphone,
   UserCheck,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { formatVnd } from '@pos/ui/utils';
-import { lowestMonthly } from './_data';
+import { getPlans } from './_data';
 import { FeatureGrid, PageHero, Section, SectionHead, Split } from './_components/Blocks';
 import { HeroPos, MiniCard } from './_components/Mockups';
 
@@ -27,6 +29,35 @@ const REASONS = [
   { icon: WifiOff, title: 'Mất mạng vẫn bán', text: 'Dữ liệu nằm ngay trên máy bán hàng, có mạng lại tự đồng bộ lên cloud. Không bao giờ phải dừng bán.' },
   { icon: Smartphone, title: 'Bán trên mọi thiết bị', text: 'Máy tính tiền, điện thoại, máy POS cầm tay — cùng một kho hàng, cùng một sổ sách.' },
   { icon: Database, title: 'Dữ liệu là của bạn', text: 'Xuất Excel bất cứ lúc nào, kể cả khi ngưng dùng. Quá hạn vẫn có 3 ngày ân hạn.' },
+];
+
+/** Mua đứt một lần vs thuê bao theo tháng — cùng thứ tự khía cạnh ở hai cột. */
+const BUYOUT = [
+  'Trả trước vài triệu đồng một lần, chưa biết có hợp hay không',
+  'Bản mới, tính năng mới thường phải trả thêm tiền nâng cấp',
+  'Ngân hàng, cách thanh toán thay đổi — phần mềm cũ không theo kịp',
+  'Thường chỉ hỗ trợ năm đầu, sau đó gọi kỹ thuật là tính phí',
+  'Dữ liệu nằm trên một máy — hỏng ổ cứng là mất sổ sách',
+  'Mua rồi thấy không hợp cũng không lấy lại được tiền',
+];
+const SUBSCRIPTION = [
+  'Đóng theo tháng, dùng thử 7 ngày miễn phí trước khi trả tiền',
+  'Tự cập nhật bản mới, tính năng mới — không mất thêm đồng nào',
+  'Luôn được cập nhật theo ngân hàng và cách thanh toán mới',
+  'Hỗ trợ qua Zalo, cài đặt từ xa suốt thời gian dùng',
+  'Dữ liệu tự đồng bộ lên cloud — đổi máy, hỏng máy vẫn còn đủ',
+  'Không hợp thì ngưng, dữ liệu vẫn xuất Excel mang đi được',
+];
+
+/** So với phần mềm bán hàng thường gặp — không nêu tên nhãn hàng khác (Luật Quảng cáo cấm so sánh trực tiếp). */
+const COMPARE = [
+  { label: 'Phí khởi tạo, triển khai', us: '0đ — tự cài 3 phút hoặc kỹ thuật cài từ xa miễn phí', them: 'Thường 1–2 triệu đồng tiền “triển khai”' },
+  { label: 'Gói rẻ nhất', us: 'Đã đủ in bill K80, VietQR, quản lý kho, báo cáo lãi / lỗ', them: 'Hay bị cắt bớt tính năng, phải lên gói đắt mới đủ dùng' },
+  { label: 'Khi mất mạng', us: 'Vẫn bán bình thường, có mạng lại tự đồng bộ', them: 'Nhiều phần mềm chạy trên web — mất mạng là dừng bán' },
+  { label: 'Nhận chuyển khoản', us: 'Mã QR đúng số tiền từng đơn; gói Nâng cao tiền về tự xác nhận, loa đọc số tiền', them: 'QR cố định, thu ngân phải mở app ngân hàng dò từng giao dịch' },
+  { label: 'Chấm công, tính lương', us: 'Có sẵn trong gói Bán lẻ Nâng cao và F&B / Spa Chuyên nghiệp', them: 'Thường là tiện ích mua thêm hoặc phải dùng phần mềm khác' },
+  { label: 'Ràng buộc hợp đồng', us: 'Không — đóng theo tháng, ngưng lúc nào cũng được', them: 'Hay yêu cầu đóng tối thiểu 6–12 tháng' },
+  { label: 'Khi ngưng dùng', us: 'Xuất toàn bộ dữ liệu ra Excel, kể cả sau khi ngưng', them: 'Có nơi khoá luôn dữ liệu khi hết hạn' },
 ];
 
 const INDUSTRIES = [
@@ -43,7 +74,10 @@ const STEPS = [
 ];
 
 export default async function Home() {
-  const from = await lowestMonthly();
+  const plans = await getPlans();
+  const from = Math.min(...plans.map((p) => p.priceMonthly));
+  // Gói năm rẻ nhất chia theo ngày, làm tròn lên trăm đồng: 990.000đ → “chưa tới 2.800đ/ngày”
+  const perDay = Math.ceil(Math.min(...plans.map((p) => p.priceYearly)) / 365 / 100) * 100;
   return (
     <>
       <PageHero
@@ -84,6 +118,64 @@ export default async function Home() {
       <Section>
         <SectionHead title="Vì sao chủ shop chọn chúng tôi" text="Đủ dùng cho việc bán hàng mỗi ngày — không thừa tính năng, không phí ẩn." />
         <FeatureGrid items={REASONS} />
+      </Section>
+
+      <Section tone="soft">
+        <SectionHead
+          title="Thuê bao theo tháng hay mua đứt một lần?"
+          text="Mua đứt nghe có vẻ rẻ về lâu dài, nhưng phần mềm bán hàng cần được cập nhật và hỗ trợ mỗi ngày — trả theo tháng là trả cho việc đó."
+        />
+        <div className="site-vs">
+          <div className="site-vs__col">
+            <h3>Phần mềm mua đứt</h3>
+            <ul>
+              {BUYOUT.map((t) => (
+                <li key={t}>
+                  <X size={18} />
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="site-vs__col site-vs__col--good">
+            <h3>Thuê bao theo tháng</h3>
+            <ul>
+              {SUBSCRIPTION.map((t) => (
+                <li key={t}>
+                  <Check size={18} />
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <p className="site-vs__note">
+          Tính thử: gói rẻ nhất đóng theo năm chỉ <b>chưa tới {formatVnd(perDay)}đ mỗi ngày</b> — rẻ hơn một ly trà đá, đã gồm cập nhật, hỗ trợ và sao lưu.
+        </p>
+      </Section>
+
+      <Section>
+        <SectionHead title="So với các phần mềm bán hàng khác" text="Những điểm chủ shop hay vướng khi dùng phần mềm khác — và cách chúng tôi làm." />
+        <div className="site-compare" role="table" aria-label="So sánh với phần mềm bán hàng khác">
+          <div className="site-compare__row site-compare__row--head" role="row">
+            <span role="columnheader">Tiêu chí</span>
+            <span role="columnheader">Phần mềm của chúng tôi</span>
+            <span role="columnheader">Thường gặp ở nơi khác</span>
+          </div>
+          {COMPARE.map((r) => (
+            <div key={r.label} className="site-compare__row" role="row">
+              <b role="rowheader">{r.label}</b>
+              <span role="cell" className="site-compare__us">
+                <Check size={18} />
+                {r.us}
+              </span>
+              <span role="cell" className="site-compare__them">
+                {r.them}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="site-vs__note">So sánh dựa trên những điểm thường gặp ở phần mềm bán hàng trên thị trường; mỗi nhà cung cấp có chính sách riêng.</p>
       </Section>
 
       <Section tone="soft">

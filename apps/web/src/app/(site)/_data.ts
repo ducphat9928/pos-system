@@ -30,9 +30,3 @@ export async function getPlans(): Promise<PublicPlan[]> {
     return FALLBACK; // backend chưa chạy → bảng giá dự phòng
   }
 }
-
-/** Giá thấp nhất mỗi tháng (gói Bán lẻ Bình dân) — dùng ở tiêu đề các trang. */
-export async function lowestMonthly(): Promise<number> {
-  const plans = await getPlans();
-  return Math.min(...plans.map((p) => p.priceMonthly));
-}
