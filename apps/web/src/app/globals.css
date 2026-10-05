@@ -1021,8 +1021,22 @@ a.row-link {
 .payroll-stats b {
   font-size: 20px;
 }
+.payroll-table th,
 .payroll-table td {
+  padding-left: 8px;
+  padding-right: 8px;
   vertical-align: top;
+}
+.payroll-table td:first-child {
+  min-width: 140px;
+}
+.payroll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 96px;
+  margin-left: auto;
 }
 @media (max-width: 720px) {
   .payroll-stats {

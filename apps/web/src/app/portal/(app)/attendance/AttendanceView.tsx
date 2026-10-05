@@ -5,11 +5,12 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { dayUnits } from '@pos/shared-types';
 import { Alert, Badge, Button, Card, Field, FormGrid, IconButton, Input, Modal, Select, Stack, TableWrap, useToast } from '@pos/ui';
 import { deleteShift, saveShift } from '../../actions';
-import { hm, type Employee, type Shift } from '../_payroll/types';
+import { hm, viNum, type Employee, type Shift } from '../_payroll/types';
 
-const VN = 'Asia/Ho_Chi_Minh';
-const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: VN });
-const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: VN });
+// Tự định dạng theo giờ Việt Nam (không dùng Intl): chuỗi server dựng và trình duyệt dựng lại phải giống hệt (tránh lỗi hydration)
+const DOW = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+const time = { format: (d: Date) => new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(11, 16) };
+const dayLabel = (day: string) => `${DOW[new Date(`${day}T00:00:00Z`).getUTCDay()]}, ${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** ISO → { date: YYYY-MM-DD, time: HH:mm } theo giờ Việt Nam. */
 function vnParts(iso: string): { date: string; time: string } {
@@ -87,7 +88,7 @@ export function AttendanceView({ month, employees, shifts, closedIds }: { month:
                     </td>
                     <td className="num">{r.days}</td>
                     <td className="num">
-                      <b>{r.units.toLocaleString('vi-VN')}</b>
+                      <b>{viNum(r.units)}</b>
                     </td>
                     <td className="num">{hm(r.minutes)}</td>
                     <td>
@@ -146,7 +147,7 @@ export function AttendanceView({ month, employees, shifts, closedIds }: { month:
                     const locked = closedIds.includes(s.employeeId);
                     return (
                       <tr key={s.id}>
-                        <td className="nowrap">{i === 0 ? <b>{weekday.format(new Date(`${day}T12:00:00+07:00`))}</b> : ''}</td>
+                        <td className="nowrap">{i === 0 ? <b>{dayLabel(day)}</b> : ''}</td>
                         <td>{s.employeeName}</td>
                         <td>{time.format(new Date(s.checkIn))}</td>
                         <td>{s.checkOut ? time.format(new Date(s.checkOut)) : <Badge tone="warning">Đang trong ca</Badge>}</td>

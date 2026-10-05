@@ -58,4 +58,7 @@ export function currentMonth(): string {
 
 export const monthLabel = (m: string) => `Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}`;
 
+/** 2.5 → '2,5' (tự định dạng — giống nhau ở server và trình duyệt). */
+export const viNum = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+
 export const hm = (minutes: number) => `${Math.floor(minutes / 60)}g${String(minutes % 60).padStart(2, '0')}`;
