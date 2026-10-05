@@ -56,8 +56,13 @@ export default function HopKenhPage() {
         <Split
           reverse
           title="Chủ shop xem mọi thứ từ xa"
-          text="Cổng chủ cửa hàng trên web: doanh thu theo ngày, hàng đã bán, đơn của từng máy — không cần có mặt tại quầy."
-          points={['Doanh thu tuỳ chọn khoảng ngày, đã trừ hàng trả lại', 'Tạo tài khoản thu ngân, khoá khi nghỉ việc', 'Gia hạn gói, xem hoá đơn cước']}
+          text="Cổng chủ cửa hàng trên web: doanh thu theo ngày, hàng đã bán, đơn của từng máy, chấm công và bảng lương nhân viên — không cần có mặt tại quầy."
+          points={[
+            'Doanh thu tuỳ chọn khoảng ngày, đã trừ hàng trả lại',
+            'Tạo tài khoản thu ngân, khoá khi nghỉ việc',
+            'Xem ai đang trong ca, chốt lương cuối tháng (gói Nâng cao / Chuyên nghiệp)',
+            'Gia hạn gói, xem hoá đơn cước',
+          ]}
           visual={
             <MiniCard
               icon={LineChart}

@@ -1505,3 +1505,86 @@
     margin-top: 8px;
   }
 }
+
+/* ---------- Gợi ý cấu hình theo loại cửa hàng (SetupAdvisor, trang Thiết bị) ---------- */
+.advisor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.advisor__label {
+  margin: 0 0 10px;
+  font-weight: 700;
+}
+.advisor__label:not(:first-child) {
+  margin-top: 22px;
+}
+.advisor__types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.advisor__types button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--s-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.advisor__types button:hover {
+  border-color: var(--s-blue);
+}
+.advisor__types button.is-on {
+  border-color: var(--s-blue);
+  background: var(--s-blue-soft);
+  box-shadow: inset 0 0 0 1px var(--s-blue);
+  font-weight: 700;
+}
+.advisor__types span {
+  font-size: 20px;
+}
+.advisor__hint {
+  margin: 8px 0 0;
+  color: var(--s-muted);
+  font-size: 14px;
+}
+.advisor__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-bottom: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--s-blue-soft);
+  color: var(--s-blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.advisor__note {
+  margin: 4px 0 0;
+  color: var(--s-muted);
+  font-size: 13px;
+}
+@media (max-width: 860px) {
+  .advisor {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .advisor__types {
+    grid-template-columns: 1fr;
+  }
+}
+.advisor__result .plan__list {
+  margin-bottom: 18px;
+}
