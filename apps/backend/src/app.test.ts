@@ -1383,6 +1383,7 @@ describe('Cổng chủ shop /portal', () => {
   /** Đẩy dữ liệu đồng bộ bằng license máy POS của shop (gán trong before). */
   let pushAs: (entity: string, rows: unknown[]) => Promise<Response> = async () => new Response();
   let pushDevice = '';
+  let pullAs: () => Promise<any> = async () => ({});
   let cashier = { email: '', password: '', id: '' };
 
   const portal = (t: string, method: string, path: string, body?: unknown) =>
@@ -1407,6 +1408,8 @@ describe('Cổng chủ shop /portal', () => {
         body: JSON.stringify({ entity, rows }),
       });
     pushAs = push;
+    pullAs = () =>
+      fetch(base + '/sync/pull?after=0', { headers: { authorization: `Bearer ${license}`, 'x-device-id': device } }).then((x) => x.json());
     pushDevice = device;
     const meta = (id: string, at: string) => ({ id, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: device });
     // 2026-09-30T17:30Z = 00:30 ngày 1/10 giờ VN
@@ -1609,6 +1612,40 @@ describe('Cổng chủ shop /portal', () => {
 
     assert.equal((await portal(owner.token, 'POST', '/portal/networks', { ip: '::ffff:127.0.0.1' })).status, 201);
     assert.equal((await login()).status, 200);
+  });
+
+  test('phiếu thu chi thu ngân lập: chủ shop thấy ở cổng, duyệt / từ chối → máy POS kéo về bản đã duyệt', async () => {
+    const at = new Date().toISOString();
+    const entry = (id: string, extra: Record<string, unknown>) => ({
+      id, created_at: at, updated_at: at, deleted_at: null, version: 1, device_id: pushDevice,
+      type: 'expense', amount: 80000, category: 'Mua đá', method: 'cash', note: null, occurred_at: at, staff_id: 's1',
+      status: 'pending', requested_by: 'Lan', reviewed_by: null, reviewed_at: null, review_note: null, ...extra,
+    });
+    const e1 = randomUUID();
+    const e2 = randomUUID();
+    const e3 = randomUUID();
+    await pushAs('cash_entries', [entry(e1, {}), entry(e2, { type: 'income', amount: 30000 }), entry(e3, { status: 'approved', requested_by: null })]);
+
+    const list = (await portal(owner.token, 'GET', '/portal/cash-entries')).body;
+    assert.deepEqual(list.pending.map((e: any) => e.id).sort(), [e1, e2].sort(), 'chỉ phiếu chờ duyệt');
+    assert.equal(list.pending.find((e: any) => e.id === e1).requestedBy, 'Lan');
+    assert.equal((await portal(otherToken, 'GET', '/portal/cash-entries')).body.pending.length, 0, 'shop khác không thấy');
+    assert.equal((await portal(otherToken, 'POST', `/portal/cash-entries/${e1}/review`, { approve: true })).status, 404);
+
+    assert.equal((await portal(owner.token, 'POST', `/portal/cash-entries/${e1}/review`, { approve: true })).status, 200);
+    assert.equal((await portal(owner.token, 'POST', `/portal/cash-entries/${e1}/review`, { approve: true })).status, 409, 'duyệt rồi');
+    assert.equal((await portal(owner.token, 'POST', `/portal/cash-entries/${e2}/review`, { approve: false })).status, 400, 'từ chối phải có lý do');
+    assert.equal((await portal(owner.token, 'POST', `/portal/cash-entries/${e2}/review`, { approve: false, note: 'Không có hoá đơn' })).status, 200);
+
+    const after = (await portal(owner.token, 'GET', '/portal/cash-entries')).body;
+    assert.equal(after.pending.length, 0);
+    assert.deepEqual(after.reviewed.map((e: any) => [e.id, e.status]).sort(), [[e1, 'approved'], [e2, 'rejected']].sort());
+
+    // Máy POS (cả máy đã đẩy phiếu) kéo về bản do cổng ghi: version tăng, máy áp đè bản cũ
+    const pulled = (await pullAs()).rows.filter((r: any) => r.entity === 'cash_entries' && [e1, e2].includes(r.data.id));
+    const byId = Object.fromEntries(pulled.map((r: any) => [r.data.id, r.data]));
+    assert.deepEqual([byId[e1].status, byId[e1].version, byId[e1].device_id, byId[e1].reviewed_by], ['approved', 2, 'portal', 'Anh Minh']);
+    assert.deepEqual([byId[e2].status, byId[e2].review_note], ['rejected', 'Không có hoá đơn']);
   });
 });
 

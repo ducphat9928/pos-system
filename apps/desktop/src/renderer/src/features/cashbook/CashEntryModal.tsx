@@ -44,7 +44,7 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
     if (!ok) return;
     setSaving(true);
     try {
-      await window.pos.cashbook.create({
+      const saved = await window.pos.cashbook.create({
         type,
         amount,
         category,
@@ -52,7 +52,9 @@ export function CashEntryModal({ type, onClose, onSaved }: Props) {
         note,
         occurredAt: occurredAt ? new Date(occurredAt).toISOString() : null,
       });
-      toast.success(isIncome ? 'Đã lập phiếu thu' : 'Đã lập phiếu chi', `${category} · ${amount.toLocaleString('vi-VN')} ₫`);
+      const detail = `${category} · ${amount.toLocaleString('vi-VN')} ₫`;
+      if (saved.status === 'pending') toast.success('Đã gửi phiếu, chờ chủ cửa hàng duyệt', `${detail} — chỉ tính vào sổ khi được duyệt`);
+      else toast.success(isIncome ? 'Đã lập phiếu thu' : 'Đã lập phiếu chi', detail);
       onSaved();
     } catch (e) {
       const msg = (e as Error).message;

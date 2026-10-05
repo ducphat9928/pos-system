@@ -174,3 +174,16 @@ export async function addNetwork(ip: string, label: string) {
 export async function removeNetwork(id: string) {
   return payrollCall(`/portal/networks/${encodeURIComponent(id)}`, 'DELETE', undefined);
 }
+
+// ---------- Duyệt phiếu thu chi thu ngân lập ----------
+
+export async function reviewCashEntry(id: string, approve: boolean, note?: string) {
+  try {
+    await portalBackend(`/portal/cash-entries/${encodeURIComponent(id)}/review`, { method: 'POST', body: { approve, note } });
+    revalidatePath('/portal/cashbook');
+    return { ok: true as const };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false as const, error: e.ok ? 'Lỗi' : e.error };
+  }
+}

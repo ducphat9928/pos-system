@@ -9,6 +9,7 @@
  * - GET/POST /portal/staff, POST /portal/staff/:id/reset-password, POST /portal/staff/:id/active
  *   chủ shop tạo / cấp lại mật khẩu / khoá tài khoản thu ngân (chỉ đăng nhập app bán hàng)
  * - GET/POST /portal/networks, DELETE /portal/networks/:id   mạng của cửa hàng (thu ngân chỉ đăng nhập ở các mạng này)
+ * - GET /portal/cash-entries, POST /portal/cash-entries/:id/review   duyệt / từ chối phiếu thu chi thu ngân lập
  *
  * Admin: GET/POST /admin/tenants/:id/owners, POST /admin/owners/:id/reset-password, POST /admin/owners/:id/active
  */
@@ -24,6 +25,7 @@ import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
 import { audit } from './audit.js';
 import { networkKey } from '../license/network.js';
+import { notifyTenant } from '../realtime/notify.js';
 import { assertStaffLimit } from './payroll.js';
 
 export const portalRouter = Router();
@@ -391,6 +393,66 @@ portalRouter.delete(
     const id = z.uuid().parse(req.params['id']);
     const r = await withTenant(req.owner!.tenantId, (db) => db.query('DELETE FROM tenant_networks WHERE id = $1 AND tenant_id = $2', [id, req.owner!.tenantId]));
     if (!r.rowCount) throw notFound('Không tìm thấy mạng');
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- Phiếu thu chi thu ngân lập: chủ shop duyệt (dữ liệu đồng bộ cash_entries trên cloud) ----------
+
+const CASH_ENTRY_FIELDS = `id, data->>'type' AS type, (data->>'amount')::bigint AS amount, data->>'category' AS category,
+  data->>'method' AS method, data->>'note' AS note, data->>'occurred_at' AS "occurredAt", data->>'requested_by' AS "requestedBy",
+  data->>'status' AS status, data->>'reviewed_by' AS "reviewedBy", data->>'reviewed_at' AS "reviewedAt", data->>'review_note' AS "reviewNote"`;
+
+portalRouter.get(
+  '/cash-entries',
+  route(async (req, res) => {
+    const t = req.owner!.tenantId;
+    const out = await withTenant(t, async (db) => {
+      const base = `SELECT ${CASH_ENTRY_FIELDS} FROM sync_records WHERE tenant_id = $1 AND entity = 'cash_entries' AND deleted_at IS NULL`;
+      const pending = await db.query(`${base} AND data->>'status' = 'pending' ORDER BY data->>'occurred_at' DESC LIMIT 200`, [t]);
+      const reviewed = await db.query(`${base} AND data->>'reviewed_at' IS NOT NULL ORDER BY data->>'reviewed_at' DESC LIMIT 30`, [t]);
+      return { pending: pending.rows, reviewed: reviewed.rows };
+    });
+    res.json(out);
+  }),
+);
+
+portalRouter.post(
+  '/cash-entries/:id/review',
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const b = z.object({ approve: z.boolean(), note: z.string().trim().max(200).optional() }).parse(req.body);
+    if (!b.approve && !b.note) throw new HttpError(400, 'Nhập lý do từ chối để thu ngân biết');
+    const t = req.owner!.tenantId;
+    const owner = await pool.query<{ name: string }>('SELECT name FROM tenant_users WHERE id = $1', [req.owner!.sub]);
+    await withTenant(t, async (db) => {
+      const cur = await db.query<{ data: Record<string, unknown>; version: number }>(
+        "SELECT data, version FROM sync_records WHERE tenant_id = $1 AND entity = 'cash_entries' AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+        [t, id],
+      );
+      const row = cur.rows[0];
+      if (!row) throw notFound('Không tìm thấy phiếu');
+      if (row.data['status'] !== 'pending') throw new HttpError(409, 'Phiếu không còn chờ duyệt (đã được duyệt / từ chối trên máy bán hàng?)');
+      // Ghi như một máy "portal": bản mới hơn (updated_at, version) → máy POS kéo về ghi đè
+      const now = new Date().toISOString();
+      const version = row.version + 1;
+      const data = {
+        ...row.data,
+        status: b.approve ? 'approved' : 'rejected',
+        reviewed_by: owner.rows[0]?.name ?? 'Chủ cửa hàng',
+        reviewed_at: now,
+        review_note: b.note || null,
+        updated_at: now,
+        version,
+        device_id: 'portal',
+      };
+      await db.query(
+        `UPDATE sync_records SET data = $3, updated_at = $4, version = $5, device_id = 'portal', seq = nextval('sync_seq'), received_at = now()
+         WHERE tenant_id = $1 AND entity = 'cash_entries' AND id = $2`,
+        [t, id, JSON.stringify(data), now, version],
+      );
+      await notifyTenant(db, t, 'sync');
+    });
     res.json({ ok: true });
   }),
 );

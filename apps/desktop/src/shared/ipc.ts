@@ -1,5 +1,6 @@
 import type {
   CashEntry,
+  CashEntryStatus,
   CashEntryType,
   CashMethod,
   Category,
@@ -206,6 +207,7 @@ export interface CashbookQuery {
   from?: ISODateString;
   to?: ISODateString;
   type?: CashEntryType;
+  status?: CashEntryStatus;
 }
 
 /** Tổng hợp thu chi trong kỳ: tiền bán hàng (từ payments) + phiếu nhập tay. */
@@ -218,6 +220,8 @@ export interface CashbookSummary {
   net: VND;
   /** Riêng tiền mặt: dùng đối chiếu két cuối ngày. */
   cashNet: VND;
+  /** Phiếu thu ngân lập đang chờ chủ shop duyệt (mọi ngày, không tính vào các số trên). */
+  pending: number;
 }
 
 export interface ExportResult {
@@ -774,8 +778,10 @@ export interface PosApi {
   cashbook: {
     list(query?: CashbookQuery): Promise<CashEntry[]>;
     create(input: CashEntryInput): Promise<CashEntry>;
-    /** Xoá mềm phiếu nhập nhầm. */
+    /** Xoá mềm phiếu nhập nhầm (thu ngân: chỉ phiếu chưa duyệt). */
     remove(id: ID): Promise<void>;
+    /** Chủ shop duyệt / từ chối phiếu thu ngân lập; từ chối phải có lý do. */
+    review(id: ID, approve: boolean, note?: string | null): Promise<CashEntry>;
     summary(from?: ISODateString, to?: ISODateString): Promise<CashbookSummary>;
   };
   sync: {
@@ -917,7 +923,7 @@ export const IPC_CHANNELS = {
   qr: ['state', 'refresh', 'tableQr', 'printTables', 'accept', 'reject'],
   tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest'],
   settings: ['get', 'update'],
-  cashbook: ['list', 'create', 'remove', 'summary'],
+  cashbook: ['list', 'create', 'remove', 'review', 'summary'],
   sync: ['status', 'now'],
   bank: ['status', 'poke'],
   license: ['get', 'activate', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],

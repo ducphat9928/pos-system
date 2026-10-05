@@ -269,7 +269,7 @@ export async function exportExcel(): Promise<ExportResult> {
       { header: 'Ghi chú', key: 'note', width: 30 },
     ],
     all<Record<string, unknown> & { type: string; method: string; amount: number; occurred_at: string }>(
-      `SELECT * FROM cash_entries WHERE deleted_at IS NULL ORDER BY occurred_at DESC`,
+      `SELECT * FROM cash_entries WHERE deleted_at IS NULL AND status = 'approved' ORDER BY occurred_at DESC`,
     ).map((r) => ({
       ...r,
       type: r.type === 'income' ? 'Thu' : 'Chi',
