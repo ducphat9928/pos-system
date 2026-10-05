@@ -28,6 +28,7 @@ const NONE: Features = {
   qrOrder: false,
   payroll: false,
   timeBilling: false,
+  reservations: false,
 };
 
 /** Giá 6 tháng: 6 × tháng − 5%, làm tròn nghìn (đề xuất — BOOTSTRAPPED_POS_PLAN mục 2). */
@@ -61,7 +62,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     monthly: 129_000,
     description: 'Sơ đồ bàn/phòng, order tại bàn, khách quét QR gọi món, in phiếu bếp/bar, quản lý thu chi',
     limits: { maxPosDevices: 1, maxStaff: 5, maxProducts: null },
-    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, timeBilling: true },
+    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, timeBilling: true, reservations: true },
   },
   {
     code: 'fnb_pro',
@@ -70,7 +71,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     monthly: 189_000,
     description: 'Đa quầy, tiền về tự xác nhận, loa đọc tiền, chấm công & tính lương nhân viên',
     limits: { maxPosDevices: 3, maxStaff: 20, maxProducts: null },
-    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, kds: true, recipes: true, commissions: true, bankWebhook: true, tts: true, payroll: true, timeBilling: true },
+    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, kds: true, recipes: true, commissions: true, bankWebhook: true, tts: true, payroll: true, timeBilling: true, reservations: true },
   },
 ];
 

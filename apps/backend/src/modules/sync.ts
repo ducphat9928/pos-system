@@ -38,6 +38,7 @@ export const SYNC_ENTITIES = [
   'time_rates',
   'dining_tables',
   'time_sessions',
+  'reservations',
   'orders',
   'order_items',
   'payments',

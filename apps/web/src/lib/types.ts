@@ -56,7 +56,8 @@ export type PlanFeatureKey =
   | 'commissions'
   | 'qrOrder'
   | 'payroll'
-  | 'timeBilling';
+  | 'timeBilling'
+  | 'reservations';
 
 export interface Plan {
   id: string;
@@ -106,6 +107,7 @@ export const FEATURE_LABEL: Record<PlanFeatureKey, string> = {
   qrOrder: 'Khách quét QR gọi món tại bàn',
   payroll: 'Chấm công & tính lương nhân viên',
   timeBilling: 'Tính tiền theo giờ (karaoke, bida…)',
+  reservations: 'Đặt chỗ / lịch hẹn, tiền cọc',
 };
 
 export interface PosInstallation {

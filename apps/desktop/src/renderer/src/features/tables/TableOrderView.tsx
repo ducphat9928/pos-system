@@ -178,6 +178,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
             </span>
           )}
         </div>
+        {order?.note && <div className="table-order__note">{order.note}</div>}
         {order?.status === 'pending_payment' && (
           <Alert tone="warning">Bàn đang chờ chuyển khoản. Huỷ mã QR (ở màn Đơn hàng hoặc mở lại thanh toán) để gọi thêm / sửa món.</Alert>
         )}

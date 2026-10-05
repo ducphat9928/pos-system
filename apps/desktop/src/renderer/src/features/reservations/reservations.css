@@ -1,0 +1,23 @@
+.resv-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.resv-days {
+  align-items: center;
+}
+.resv-days__date {
+  width: 170px;
+  flex: none;
+}
+.resv-table td {
+  vertical-align: top;
+}
+.resv-row--closed td {
+  opacity: 0.55;
+}
+.resv-note {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--warning);
+}

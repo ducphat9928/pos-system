@@ -15,8 +15,8 @@ import {
   renameDisplayDevice,
   updateDeviceSettings,
 } from './devices';
-import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput } from '@shared/ipc';
-import { getDeviceId } from './db/database';
+import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput, type ReservationInput } from '@shared/ipc';
+import { getDeviceId, transaction } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
 import { createCustomer, searchCustomers } from './repos/customers';
@@ -40,6 +40,7 @@ import {
   updateTableItem,
 } from './repos/tables';
 import { listRates, removeRate, saveRate } from './repos/timing';
+import { cancelReservation, checkInReservation, depositForOrder, listReservations, markNoShow, saveReservation, settleDeposit } from './repos/reservations';
 import { getKitchenPrinter, printKitchenTest, printKitchenTicket, sendToKitchen, updateKitchenPrinter } from './kitchen';
 import { acceptQr, getQrState, getTableQr, printTableQrs, refreshQr, rejectQr } from './qr-orders';
 import { getSettings, updateSettings } from './repos/settings';
@@ -127,6 +128,21 @@ export function registerIpc(dbPath: string): void {
       confirmPayment,
       cancel: cancelOrder,
     },
+    reservations: {
+      list: listReservations,
+      save: (id: string | null, input: ReservationInput) => {
+        requireFeature('reservations', 'Gói hiện tại chưa có đặt chỗ / lịch hẹn');
+        return saveReservation(id, input);
+      },
+      checkIn: (id: string) => {
+        assertCanSell();
+        const s = getLicenseState();
+        return checkInReservation(id, s.status === 'active' && s.claims.features.timeBilling === true);
+      },
+      cancel: (id: string, refund: boolean) => cancelReservation(id, refund === true),
+      noShow: markNoShow,
+      depositFor: depositForOrder,
+    },
     qr: {
       state: getQrState,
       refresh: refreshQr,
@@ -179,7 +195,15 @@ export function registerIpc(dbPath: string): void {
         );
       },
       pay: (input: PayDraftInput) => {
-        const r = payDraft(input);
+        // Trừ cọc đặt chỗ (tiền mặt): khách đưa thêm phần còn lại; ghi phiếu chi để sổ quỹ không tính cọc hai lần
+        const dep = input.applyDeposit && input.payment.method === 'cash' ? depositForOrder(input.orderId) : null;
+        const r = dep
+          ? transaction(() => {
+              const res = payDraft({ ...input, payment: { method: 'cash', received: (input.payment.method === 'cash' ? input.payment.received : 0) + dep.amount } });
+              settleDeposit(dep.reservationId, res.order.code);
+              return res;
+            })
+          : payDraft(input);
         openDrawerAfterCash(r.payments.filter((p) => p.status === 'confirmed').map((p) => p.method));
         return r;
       },

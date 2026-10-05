@@ -32,6 +32,7 @@ export const planFeatures = z.object({
   qrOrder: z.boolean().default(false),
   payroll: z.boolean().default(false),
   timeBilling: z.boolean().default(false),
+  reservations: z.boolean().default(false),
 });
 
 const planInput = z.object({

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Customer } from '@pos/shared-types';
 import type { CheckoutResult, OrderDetail } from '@shared/ipc';
-import { formatVnd, Modal, Stack, useToast } from '@pos/ui';
+import { Alert, formatVnd, Modal, Stack, useToast } from '@pos/ui';
 import { CustomerPicker } from '../sales/CustomerPicker';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
 import { displayPaid } from '../../lib/display';
@@ -23,20 +23,25 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   const [received, setReceived] = useState(0);
   const [receivedError, setReceivedError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [deposit, setDeposit] = useState<{ customerName: string; amount: number } | null>(null);
+  useEffect(() => void window.pos.reservations.depositFor(detail.order.id).then(setDeposit), [detail.order.id]);
   const subtotal = detail.order.total;
   const total = subtotal - Math.min(discount, subtotal);
+  // Tiền cọc chỉ trừ khi trả tiền mặt (mã chuyển khoản luôn theo đủ tổng đơn)
+  const cashDue = Math.max(0, total - (deposit?.amount ?? 0));
 
   const pay = async () => {
     if (paying) return;
     // Bỏ trống "Khách đưa" = đưa đúng tiền; gõ ít hơn thì báo ngay dưới ô
-    if (method === 'cash' && received && received < total) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(total - received)} ₫`);
+    if (method === 'cash' && received && received < cashDue) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(cashDue - received)} ₫`);
     setPaying(true);
     try {
       const res = await window.pos.tables.pay({
         orderId: detail.order.id,
         customerId: customer?.id ?? null,
         discount: Math.min(discount, subtotal),
-        payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
+        payment: method === 'cash' ? { method: 'cash', received: received || cashDue } : { method: 'vietqr' },
+        applyDeposit: method === 'cash' && !!deposit,
       });
       // Tiền mặt xong → màn hình khách / hộp QR hiện cảm ơn (chuyển khoản: màn QR lo phần này)
       if (method === 'cash') displayPaid((await window.pos.settings.get()).shopName, res.order.total, 'cash', res.change);
@@ -54,6 +59,12 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
     <Modal title={`Thanh toán · ${detail.tableName ?? detail.order.code}`} size="sm" dismissable={false} onClose={onClose} hotkeys={{ F9: () => void pay() }}>
       <Stack gap={16}>
         <CustomerPicker customer={customer} onChange={setCustomer} />
+        {deposit && method === 'vietqr' && (
+          <Alert tone="warning">
+            {deposit.customerName} đã đặt cọc {formatVnd(deposit.amount)} ₫. Mã chuyển khoản theo đủ tổng đơn — chọn Tiền mặt để trừ cọc, hoặc hoàn cọc cho khách
+            (ghi phiếu chi ở Thu chi).
+          </Alert>
+        )}
         <PaymentPanel
           itemCount={detail.items.reduce((n, i) => n + i.qty, 0)}
           subtotal={subtotal}
@@ -75,6 +86,7 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
           paying={paying}
           disabled={detail.items.length === 0}
           onPay={() => void pay()}
+          prepaid={deposit?.amount ?? 0}
         />
       </Stack>
     </Modal>

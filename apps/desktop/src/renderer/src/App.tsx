@@ -3,6 +3,7 @@ import {
   Armchair,
   BarChart3,
   CalendarClock,
+  CalendarDays,
   LogOut,
   MonitorSmartphone,
   Package,
@@ -19,6 +20,7 @@ import { ProductsPage } from './features/products/ProductsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { SalesPage } from './features/sales/SalesPage';
 import { TablesPage } from './features/tables/TablesPage';
+import { ReservationsPage } from './features/reservations/ReservationsPage';
 import { QrDock } from './features/qr/QrDock';
 import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
@@ -31,7 +33,7 @@ import { useFeature, useIsOwner, useLicense, useShopType } from './hooks/useLice
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'tables' | 'orders' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
+type Page = 'sales' | 'tables' | 'reservations' | 'orders' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -44,6 +46,9 @@ export function App() {
   const tableMap = useFeature('tableMap');
   const qrOrder = useFeature('qrOrder');
   const payroll = useFeature('payroll');
+  const reservations = useFeature('reservations');
+  // Khách đặt chỗ tới → mở thẳng bàn đó ở sơ đồ bàn (đổi key để mở lại cùng bàn)
+  const [tableFocus, setTableFocus] = useState<{ key: number; tableId: string } | null>(null);
   const shop = useShopType();
   const isOwner = useIsOwner();
 
@@ -74,6 +79,7 @@ export function App() {
     { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
     // Gói F&B / Spa: sơ đồ bàn (Alt+7 để không đổi phím tắt quen thuộc của các trang khác)
     ...(tableMap ? [{ id: 'tables' as const, label: shop.seatLabel, icon: Armchair, shortcut: 'Alt+7' }] : []),
+    ...(reservations ? [{ id: 'reservations' as const, label: 'Đặt chỗ', icon: CalendarDays, shortcut: 'Alt+0' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
     // Thu ngân chỉ bán hàng: không sửa sản phẩm, không xem báo cáo (lãi, giá vốn), không đổi cài đặt / thiết bị
     ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' }] : []),
@@ -118,8 +124,18 @@ export function App() {
       </div>
       {tableMap && (
         <div hidden={page !== 'tables'} style={{ height: '100%' }}>
-          <TablesPage active={page === 'tables'} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
+          <TablesPage active={page === 'tables'} focus={tableFocus} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
         </div>
+      )}
+      {page === 'reservations' && reservations && (
+        <ReservationsPage
+          active
+          onOpenTable={(tableId) => {
+            if (!tableMap) return;
+            setTableFocus((f) => ({ key: (f?.key ?? 0) + 1, tableId }));
+            setPage('tables');
+          }}
+        />
       )}
       {page === 'orders' && (
         <OrdersPage key={ordersView.key} initialStatus={ordersView.status} onOrdersChanged={refreshPending} />
