@@ -45,7 +45,7 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   settings: ['get', 'update'],
-  cashbook: ['list', 'create', 'remove', 'summary'],
+  cashbook: ['list', 'create', 'remove', 'review', 'summary'],
   sync: ['status', 'now'],
   bank: ['status', 'poke'],
   reports: ['sales', 'day'],

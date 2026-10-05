@@ -4,7 +4,7 @@
  */
 import { initSqlite, exportDatabaseFile } from './shims/sqlite';
 import { getDb, getDeviceId, nowIso, openDatabase } from '../../../desktop/src/main/db/database';
-import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from '../../../desktop/src/main/repos/cashbook';
+import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers } from '../../../desktop/src/main/repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
@@ -79,7 +79,7 @@ const handlers: Handlers = {
     cancel: cancelOrder,
   },
   settings: { get: getSettings, update: updateSettings },
-  cashbook: { list: listCashEntries, create: createCashEntry, remove: removeCashEntry, summary: cashbookSummary },
+  cashbook: { list: listCashEntries, create: createCashEntry, remove: removeCashEntry, review: reviewCashEntry, summary: cashbookSummary },
   sync: { status: getSyncStatus, now: syncNow },
   bank: { status: getBankFeedStatus, poke: pokeBankFeed },
   reports: { sales: (from: string, to: string) => salesReport(from, to), day: (date: string) => dayReport(date) },

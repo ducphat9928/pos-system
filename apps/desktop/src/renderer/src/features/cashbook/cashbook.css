@@ -66,3 +66,14 @@
   background: var(--primary-soft);
   color: var(--primary-hover);
 }
+
+/* Phiếu thu ngân lập: người lập / người duyệt / lý do từ chối */
+.cash-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.cash-row--rejected td.num {
+  text-decoration: line-through;
+  opacity: 0.6;
+}

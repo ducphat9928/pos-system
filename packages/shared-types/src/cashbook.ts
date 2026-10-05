@@ -19,4 +19,14 @@ export interface CashEntry extends SyncMeta {
   /** Thời điểm phát sinh (có thể khác lúc nhập). */
   occurredAt: ISODateString;
   staffId: ID;
+  /** Phiếu thu ngân lập phải chờ chủ shop duyệt; chỉ phiếu đã duyệt tính vào sổ. */
+  status: CashEntryStatus;
+  /** Tên người lập (tài khoản đăng nhập máy); null = máy kích hoạt bằng mã. */
+  requestedBy: string | null;
+  reviewedBy: string | null;
+  reviewedAt: ISODateString | null;
+  /** Lý do từ chối / ghi chú khi duyệt. */
+  reviewNote: string | null;
 }
+
+export type CashEntryStatus = 'approved' | 'pending' | 'rejected';

@@ -224,4 +224,13 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE order_items ADD COLUMN note TEXT;
   ALTER TABLE order_items ADD COLUMN kitchen_sent_at TEXT;
   `,
+
+  // 10 — phiếu thu chi của thu ngân chờ chủ shop duyệt; phiếu cũ / chủ shop lập = đã duyệt
+  `
+  ALTER TABLE cash_entries ADD COLUMN status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('approved', 'pending', 'rejected'));
+  ALTER TABLE cash_entries ADD COLUMN requested_by TEXT;
+  ALTER TABLE cash_entries ADD COLUMN reviewed_by TEXT;
+  ALTER TABLE cash_entries ADD COLUMN reviewed_at TEXT;
+  ALTER TABLE cash_entries ADD COLUMN review_note TEXT;
+  `,
 ];

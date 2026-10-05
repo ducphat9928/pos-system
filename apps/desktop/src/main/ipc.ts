@@ -17,7 +17,7 @@ import {
 } from './devices';
 import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate } from '@shared/ipc';
 import { getDeviceId } from './db/database';
-import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry } from './repos/cashbook';
+import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
 import { createCategory, listCategories } from './repos/categories';
 import { createCustomer, searchCustomers } from './repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from './repos/orders';
@@ -189,6 +189,7 @@ export function registerIpc(dbPath: string): void {
       list: listCashEntries,
       create: createCashEntry,
       remove: removeCashEntry,
+      review: reviewCashEntry,
       summary: cashbookSummary,
     },
     sync: {
