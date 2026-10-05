@@ -164,3 +164,13 @@ export async function reportIncident(input: IncidentInput): Promise<{ ok: true; 
     return e.ok ? { ok: false, error: 'Lỗi' } : { ok: false, error: e.error, fields: e.fields };
   }
 }
+
+// ---------- Mạng cửa hàng: thu ngân chỉ đăng nhập ở các mạng này ----------
+
+export async function addNetwork(ip: string, label: string) {
+  return payrollCall<{ id: string; ip: string }>('/portal/networks', 'POST', { ip, label: label || undefined });
+}
+
+export async function removeNetwork(id: string) {
+  return payrollCall(`/portal/networks/${encodeURIComponent(id)}`, 'DELETE', undefined);
+}

@@ -8,6 +8,7 @@
  *
  * - GET/POST /portal/staff, POST /portal/staff/:id/reset-password, POST /portal/staff/:id/active
  *   chủ shop tạo / cấp lại mật khẩu / khoá tài khoản thu ngân (chỉ đăng nhập app bán hàng)
+ * - GET/POST /portal/networks, DELETE /portal/networks/:id   mạng của cửa hàng (thu ngân chỉ đăng nhập ở các mạng này)
  *
  * Admin: GET/POST /admin/tenants/:id/owners, POST /admin/owners/:id/reset-password, POST /admin/owners/:id/active
  */
@@ -22,6 +23,7 @@ import { pool, withAdmin, withTenant } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
 import { audit } from './audit.js';
+import { networkKey } from '../license/network.js';
 import { assertStaffLimit } from './payroll.js';
 
 export const portalRouter = Router();
@@ -348,6 +350,47 @@ portalRouter.post(
       if (!cur.rows[0]?.is_active) await withTenant(req.owner!.tenantId, (db) => assertStaffLimit(db, req.owner!.tenantId, 'cashiers'));
     }
     await pool.query('UPDATE tenant_users SET is_active = $2 WHERE id = $1', [id, active]);
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- Mạng của cửa hàng: thu ngân chỉ đăng nhập ở các mạng này (license/network.ts) ----------
+
+portalRouter.get(
+  '/networks',
+  route(async (req, res) => {
+    const r = await withTenant(req.owner!.tenantId, (db) =>
+      db.query('SELECT id, ip, label, source, created_at AS "createdAt" FROM tenant_networks WHERE tenant_id = $1 ORDER BY created_at', [req.owner!.tenantId]),
+    );
+    res.json(r.rows);
+  }),
+);
+
+portalRouter.post(
+  '/networks',
+  route(async (req, res) => {
+    // ip: web gửi IP trình duyệt của chủ shop ("thêm mạng đang dùng") hoặc chủ shop gõ IP thu ngân bị chặn báo
+    const b = z.object({ ip: z.string().trim().max(64), label: z.string().trim().max(60).optional() }).parse(req.body);
+    const key = networkKey(b.ip);
+    if (!key) throw new HttpError(400, 'Địa chỉ IP không hợp lệ (vd 113.161.10.25)');
+    const r = await withTenant(req.owner!.tenantId, (db) =>
+      db.query<{ id: string }>(
+        `INSERT INTO tenant_networks (tenant_id, ip, label, source) VALUES ($1, $2, $3, 'portal')
+         ON CONFLICT (tenant_id, ip) DO NOTHING RETURNING id`,
+        [req.owner!.tenantId, key, b.label || null],
+      ),
+    );
+    if (!r.rowCount) throw new HttpError(409, 'Mạng này đã có trong danh sách');
+    res.status(201).json({ id: r.rows[0]!.id, ip: key });
+  }),
+);
+
+portalRouter.delete(
+  '/networks/:id',
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const r = await withTenant(req.owner!.tenantId, (db) => db.query('DELETE FROM tenant_networks WHERE id = $1 AND tenant_id = $2', [id, req.owner!.tenantId]));
+    if (!r.rowCount) throw notFound('Không tìm thấy mạng');
     res.json({ ok: true });
   }),
 );

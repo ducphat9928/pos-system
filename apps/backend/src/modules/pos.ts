@@ -12,6 +12,7 @@ import { getShopWebhook, listPosBankEvents } from '../bank/shop.js';
 import { billingBank, createSubscriptionInvoice, openSubscriptionInvoice, paymentInfo } from '../billing/service.js';
 import { pool, withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
+import { assertCashierNetwork, rememberFirstNetwork } from '../license/network.js';
 import { activeInstallations, buildLicensePayload, ensureTrialSubscription, hashCode } from '../license/service.js';
 import { signLicense, verifyLicense } from '../license/token.js';
 import { verifyPassword } from '../auth/password.js';
@@ -131,6 +132,7 @@ posRouter.post(
       }
 
       const installationId = await activateInstallation(db, tenantId, body);
+      await rememberFirstNetwork(db, tenantId, req.ip);
 
       await db.query('UPDATE activation_codes SET used_at = now(), used_by_installation = $2 WHERE id = $1', [code.id, installationId]);
       await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('pos.activate', 'pos_installation', $1, $2)", [
@@ -154,14 +156,20 @@ export interface PosUser {
   mustChangePassword: boolean;
 }
 
-/** Kích hoạt máy cho tài khoản shop đã xác thực (mật khẩu hoặc Zalo) → license + người dùng. */
+/**
+ * Kích hoạt máy cho tài khoản shop đã xác thực (mật khẩu hoặc Zalo) → license + người dùng.
+ * `ip`: IP công cộng của máy — thu ngân phải ở mạng của cửa hàng; chủ shop đăng nhập lần đầu thì lưu mạng này.
+ */
 export async function loginDevice(
   user: { id: string; tenant_id: string; name: string; email: string; role: 'owner' | 'cashier'; must_change_password: boolean },
   device: z.infer<typeof refreshSchema>,
   via: 'password' | 'zalo',
+  ip: string | undefined,
 ): Promise<LicenseResponse & { user: PosUser }> {
   const out = await withTenant(user.tenant_id, async (db) => {
+    if (user.role === 'cashier') await assertCashierNetwork(db, user.tenant_id, ip);
     const installationId = await activateInstallation(db, user.tenant_id, device, user.id);
+    if (user.role === 'owner') await rememberFirstNetwork(db, user.tenant_id, ip);
     await db.query("INSERT INTO audit_logs (action, entity, entity_id, data) VALUES ('pos.login', 'pos_installation', $1, $2)", [
       installationId,
       JSON.stringify({ userId: user.id, deviceId: device.deviceId, via }),
@@ -192,7 +200,7 @@ posRouter.post(
     }
     loginFailures.delete(key);
     const { email: _e, password: _p, ...device } = body;
-    res.json(await loginDevice(u, device, 'password'));
+    res.json(await loginDevice(u, device, 'password', req.ip));
   }),
 );
 
