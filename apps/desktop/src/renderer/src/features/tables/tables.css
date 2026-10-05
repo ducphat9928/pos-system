@@ -369,3 +369,16 @@
 .rate-window .ui-input-wrap {
   max-width: 120px;
 }
+.table-card__resv {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.table-card__resv--late {
+  color: var(--danger);
+}
+.table-order__note {
+  margin-top: -6px;
+  font-size: 13px;
+  color: var(--primary);
+}

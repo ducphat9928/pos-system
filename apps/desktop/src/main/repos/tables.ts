@@ -19,6 +19,7 @@ import {
   sessionCharge,
 } from './timing';
 import { hourlyPriceAt, type TimeSession } from '@pos/shared-types';
+import { upcomingByTable } from './reservations';
 
 /**
  * Bàn / phòng và đơn gọi tại bàn (bước I1).
@@ -109,6 +110,7 @@ export function listTables(): TableView[] {
   }[];
   // Cùng bàn có hai đơn mở (hai máy mở cùng lúc khi mất mạng) → hiện đơn mới nhất
   const byTable = new Map(orders.map((o) => [o.table_id, o]));
+  const booked = upcomingByTable();
   return tables
     .map((t) => {
       const o = byTable.get(t.id);
@@ -116,6 +118,10 @@ export function listTables(): TableView[] {
       return {
         ...t,
         timer: s && s.orderId === o?.id ? timerView(s) : null,
+        reservation: (() => {
+          const r = booked.get(t.id);
+          return r ? { id: r.id, customerName: r.customerName, startAt: r.startAt, partySize: r.partySize, late: r.late } : null;
+        })(),
         order: o
           ? {
               id: o.id,
@@ -236,7 +242,7 @@ function insertItem(orderId: ID, p: { id: ID; name: string; warrantyMonths: numb
 }
 
 /** Mở đơn draft cho bàn trống (gọi trong transaction). */
-function createDraftOrder(tableId: ID): ID {
+export function createDraftOrder(tableId: ID): ID {
   const m = newSyncMeta();
   getDb()
     .prepare(

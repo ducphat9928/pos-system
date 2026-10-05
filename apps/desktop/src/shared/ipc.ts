@@ -18,6 +18,7 @@ import type {
   ProductBatch,
   ProductSerial,
   SerialStatus,
+  Reservation,
   StockMovement,
   TimeRate,
   TrackingMode,
@@ -576,6 +577,21 @@ export interface TableView extends DiningTable {
     openedAt: ISODateString;
   } | null;
   timer: TimerView | null;
+  /** Lịch đặt sắp tới (trong 2 giờ tới hoặc đang trễ) của bàn. */
+  reservation: { id: ID; customerName: string; startAt: ISODateString; partySize: number; late: boolean } | null;
+}
+
+// ---------- Đặt chỗ / lịch hẹn ----------
+
+export type ReservationInput = Pick<
+  Reservation,
+  'customerName' | 'phone' | 'tableId' | 'staffName' | 'service' | 'startAt' | 'durationMinutes' | 'partySize' | 'deposit' | 'depositMethod' | 'note'
+>;
+
+export interface ReservationView extends Reservation {
+  tableName: string | null;
+  /** Quá giờ hẹn mà khách chưa tới. */
+  late: boolean;
 }
 
 export interface TableItemInput {
@@ -598,6 +614,8 @@ export interface PayDraftInput {
   discount: VND;
   note?: string | null;
   payment: CheckoutPayment;
+  /** Trừ tiền cọc đặt chỗ (chỉ khi trả tiền mặt): payment.received là tiền khách đưa thêm. */
+  applyDeposit?: boolean;
 }
 
 /** Máy in bếp / bar — theo từng máy POS (không đồng bộ). */
@@ -794,6 +812,20 @@ export interface PosApi {
     /** Dừng giờ: tiền giờ thành một dòng của đơn. null = dưới 1 phút và đơn không còn gì (bàn trống lại). */
     stopTimer(tableId: ID): Promise<OrderDetail | null>;
   };
+  reservations: {
+    /** Lịch trong khoảng [from, to). */
+    list(from: ISODateString, to: ISODateString): Promise<ReservationView[]>;
+    /** id = null → đặt mới (tiền cọc ghi phiếu thu). */
+    save(id: ID | null, input: ReservationInput): Promise<ReservationView>;
+    /** Khách tới: mở đơn ở bàn đã xếp (phòng tính giờ thì bắt đầu giờ). */
+    checkIn(id: ID): Promise<ReservationView>;
+    /** Huỷ lịch; refund = hoàn cọc (phiếu chi). */
+    cancel(id: ID, refund: boolean): Promise<ReservationView>;
+    /** Khách không tới — giữ cọc. */
+    noShow(id: ID): Promise<ReservationView>;
+    /** Cọc chưa trừ của đơn (thanh toán tiền mặt thì trừ). */
+    depositFor(orderId: ID): Promise<{ reservationId: ID; customerName: string; amount: VND } | null>;
+  };
   qr: {
     state(): Promise<QrFeedState>;
     /** Hỏi máy chủ ngay. */
@@ -955,6 +987,7 @@ export const IPC_CHANNELS = {
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
+  reservations: ['list', 'save', 'checkIn', 'cancel', 'noShow', 'depositFor'],
   qr: ['state', 'refresh', 'tableQr', 'printTables', 'accept', 'reject'],
   tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest', 'rates', 'saveRate', 'removeRate', 'timer', 'startTimer', 'pauseTimer', 'resumeTimer', 'stopTimer'],
   settings: ['get', 'update'],

@@ -263,4 +263,28 @@ export const MIGRATIONS: string[] = [
 
   ALTER TABLE order_items ADD COLUMN time_session_id TEXT;
   `,
+
+  // 12 — đặt chỗ / lịch hẹn: giữ bàn / phòng / ghế, nhân viên làm, tiền cọc (phiếu thu ở sổ thu chi).
+  // Khách tới → mở đơn ở bàn (order_id); thanh toán tiền mặt thì trừ cọc (deposit_settled).
+  `
+  CREATE TABLE reservations (${SYNC_COLUMNS},
+    customer_id      TEXT REFERENCES customers(id),
+    customer_name    TEXT NOT NULL,
+    phone            TEXT,
+    table_id         TEXT REFERENCES dining_tables(id),
+    staff_name       TEXT,
+    service          TEXT,
+    start_at         TEXT NOT NULL,
+    duration_minutes INTEGER NOT NULL DEFAULT 60,
+    party_size       INTEGER NOT NULL DEFAULT 1,
+    deposit          INTEGER NOT NULL DEFAULT 0,
+    deposit_method   TEXT CHECK (deposit_method IN ('cash', 'bank')),
+    deposit_settled  INTEGER NOT NULL DEFAULT 0,
+    note             TEXT,
+    status           TEXT NOT NULL DEFAULT 'booked' CHECK (status IN ('booked', 'arrived', 'cancelled', 'no_show')),
+    order_id         TEXT REFERENCES orders(id)
+  );
+  CREATE INDEX reservations_start_idx ON reservations(start_at);
+  CREATE INDEX reservations_order_idx ON reservations(order_id) WHERE order_id IS NOT NULL;
+  `,
 ];

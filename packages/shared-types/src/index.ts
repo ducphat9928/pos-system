@@ -17,3 +17,4 @@ export * from './payroll.js';
 export * from './incidents.js';
 export * from './phone.js';
 export * from './time-billing.js';
+export * from './reservations.js';

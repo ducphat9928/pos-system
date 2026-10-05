@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Armchair, Clock, Pause, Settings2, Timer } from 'lucide-react';
+import { Armchair, CalendarClock, Clock, Pause, Settings2, Timer } from 'lucide-react';
 import { formatMinutes } from '@pos/shared-types';
 import type { TableView } from '@shared/ipc';
 import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
@@ -15,12 +15,14 @@ const POLL_MS = 5_000;
 
 interface Props {
   active: boolean;
+  /** Mở thẳng một bàn (khách đặt chỗ vừa tới). */
+  focus?: { key: number; tableId: string } | null;
   onOrdersChanged: () => void;
   onOpenSettings: () => void;
 }
 
 /** Sơ đồ bàn (bước I1): bấm bàn để gọi món / thanh toán. Dữ liệu lấy lại định kỳ (máy khác có thể vừa gọi món). */
-export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
+export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: Props) {
   const seat = useShopType().seatLabel.toLowerCase(); // "bàn" / "ghế" theo loại hình cửa hàng
   const [tables, setTables] = useState<TableView[] | null>(null);
   const [area, setArea] = useState<string>('__all');
@@ -33,6 +35,12 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
   const qrByTable = useMemo(() => new Set(qr.requests.map((r) => r.tableId)), [qr.requests]);
 
   const load = useCallback(() => void window.pos.tables.list().then(setTables), []);
+
+  useEffect(() => {
+    if (!focus) return;
+    load();
+    setOpenId(focus.tableId);
+  }, [focus, load]);
 
   useEffect(() => {
     if (!active || openId) return;
@@ -122,6 +130,13 @@ export function TablesPage({ active, onOrdersChanged, onOpenSettings }: Props) {
               >
                 <span className="table-card__name">{t.name}</span>
                 {qrByTable.has(t.id) && <span className="table-card__qr">Gọi món QR</span>}
+                {t.reservation && (
+                  <span className={cx('table-card__resv', t.reservation.late && 'table-card__resv--late')}>
+                    <CalendarClock size={12} /> {t.reservation.late ? 'Trễ · ' : 'Đặt '}
+                    {new Date(t.reservation.startAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · {t.reservation.customerName}
+                    {t.reservation.partySize > 1 ? ` (${t.reservation.partySize})` : ''}
+                  </span>
+                )}
                 {t.order ? (
                   <>
                     <span className="table-card__total">{formatVnd(t.order.total + (t.timer?.amount ?? 0))} ₫</span>

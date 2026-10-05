@@ -238,6 +238,11 @@ describe('Gói cước', () => {
       ['retail_basic', 'retail_pro', 'fnb_basic', 'fnb_pro'].map((c) => r.body.find((p: any) => p.code === c).features.timeBilling === true),
       [false, false, true, true],
     );
+    // Đặt chỗ / lịch hẹn cũng chỉ ở gói F&B / Spa
+    assert.deepEqual(
+      ['retail_basic', 'retail_pro', 'fnb_basic', 'fnb_pro'].map((c) => r.body.find((p: any) => p.code === c).features.reservations === true),
+      [false, false, true, true],
+    );
   });
 
   test('gói sai cấu trúc tính năng → 400', async () => {
@@ -1223,6 +1228,17 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
     assert.equal(pulled.find((x: any) => x.entity === 'time_sessions')?.data.rate_id, 'rate1');
     assert.equal(pulled.find((x: any) => x.entity === 'time_rates')?.data.price_per_hour, 120000);
+  });
+
+  test('lịch đặt chỗ (reservations) đồng bộ được giữa các máy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const r = await call(a, 'POST', '/sync/push', {
+      entity: 'reservations',
+      rows: [row(a, 'resv1', { customer_name: 'Anh Nam', table_id: 'tb1', start_at: new Date().toISOString(), duration_minutes: 120, status: 'booked', deposit: 200000 })],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
+    assert.equal(pulled.find((x: any) => x.entity === 'reservations')?.data.customer_name, 'Anh Nam');
   });
 
   test('ảnh sản phẩm: tải lên theo mã băm, máy khác cùng shop tải về, shop khác không thấy', async () => {

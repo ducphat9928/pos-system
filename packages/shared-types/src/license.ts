@@ -29,6 +29,8 @@ export interface PlanFeatures {
   payroll: boolean;
   /** Tính tiền theo giờ cho bàn / phòng (karaoke, bida, phòng game, spa). */
   timeBilling: boolean;
+  /** Đặt chỗ / lịch hẹn: giữ bàn / phòng / ghế, nhân viên làm, tiền cọc. */
+  reservations: boolean;
 }
 
 /**

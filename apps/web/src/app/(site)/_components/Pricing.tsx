@@ -18,6 +18,7 @@ const FEATURE_TEXT: Record<string, string> = {
   qrOrder: 'Khách quét QR tại bàn tự gọi món',
   payroll: 'Chấm công, tính lương nhân viên',
   timeBilling: 'Tính tiền theo giờ (karaoke, bida, phòng game)',
+  reservations: 'Đặt bàn / phòng, lịch hẹn nail – spa, tiền cọc',
 };
 
 const price = (p: PublicPlan, c: Cycle) => (c === 'monthly' ? p.priceMonthly : c === 'semiannual' ? p.priceSemiannual : p.priceYearly);

@@ -43,6 +43,7 @@ const NO_FEATURES: PlanFeatures = {
   qrOrder: false,
   payroll: false,
   timeBilling: false,
+  reservations: false,
 };
 
 /** Tạo gói dùng thử nếu shop chưa có gói hiệu lực. Gọi trong transaction. */

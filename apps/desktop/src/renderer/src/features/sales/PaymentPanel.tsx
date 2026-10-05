@@ -21,6 +21,8 @@ interface Props {
   paying: boolean;
   disabled: boolean;
   onPay: () => void;
+  /** Tiền cọc đặt chỗ — trừ vào số khách phải đưa khi trả tiền mặt. */
+  prepaid?: number;
 }
 
 /** Gợi ý tiền khách đưa: đúng tiền, rồi làm tròn lên 50k / 100k / 500k / 1tr. */
@@ -45,11 +47,15 @@ export function PaymentPanel({
   paying,
   disabled,
   onPay,
+  prepaid = 0,
 }: Props) {
   const discount = Math.min(orderDiscount, subtotal);
   const total = subtotal - discount;
-  const paidWith = received || total;
-  const change = paidWith - total;
+  // Trả tiền mặt: trừ cọc (cọc lớn hơn tổng đơn → khách đưa 0, phần dư trả lại ở "Tiền thừa")
+  const deposit = method === 'cash' ? prepaid : 0;
+  const due = Math.max(0, total - deposit);
+  const paidWith = received || due;
+  const change = paidWith + deposit - total;
 
   return (
     <div className="pay-panel">
@@ -64,11 +70,17 @@ export function PaymentPanel({
             <MoneyInput size="sm" value={orderDiscount} onChange={onOrderDiscountChange} invalid={orderDiscount > subtotal} />
           </div>
         </div>
+        {deposit > 0 && (
+          <div className="pay-row">
+            <span className="muted">Đã đặt cọc</span>
+            <span>−{formatVnd(deposit)}</span>
+          </div>
+        )}
       </div>
 
       <div className="pay-total">
         <span>Khách cần trả</span>
-        <strong>{formatVnd(total)} ₫</strong>
+        <strong>{formatVnd(method === 'cash' ? due : total)} ₫</strong>
       </div>
 
       <Segmented
@@ -99,7 +111,7 @@ export function PaymentPanel({
           <div className="pay-row">
             <span className="muted">Khách đưa</span>
             <div style={{ width: 150 }}>
-              <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(total)} invalid={!!receivedError} />
+              <MoneyInput size="sm" value={received} onChange={onReceivedChange} placeholder={formatVnd(due)} invalid={!!receivedError} />
             </div>
           </div>
           {receivedError && (
@@ -108,7 +120,7 @@ export function PaymentPanel({
             </span>
           )}
           <div className="cash-chips">
-            {cashSuggestions(total).map((v) => (
+            {cashSuggestions(due).map((v) => (
               <button key={v} type="button" className={cx('cash-chip', received === v && 'cash-chip--on')} onClick={() => onReceivedChange(v)}>
                 {formatVnd(v)}
               </button>
