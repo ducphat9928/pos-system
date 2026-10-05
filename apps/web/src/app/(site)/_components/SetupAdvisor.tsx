@@ -97,7 +97,7 @@ export function SetupAdvisor({ plans }: { plans: PublicPlan[] }) {
         >
           Nhận báo giá thiết bị
         </a>
-        <p className="advisor__note">Thiết bị bán đứt, bảo hành theo hãng. Đã có máy tính / máy in thì dùng lại — chỉ mua phần còn thiếu.</p>
+        <p className="advisor__note">Thiết bị bán đứt, bảo hành theo hãng. Đã có sẵn máy tính, máy in, máy quét mã? Kỹ thuật hỗ trợ cài đặt, kết nối từ xa miễn phí — chỉ mua phần còn thiếu.</p>
       </div>
     </div>
   );
