@@ -140,18 +140,20 @@ const ROLE_LABEL = { owner: 'Chủ cửa hàng', cashier: 'Thu ngân' } as const
 
 /** Người đăng nhập máy này + Đăng xuất; máy kích hoạt bằng mã thì không có người đăng nhập → ẩn. */
 function UserBox() {
-  const { user, logout } = useLicense();
+  const { user, license, logout } = useLicense();
   if (!user) return null;
+  // Gói 1 tài khoản (Bán lẻ Bình dân): chủ shop kiêm thu ngân, nắm mọi quyền
+  const role = user.role === 'owner' && license && 'claims' in license && license.claims.limits.maxStaff === 0 ? 'Chủ shop · toàn quyền' : ROLE_LABEL[user.role];
   const confirmLogout = () => {
     if (confirm(`Đăng xuất ${user.name} khỏi máy này? Dữ liệu bán hàng vẫn giữ trên máy.`)) void logout();
   };
   return (
     <>
-      <div className="sidebar__user" title={`${user.name} · ${ROLE_LABEL[user.role]}`}>
+      <div className="sidebar__user" title={`${user.name} · ${role}`}>
         <UserRound size={19} />
         <div style={{ minWidth: 0 }}>
           <div className="sidebar__user-name">{user.name}</div>
-          <div className="sidebar__user-role">{ROLE_LABEL[user.role]}</div>
+          <div className="sidebar__user-role">{role}</div>
         </div>
       </div>
       <button className="sidebar__item" onClick={confirmLogout} title="Đăng xuất">

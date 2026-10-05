@@ -74,34 +74,42 @@ export function StaffManager({ staff, maxStaff, appUrl }: { staff: StaffAccount[
   // Gói giới hạn số thu ngân đang mở (maxStaff = 0 → chỉ tài khoản chủ shop)
   const activeCashiers = staff.filter((u) => u.role === 'cashier' && u.isActive).length;
   const full = activeCashiers >= maxStaff;
+  // Gói 1 tài khoản: chủ shop kiêm luôn thu ngân — không có mục tạo thu ngân
+  const solo = maxStaff <= 0 && !staff.some((u) => u.role === 'cashier');
 
   const message = issued ? `App bán hàng: ${appUrl}\n(Mở bằng Chrome → menu ⋮ → "Cài đặt ứng dụng")\nEmail: ${issued.email}\nMật khẩu tạm: ${issued.password}` : '';
 
   return (
     <Card
       title="Tài khoản"
-      description="Chủ shop và thu ngân đều đăng nhập được app bán hàng; mỗi máy đăng nhập tính vào số máy POS của gói"
+      description={
+        solo
+          ? 'Gói hiện tại dùng 1 tài khoản toàn quyền: bán hàng, thu ngân, kho, thu chi, báo cáo'
+          : 'Chủ shop và thu ngân đều đăng nhập được app bán hàng; mỗi máy đăng nhập tính vào số máy POS của gói'
+      }
       actions={
-        <Button
-          size="sm"
-          variant="primary"
-          icon={UserPlus}
-          disabled={full}
-          onClick={() => {
-            setError(null);
-            fe.setErrors({});
-            setCreating(true);
-          }}
-        >
-          Thêm thu ngân
-        </Button>
+        !solo && (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={UserPlus}
+            disabled={full}
+            onClick={() => {
+              setError(null);
+              fe.setErrors({});
+              setCreating(true);
+            }}
+          >
+            Thêm thu ngân
+          </Button>
+        )
       }
     >
       {full && (
         <Alert tone="info" className="mb">
           {maxStaff > 0
             ? `Đã đủ ${maxStaff} tài khoản thu ngân của gói hiện tại — khoá bớt tài khoản cũ hoặc nâng gói để thêm.`
-            : 'Gói hiện tại chỉ có 1 tài khoản chủ shop — nâng gói để tạo tài khoản cho nhân viên thu ngân.'}
+            : 'Một người nắm mọi quyền: đăng nhập app bán hàng để bán, thu tiền, nhập kho, lập phiếu thu chi (không cần duyệt). Cần tài khoản riêng cho nhân viên thu ngân thì nâng lên gói Nâng cao.'}
         </Alert>
       )}
       <ul className="invoice-mini">
@@ -110,7 +118,7 @@ export function StaffManager({ staff, maxStaff, appUrl }: { staff: StaffAccount[
             <span>
               <b>{u.name}</b> <span className="muted">{u.email}</span>
               <div className="muted" style={{ fontSize: 12 }}>
-                {u.role === 'owner' ? 'Chủ shop' : 'Thu ngân'} · {u.lastLoginAt ? `đăng nhập ${dateTime.format(new Date(u.lastLoginAt))}` : 'chưa đăng nhập'}
+                {u.role === 'owner' ? (solo ? 'Chủ shop · toàn quyền' : 'Chủ shop') : 'Thu ngân'} · {u.lastLoginAt ? `đăng nhập ${dateTime.format(new Date(u.lastLoginAt))}` : 'chưa đăng nhập'}
               </div>
             </span>
             <span>

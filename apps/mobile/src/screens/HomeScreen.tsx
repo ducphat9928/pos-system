@@ -79,7 +79,7 @@ export function HomeScreen({
         <div>
           <div className="m-title">{c.tenant.name}</div>
           <div className="m-muted">
-            {user ? `${user.name} · ${user.role === 'owner' ? 'Chủ shop' : 'Thu ngân'}` : 'Máy kích hoạt bằng mã'}
+            {user ? `${user.name} · ${user.role === 'owner' ? (c.limits.maxStaff === 0 ? 'Chủ shop · toàn quyền' : 'Chủ shop') : 'Thu ngân'}` : 'Máy kích hoạt bằng mã'}
             {c.terminalNo ? ` · Máy ${c.terminalNo}` : ''}
           </div>
         </div>
