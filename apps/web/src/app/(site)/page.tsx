@@ -2,7 +2,9 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BadgeCheck,
+  ChartColumn,
   Check,
+  Clock,
   Coffee,
   Cpu,
   Database,
@@ -14,6 +16,7 @@ import {
   ShoppingBasket,
   Smartphone,
   UserCheck,
+  Wallet,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -21,6 +24,16 @@ import { formatVnd } from '@pos/ui/utils';
 import { getPlans } from './_data';
 import { FeatureGrid, PageHero, Section, SectionHead, Split } from './_components/Blocks';
 import { HeroPos, MiniCard } from './_components/Mockups';
+
+/** Lý do cửa hàng nên chuyển từ sổ tay, máy tính bỏ túi sang phần mềm bán hàng. */
+const NEEDS = [
+  { icon: Clock, title: 'Tiết kiệm thời gian', text: 'Quét mã hoặc bấm món là tính tiền, in bill ngay — không cộng tay, không ghi sổ. Cuối ngày khỏi ngồi dò lại từng đơn.' },
+  { icon: Wallet, title: 'Rõ ràng thu chi', text: 'Tiền bán hàng tự vào sổ quỹ; tiền nhập hàng, điện nước, mặt bằng ghi thêm một phiếu chi. Biết ngay tiền mặt, tiền chuyển khoản còn bao nhiêu.' },
+  { icon: ChartColumn, title: 'Có báo cáo mỗi ngày', text: 'Doanh thu, lãi / lỗ, món bán chạy theo ngày, tuần, tháng — xem trên máy tính hoặc điện thoại, không cần đợi cuối tháng tổng kết.' },
+  { icon: ShoppingBasket, title: 'Nắm chắc hàng tồn', text: 'Bán tới đâu trừ kho tới đó. Biết món nào còn, món nào sắp hết để nhập kịp, không ôm hàng thừa.' },
+  { icon: QrCode, title: 'Không nhầm tiền', text: 'Máy tự tính tổng, tiền thối; mã VietQR đúng số tiền từng đơn — hết cảnh khách chuyển thiếu, thu ngân ghi nhầm.' },
+  { icon: UserCheck, title: 'Vắng mặt vẫn yên tâm', text: 'Mỗi đơn, mỗi phiếu chi đều ghi rõ nhân viên nào làm. Chủ shop ở xa vẫn xem được tình hình bán hàng.' },
+];
 
 const REASONS = [
   { icon: BadgeCheck, title: 'Không phí khởi tạo', text: 'Không tốn 1–2 triệu tiền “triển khai”. Tự cài trong 3 phút, hoặc kỹ thuật cài từ xa giúp bạn.' },
@@ -117,6 +130,14 @@ export default async function Home() {
           </div>
         </div>
       </div>
+
+      <Section tone="soft">
+        <SectionHead
+          title="Vì sao cửa hàng cần phần mềm Mở Hàng?"
+          text="Ghi sổ tay, bấm máy tính chỉ ổn khi tiệm còn vắng. Đông khách là bắt đầu sót đơn, lệch tiền, không biết lời lỗ bao nhiêu."
+        />
+        <FeatureGrid items={NEEDS} />
+      </Section>
 
       <Section>
         <SectionHead title="Vì sao chủ shop chọn chúng tôi" text="Đủ dùng cho việc bán hàng mỗi ngày — không thừa tính năng, không phí ẩn." />
