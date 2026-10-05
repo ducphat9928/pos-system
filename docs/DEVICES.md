@@ -31,7 +31,7 @@ Trên web, `/admin/devices` và `/tech/devices` chỉ quản lý **kho / bảo h
   - Tên máy in (để trống = máy in mặc định)
   - Khổ giấy 80 / 58 mm
   - Tự in sau thanh toán
-  - Số liên
+  - Số liên (1–5)
 - Đơn chờ chuyển khoản được in kèm mã VietQR.
 - Code:
   - `apps/desktop/src/main/printing.ts` (key `printer_settings`)
@@ -40,7 +40,6 @@ Trên web, `/admin/devices` và `/tech/devices` chỉ quản lý **kho / bảo h
 - Hạn chế:
   - Chưa test trên máy in nhiệt thật.
   - Không có in A4 / hoá đơn VAT.
-  - Số liên: backend cho 1–5 nhưng UI chỉ cho chọn 1–3.
 
 ### Mobile
 - **APK**: máy in Bluetooth Classic (SPP), kể cả máy in liền của Sunmi (`InnerPrinter`).
@@ -65,7 +64,6 @@ Trên web, `/admin/devices` và `/tech/devices` chỉ quản lý **kho / bảo h
 - Code:
   - `apps/desktop/src/main/devices.ts` (key `counter_devices.cashDrawer`)
   - `CashDrawerCard` trong `DevicesPage.tsx`
-- Ghi chú: dòng về két tiền trong `NEXT_STEPS.md`, và mẹo trong `PrinterSettingsCard.tsx`, vẫn bảo phải mở két qua tuỳ chọn driver — thông tin này đã cũ.
 
 ## 3. Máy in bếp / bar (desktop)
 - Cần gói có `kitchenPrint` và bật `enabled`. In qua driver Windows (LAN hoặc USB).

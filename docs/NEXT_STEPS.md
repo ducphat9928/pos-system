@@ -62,10 +62,10 @@ Chủ dự án còn phải tự làm (không phải code):
 | Hoá đơn K80 / K58 qua driver Windows | ✅ in đúng khổ cuộn giấy × chiều dài bill (không đẩy giấy trắng A4), tiếng Việt có dấu, serial + hạn bảo hành, tiền khách đưa / thừa, số liên, tự in sau thanh toán, in lại |
 | Bill chờ chuyển khoản | ✅ in kèm VietQR đúng số tiền, nội dung = mã đơn (webhook tự xác nhận) |
 | Kiểm mẫu in không cần máy in | ✅ `POS_E2E_PRINT_DIR=<thư mục>` → lệnh in ghi PDF đúng khổ |
-| Thử trên máy in nhiệt thật (Xprinter / Epson TM) | ❌ **chưa** — chủ dự án thử: Cài đặt → Máy in → In thử, rồi in 1 đơn |
-| Mở két tiền | ⚠️ qua tuỳ chọn "Cash drawer" của driver máy in (chưa gửi lệnh ESC/POS riêng) |
-| In tem mã vạch sản phẩm (máy in tem 40×30 / 50×30 / 35×22) | ✅ Sản phẩm → nút tem; EAN-13 / Code 128, giá, tên shop; Cài đặt → Máy in tem |
-| Phiếu bếp / bar (F&B) | ❌ thuộc bước I1 |
+| Thử trên máy in nhiệt thật (Xprinter / Epson TM) | ❌ **chưa** — chủ dự án thử: Thiết bị quầy (Alt+8) → Máy in hoá đơn → In thử, rồi in 1 đơn |
+| Mở két tiền | ✅ app gửi lệnh ESC/POS mở két (chân 2 + 5) qua máy in nối két, tự mở sau khi thu tiền mặt, nút "Mở két thử" — Thiết bị quầy → Ngăn kéo đựng tiền (chưa thử với két thật) |
+| In tem mã vạch sản phẩm (máy in tem 40×30 / 50×30 / 35×22) | ✅ Sản phẩm → nút tem; EAN-13 / Code 128, giá, tên shop; Thiết bị quầy → Máy in tem mã vạch |
+| Phiếu bếp / bar (F&B) | ✅ gói có in bếp: in phiếu khi gửi bếp + phiếu huỷ món, 1 máy in bếp / máy — Thiết bị quầy → Máy in bếp / bar |
 | Hoá đơn A4 / hoá đơn VAT điện tử | ❌ chưa làm (VAT điện tử cần nhà cung cấp — ADMIN_PLAN §9) |
 
 Kết nối tài khoản ngân hàng của shop để tự biết khách đã chuyển khoản: **đã có** (SePay webhook) — hướng dẫn cài: [BANK_CONNECT.md](BANK_CONNECT.md).

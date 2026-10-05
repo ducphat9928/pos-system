@@ -141,7 +141,7 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
             </Field>
             <Field label="Số liên">
               <Select value={settings.copies} onChange={(e) => void update({ copies: Number(e.target.value) })}>
-                {[1, 2, 3].map((n) => (
+                {[1, 2, 3, 4, 5].map((n) => (
                   <option key={n} value={n}>
                     {n} liên
                   </option>
@@ -151,7 +151,7 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
           </FormGrid>
           <Checkbox checked={settings.autoPrint} onChange={(v) => void update({ autoPrint: v })} label="Tự động in hoá đơn sau khi thanh toán" />
           <p className="muted" style={{ fontSize: 13 }}>
-            Mẹo: muốn két tiền tự mở khi in, bật tuỳ chọn “Cash drawer / Mở két” trong Printing Preferences của driver máy in.
+            Két tiền nối vào máy in này: bật “Tự mở két khi thu tiền mặt xong” ở thẻ Ngăn kéo đựng tiền bên dưới — app tự gửi lệnh mở két, không cần chỉnh driver.
           </p>
         </Stack>
         <div className="printer-preview">
