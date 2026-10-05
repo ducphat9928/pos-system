@@ -998,3 +998,48 @@ a.row-link {
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* ---------- Lương (portal/(app)/payroll) ---------- */
+.payroll-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.payroll-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.payroll-stats span {
+  color: var(--text-muted, #64748b);
+  font-size: 13px;
+}
+.payroll-stats b {
+  font-size: 20px;
+}
+.payroll-table th,
+.payroll-table td {
+  padding-left: 8px;
+  padding-right: 8px;
+  vertical-align: top;
+}
+.payroll-table td:first-child {
+  min-width: 140px;
+}
+.payroll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 96px;
+  margin-left: auto;
+}
+@media (max-width: 720px) {
+  .payroll-stats {
+    grid-template-columns: 1fr;
+  }
+}

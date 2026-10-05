@@ -26,6 +26,7 @@ const NONE: Features = {
   recipes: false,
   commissions: false,
   qrOrder: false,
+  payroll: false,
 };
 
 /** Giá 6 tháng: 6 × tháng − 5%, làm tròn nghìn (đề xuất — BOOTSTRAPPED_POS_PLAN mục 2). */
@@ -50,7 +51,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     monthly: 149_000,
     description: 'Thêm Serial/IMEI, Lô/Hạn dùng, Zalo OA, đa thiết bị',
     limits: { maxPosDevices: 3, maxStaff: 10, maxProducts: null },
-    features: { ...NONE, serialTracking: true, batchExpiry: true, bankWebhook: true, tts: true, zaloOa: true },
+    features: { ...NONE, serialTracking: true, batchExpiry: true, bankWebhook: true, tts: true, zaloOa: true, payroll: true },
   },
   {
     code: 'fnb_basic',
@@ -68,7 +69,7 @@ const PLANS: { code: string; name: string; vertical: 'retail' | 'fnb'; monthly: 
     monthly: 189_000,
     description: 'Định lượng nguyên vật liệu, màn hình bếp (KDS), hoa hồng thợ/KTV, đa quầy',
     limits: { maxPosDevices: 3, maxStaff: 20, maxProducts: null },
-    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, kds: true, recipes: true, commissions: true, bankWebhook: true, tts: true },
+    features: { ...NONE, tableMap: true, kitchenPrint: true, qrOrder: true, kds: true, recipes: true, commissions: true, bankWebhook: true, tts: true, payroll: true },
   },
 ];
 

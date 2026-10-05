@@ -22,6 +22,7 @@ import { publicRouter } from './modules/public.js';
 import { posDisplayRouter, publicDisplayRouter } from './modules/display.js';
 import { posQrRouter, publicOrderRouter } from './modules/qr-order.js';
 import { ownerAdminRouter, portalRouter } from './modules/portal.js';
+import { portalPayrollRouter, posAttendanceRouter } from './modules/payroll.js';
 import { webhooksRouter } from './modules/webhooks.js';
 import { plansRouter } from './modules/plans.js';
 import { syncRouter } from './modules/sync.js';
@@ -95,6 +96,8 @@ export function createApp() {
   app.use('/pos', posQrRouter);
   app.use('/sync', syncRouter);
   app.use('/portal', portalRouter);
+  app.use('/portal', portalPayrollRouter);
+  app.use('/pos', posAttendanceRouter);
   app.use('/public/order', publicOrderRouter);
   app.use('/auth/zalo', zaloLoginRouter);
   app.use('/pos', posDisplayRouter);
