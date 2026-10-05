@@ -31,6 +31,7 @@ import {
   moveTable,
   removeTable,
   saveTable,
+  unsentLines,
   updateTableItem,
 } from './repos/tables';
 import { getKitchenPrinter, printKitchenTest, printKitchenTicket, sendToKitchen, updateKitchenPrinter } from './kitchen';
@@ -55,6 +56,7 @@ import { listBatches, listExpiringBatches } from './repos/batches';
 import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
 import { getLabelSettings, previewLabels, printLabels, updateLabelSettings } from './labels';
+import { autoPrintCupLabels, getCupLabelSettings, previewCupLabels, printCupLabelTest, printOrderCupLabels, updateCupLabelSettings } from './cup-labels';
 import { createReturn, listReturns, returnableItems } from './repos/returns';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
@@ -101,10 +103,11 @@ export function registerIpc(dbPath: string): void {
     },
     orders: {
       // Thu tiền mặt xong → tự mở két (nếu bật trong Thiết bị quầy)
-      checkout: (input: CheckoutInput) => {
+      checkout: async (input: CheckoutInput) => {
         const r = checkout(input);
         openDrawerAfterCash(r.payments.filter((p) => p.status === 'confirmed').map((p) => p.method));
-        return r;
+        // Cafe / trà sữa: tự in tem dán ly (nếu bật) — lỗi máy in tem chỉ báo, đơn vẫn thành công
+        return { ...r, cupLabels: await autoPrintCupLabels('checkout', r.order.id) };
       },
       get: getOrder,
       list: listOrders,
@@ -151,7 +154,12 @@ export function registerIpc(dbPath: string): void {
         }
         return detail;
       },
-      sendToKitchen: (orderId: string) => sendToKitchen(orderId),
+      sendToKitchen: async (orderId: string) => {
+        const { ids } = unsentLines(orderId);
+        const r = await sendToKitchen(orderId);
+        // Món vừa gửi bếp → tem dán ly (nếu bật)
+        return r.sent ? { ...r, cupLabels: await autoPrintCupLabels('kitchen', orderId, ids) } : r;
+      },
       move: moveTable,
       cancel: async (tableId: string, reason?: string | null) => {
         const r = cancelTableOrder(tableId, reason ?? null);
@@ -221,6 +229,13 @@ export function registerIpc(dbPath: string): void {
       returnable: (orderId: string) => returnableItems(orderId),
       list: (orderId: string) => listReturns(orderId),
       create: createReturn,
+    },
+    cupLabels: {
+      getSettings: getCupLabelSettings,
+      updateSettings: updateCupLabelSettings,
+      preview: previewCupLabels,
+      printTest: printCupLabelTest,
+      printOrder: (orderId: string, itemIds?: string[]) => printOrderCupLabels(orderId, itemIds),
     },
     labels: {
       getSettings: getLabelSettings,

@@ -8,6 +8,7 @@ import { useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime } from '../../lib/format';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
 import { LabelSettingsCard } from '../printing/LabelSettingsCard';
+import { CupLabelCard } from '../printing/CupLabelCard';
 import { PrinterSettingsCard } from '../printing/PrinterSettingsCard';
 import { KitchenPrinterCard } from '../tables/KitchenPrinterCard';
 import './devices.css';
@@ -36,6 +37,7 @@ export function DevicesPage() {
         {s && <CustomerScreenCard settings={s} onChange={setS} />}
         <QrBoxesCard />
         {kitchenPrint && <KitchenPrinterCard />}
+        <CupLabelCard />
         <LabelSettingsCard />
       </Stack>
     </div>

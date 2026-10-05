@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Printer, QrCode, XCircle, Undo2 } from 'lucide-react';
+import { CupSoda, Printer, QrCode, XCircle, Undo2 } from 'lucide-react';
 import type { OrderDetail, OrderReturn } from '@shared/ipc';
 import { ReturnModal } from './ReturnModal';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
@@ -7,6 +7,7 @@ import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_L
 import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, Modal, Stack, TableWrap, useToast } from '@pos/ui';
 import { usePrinter } from '../printing/usePrinter';
+import { useCupLabels } from '../printing/useCupLabels';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import './orders.css';
 
@@ -26,6 +27,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const [returning, setReturning] = useState(false);
   const [returns, setReturns] = useState<OrderReturn[]>([]);
   const { printing, printOrder } = usePrinter();
+  const { cupLabelsEnabled, printingCups, printCups } = useCupLabels();
 
   const load = useCallback(async () => {
     setDetail(await window.pos.orders.get(orderId));
@@ -86,6 +88,11 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
               </Button>
             )}
             <span className="spacer" />
+            {cupLabelsEnabled && order.status !== 'cancelled' && (
+              <Button icon={CupSoda} loading={printingCups} onClick={() => void printCups(order.id)}>
+                In tem ly
+              </Button>
+            )}
             <Button icon={Printer} loading={printing} onClick={() => void printOrder(order.id, { reprint: true })}>
               In lại hoá đơn
             </Button>
