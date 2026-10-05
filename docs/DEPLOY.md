@@ -7,6 +7,10 @@ Một VPS chạy tất cả: **Postgres 17 + backend + web + Caddy (HTTPS tự �
 | `WEB_DOMAIN` (vd `pos.ten-mien.vn`) | web :3000 | trang chủ bảng giá, Web Admin `/admin`, cổng chủ shop `/portal` |
 | `API_DOMAIN` (vd `api.pos.ten-mien.vn`) | backend :4000 | máy POS (`/pos`, WebSocket `/pos/stream`, `/sync`, `/updates`), webhook SePay `/webhooks` |
 
+> ⚠️ **Trước khi mở bán trên VPS: làm Đợt 1 của [ANTI_ABUSE_PLAN.md](ANTI_ABUSE_PLAN.md)** — DNS qua Cloudflare (proxy), tường lửa VPS
+> chỉ nhận cổng 80/443 từ IP Cloudflare, `trusted_proxies` cho Caddy, giới hạn body / timeout. Các bước "mở cổng" và "bản ghi A"
+> bên dưới sẽ đổi theo kế hoạch đó (chưa làm — hỏi lại khi bắt đầu cài VPS).
+
 ## 1. Chuẩn bị
 
 - VPS Ubuntu 22.04+/Debian 12, tối thiểu 1 vCPU · 2 GB RAM · 20 GB SSD (build ảnh web cần ~1,5 GB RAM; máy 1 GB thì thêm swap).
