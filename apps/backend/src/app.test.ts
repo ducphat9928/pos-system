@@ -1231,6 +1231,21 @@ describe('Đồng bộ cloud /sync (bước H)', () => {
     assert.equal(pulled.find((x: any) => x.entity === 'time_rates')?.data.price_per_hour, 120000);
   });
 
+  test('nhóm tuỳ chọn món + tuỳ chọn trên dòng đơn đồng bộ được giữa các máy', async () => {
+    const [a, b] = dev as [typeof other, typeof other];
+    const options = JSON.stringify([{ id: 'l', name: 'Size L', price: 6000, isDefault: false }]);
+    const g = await call(a, 'POST', '/sync/push', { entity: 'option_groups', rows: [row(a, 'og1', { name: 'Size', required: 1, multiple: 0, options, category_ids: '[]', product_ids: '[]' })] });
+    assert.equal(g.status, 200, JSON.stringify(g.body));
+    const item = await call(a, 'POST', '/sync/push', {
+      entity: 'order_items',
+      rows: [row(a, 'oi-opt1', { order_id: 'o-tb1', product_id: 'p1', product_name: 'Trà sữa', qty: 1, unit_price: 36000, line_total: 36000, options: '[{"group":"Size","name":"Size L","price":6000}]' })],
+    });
+    assert.equal(item.status, 200, JSON.stringify(item.body));
+    const pulled = (await call(b, 'GET', '/sync/pull?after=0&limit=500')).body.rows;
+    assert.equal(pulled.find((x: any) => x.entity === 'option_groups')?.data.options, options);
+    assert.match(pulled.find((x: any) => x.entity === 'order_items' && x.data.id === 'oi-opt1')?.data.options, /Size L/);
+  });
+
   test('lịch đặt chỗ (reservations) đồng bộ được giữa các máy', async () => {
     const [a, b] = dev as [typeof other, typeof other];
     const r = await call(a, 'POST', '/sync/push', {

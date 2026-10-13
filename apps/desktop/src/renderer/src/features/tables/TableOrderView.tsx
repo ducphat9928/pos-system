@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRightLeft, ChefHat, CupSoda, Minus, Plus, Printer, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
-import type { Product } from '@pos/shared-types';
+import { optionsLabel, type OrderItemOption, type Product } from '@pos/shared-types';
 import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView, TimerView } from '@shared/ipc';
 import { Alert, Badge, Button, EmptyState, formatVnd, IconButton, Modal, useHotkeys, useToast } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
@@ -9,7 +9,9 @@ import { usePrinter } from '../printing/usePrinter';
 import { useCupLabels } from '../printing/useCupLabels';
 import { CheckoutSuccessModal } from '../sales/CheckoutSuccessModal';
 import { ProductSearch } from '../sales/ProductSearch';
+import { OptionPickerModal } from '../sales/OptionPickerModal';
 import { QuickPick } from '../sales/QuickPick';
+import { useOptionGroups } from '../sales/useOptionGroups';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { MoveTableModal } from './MoveTableModal';
 import { NoteModal } from './NoteModal';
@@ -48,6 +50,8 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const [paying, setPaying] = useState(false);
   const [pendingQr, setPendingQr] = useState<OrderDetail | null>(null);
   const [done, setDone] = useState<CheckoutResult | null>(null);
+  const [pickOptionsFor, setPickOptionsFor] = useState<Product | null>(null);
+  const groupsFor = useOptionGroups(active);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(
@@ -78,9 +82,11 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     }
   };
 
-  const add = async (product: Product) => {
+  const add = async (product: Product, options?: OrderItemOption[]) => {
     if (product.trackingMode === 'serial') return toast.error('Hàng quản lý theo serial', 'Bán ở màn Bán hàng.');
-    const d = await run(() => window.pos.tables.addItems(table.id, [{ productId: product.id, qty: 1 }]), 'Không thêm được món');
+    // Món có size / topping… → chọn trước rồi mới gọi
+    if (!options && groupsFor(product).length > 0) return setPickOptionsFor(product);
+    const d = await run(() => window.pos.tables.addItems(table.id, [{ productId: product.id, qty: 1, options }]), 'Không thêm được món');
     if (d) {
       setDetail(d);
       onOrdersChanged();
@@ -151,7 +157,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const items = detail?.items ?? [];
   const unsent = items.filter((i) => i.kitchenSentAt === null && !i.timeSessionId).length;
   const showTimer = !!timer || (timeBilling && !!table.timeRateId);
-  const modalOpen = !!(noteFor || removeSent || moving || cancelling || paying || pendingQr || done);
+  const modalOpen = !!(noteFor || removeSent || moving || cancelling || paying || pendingQr || done || pickOptionsFor);
 
   useHotkeys(
     {
@@ -232,6 +238,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
                 <div key={i.id} className="order-line">
                   <div className="order-line__info">
                     <div className="order-line__name">{i.productName}</div>
+                    {i.options.length > 0 && <div className="order-line__sub">+ {optionsLabel(i.options)}</div>}
                     {i.note && <div className="order-line__note">* {i.note}</div>}
                     <div className="order-line__sub">
                       {formatVnd(i.unitPrice)} ₫
@@ -314,6 +321,23 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
           )}
         </div>
       </aside>
+
+      {pickOptionsFor && (
+        <OptionPickerModal
+          productName={pickOptionsFor.name}
+          basePrice={pickOptionsFor.salePrice}
+          groups={groupsFor(pickOptionsFor)}
+          confirmLabel="Gọi món"
+          onConfirm={(options) => {
+            setPickOptionsFor(null);
+            void add(pickOptionsFor, options);
+          }}
+          onClose={() => {
+            setPickOptionsFor(null);
+            setTimeout(() => searchRef.current?.focus(), 0);
+          }}
+        />
+      )}
 
       {noteFor && (
         <NoteModal

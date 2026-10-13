@@ -19,3 +19,4 @@ export * from './incidents.js';
 export * from './phone.js';
 export * from './time-billing.js';
 export * from './reservations.js';
+export * from './product-options.js';

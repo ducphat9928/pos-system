@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CupSoda, Printer, QrCode, XCircle, Undo2 } from 'lucide-react';
+import { optionsLabel } from '@pos/shared-types';
 import type { OrderDetail, OrderReturn } from '@shared/ipc';
 import { ReturnModal } from './ReturnModal';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
@@ -156,6 +157,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                   <tr key={i.id}>
                     <td>
                       <div style={{ fontWeight: 500 }}>{i.productName}</div>
+                      {i.options.length > 0 && <div className="cell-sub">+ {optionsLabel(i.options)}</div>}
                       <div className="cell-sub">
                         {i.serialNumber && <span className="mono">S/N {i.serialNumber} · </span>}
                         {i.warrantyMonths > 0 ? `BH ${i.warrantyMonths} tháng` : 'Không bảo hành'}

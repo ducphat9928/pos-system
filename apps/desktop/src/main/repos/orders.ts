@@ -1,4 +1,4 @@
-import type { ID, Order, OrderItem, OrderStatus, Payment, PaymentMethod, PaymentStatus } from '@pos/shared-types';
+import { cleanItemOptions, parseItemOptions, type ID, type Order, type OrderItem, type OrderStatus, type Payment, type PaymentMethod, type PaymentStatus } from '@pos/shared-types';
 import type { SQLInputValue } from 'node:sqlite';
 import type { CheckoutInput, CheckoutItemInput, CheckoutPayment, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, PayDraftInput, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
@@ -70,6 +70,7 @@ interface ItemRow extends SyncRow {
   note: string | null;
   kitchen_sent_at: string | null;
   time_session_id: string | null;
+  options: string | null;
 }
 
 interface PaymentRow extends SyncRow {
@@ -108,7 +109,7 @@ export function getOrder(id: ID): OrderDetail | null {
   const items = db
     .prepare(
       `SELECT ${prefixed('i', SYNC_SELECT)}, i.order_id, i.product_id, i.product_name, i.serial_id, i.qty, i.unit_price,
-        i.discount, i.line_total, i.warranty_months, i.note, i.kitchen_sent_at, i.time_session_id, s.serial AS serial_number
+        i.discount, i.line_total, i.warranty_months, i.note, i.kitchen_sent_at, i.time_session_id, i.options, s.serial AS serial_number
        FROM order_items i LEFT JOIN product_serials s ON s.id = i.serial_id
        WHERE i.order_id = ? AND i.deleted_at IS NULL ORDER BY i.rowid`,
     )
@@ -138,6 +139,7 @@ export function getOrder(id: ID): OrderDetail | null {
       note: r.note,
       kitchenSentAt: r.kitchen_sent_at,
       timeSessionId: r.time_session_id,
+      options: parseItemOptions(r.options),
       serialNumber: r.serial_number,
     })),
     payments: payments.map((r) => ({
@@ -262,6 +264,7 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
     if (!isMoney(item.discount)) throw new Error(`Dòng ${n}: giảm giá không hợp lệ`);
     const gross = item.qty * item.unitPrice;
     if (item.discount > gross) throw new Error(`Dòng ${n}: giảm giá lớn hơn thành tiền`);
+    const options = cleanItemOptions(item.options);
 
     let unitCost = product.costPrice;
     let serialId: ID | null = null;
@@ -285,7 +288,7 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
       throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
     }
 
-    return { product, item, serialId, unitCost, lineTotal: gross - item.discount };
+    return { product, item, serialId, unitCost, options, lineTotal: gross - item.discount };
   });
 }
 
@@ -368,15 +371,15 @@ export function checkout(input: CheckoutInput): CheckoutResult {
 
     const insertItem = db.prepare(
       `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
-        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, options)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const l of lines) {
       const im = newSyncMeta();
       insertItem.run(
         im.id, im.createdAt, im.updatedAt, im.deviceId,
         meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
-        l.lineTotal, l.product.warrantyMonths,
+        l.lineTotal, l.product.warrantyMonths, l.options.length ? JSON.stringify(l.options) : null,
       );
     }
     deductStock(lines, meta.id, code);

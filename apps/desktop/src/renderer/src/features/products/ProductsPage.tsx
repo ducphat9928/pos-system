@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
+import { FolderTree, Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
+import { CatalogSetupModal } from './CatalogSetupModal';
 import { ProductFormModal } from './ProductFormModal';
 import { StockModal } from './StockModal';
 import { LabelPrintModal } from '../printing/LabelPrintModal';
@@ -21,6 +22,7 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [stockFor, setStockFor] = useState<Product | null>(null);
   const [labelFor, setLabelFor] = useState<Product | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -84,9 +86,14 @@ export function ProductsPage() {
           </>
         }
         actions={
-          <Button variant="primary" icon={Plus} shortcut="F3" onClick={() => setEditing({ mode: 'create' })}>
-            Thêm sản phẩm
-          </Button>
+          <Row gap={8}>
+            <Button icon={FolderTree} onClick={() => setSetupOpen(true)}>
+              Danh mục & tuỳ chọn
+            </Button>
+            <Button variant="primary" icon={Plus} shortcut="F3" onClick={() => setEditing({ mode: 'create' })}>
+              Thêm sản phẩm
+            </Button>
+          </Row>
         }
       />
 
@@ -237,6 +244,15 @@ export function ProductsPage() {
 
       {stockFor && <StockModal product={stockFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
       {labelFor && <LabelPrintModal product={labelFor} onClose={() => setLabelFor(null)} />}
+      {setupOpen && (
+        <CatalogSetupModal
+          onChanged={() => void reload()}
+          onClose={() => {
+            setSetupOpen(false);
+            searchRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

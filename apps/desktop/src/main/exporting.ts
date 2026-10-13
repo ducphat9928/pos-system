@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import type { ExportResult } from '@shared/ipc';
 import { getDb } from './db/database';
 import { getSettings } from './repos/settings';
-import { BRAND } from '@pos/shared-types';
+import { BRAND, optionsLabel, parseItemOptions } from '@pos/shared-types';
 
 /**
  * Xuất dữ liệu: luôn được phép kể cả khi hết hạn gói (dữ liệu là của shop — ADMIN_PLAN mục 11.1).
@@ -243,6 +243,7 @@ export async function exportExcel(): Promise<ExportResult> {
       { header: 'Thời gian', key: 'created_at', width: 17, style: DATETIME },
       { header: 'Trạng thái đơn', key: 'status', width: 17 },
       { header: 'Sản phẩm', key: 'product_name', width: 36 },
+      { header: 'Tuỳ chọn', key: 'options', width: 30 },
       { header: 'Serial', key: 'serial', width: 20 },
       { header: 'SL', key: 'qty', width: 6 },
       { header: 'Đơn giá', key: 'unit_price', width: 14, style: MONEY },
@@ -251,10 +252,10 @@ export async function exportExcel(): Promise<ExportResult> {
       { header: 'Bảo hành (tháng)', key: 'warranty_months', width: 14 },
     ],
     all<Record<string, unknown> & { status: string; created_at: string }>(
-      `SELECT o.code, o.created_at, o.status, i.product_name, s.serial, i.qty, i.unit_price, i.discount, i.line_total, i.warranty_months
+      `SELECT o.code, o.created_at, o.status, i.product_name, i.options, s.serial, i.qty, i.unit_price, i.discount, i.line_total, i.warranty_months
        FROM order_items i JOIN orders o ON o.id = i.order_id LEFT JOIN product_serials s ON s.id = i.serial_id
        WHERE i.deleted_at IS NULL AND o.deleted_at IS NULL ORDER BY o.created_at DESC, i.rowid`,
-    ).map((r) => ({ ...r, status: STATUS[r.status] ?? r.status, created_at: excelDate(r.created_at) })),
+    ).map((r) => ({ ...r, options: optionsLabel(parseItemOptions(r['options'] as string | null)), status: STATUS[r.status] ?? r.status, created_at: excelDate(r.created_at) })),
   );
 
   counts['Thu chi'] = addSheet(

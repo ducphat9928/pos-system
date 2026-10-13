@@ -1,5 +1,5 @@
 import type { OrderDetail, ShopSettings } from './ipc';
-import { BRAND } from '@pos/shared-types';
+import { BRAND, optionsLabel } from '@pos/shared-types';
 
 /**
  * Mẫu hoá đơn nhiệt (K80 / K58) dạng HTML — hàm thuần, dùng chung cho:
@@ -57,6 +57,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   const rows = items
     .map((i) => {
       const meta = [
+        i.options.length > 0 && `+ ${e(optionsLabel(i.options))}`,
         i.serialNumber && `S/N: ${e(i.serialNumber)}`,
         i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
       ].filter(Boolean);

@@ -26,6 +26,7 @@ function sampleOrder(): OrderDetail {
     note: null,
     kitchenSentAt: null,
     timeSessionId: null,
+    options: [],
   });
   const items = [
     item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'),

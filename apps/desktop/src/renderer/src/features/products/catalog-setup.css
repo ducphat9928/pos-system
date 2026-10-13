@@ -1,0 +1,48 @@
+/* Danh mục & tuỳ chọn món */
+.setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.setup-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.setup-list li + li {
+  border-top: 1px solid var(--border);
+}
+.setup-list__main {
+  flex: 1;
+  min-width: 0;
+}
+.setup-list__sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.setup-hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+.option-rows {
+  display: grid;
+  gap: 6px;
+}
+.option-rows__head,
+.option-rows__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 72px 32px;
+  align-items: center;
+  gap: 8px;
+}
+.option-rows__head {
+  font-size: 12px;
+}
+.scope-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 12px;
+}

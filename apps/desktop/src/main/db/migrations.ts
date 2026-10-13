@@ -287,4 +287,22 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX reservations_start_idx ON reservations(start_at);
   CREATE INDEX reservations_order_idx ON reservations(order_id) WHERE order_id IS NOT NULL;
   `,
+
+  // 13 — tuỳ chọn món (size, topping, mức đường…): nhóm gắn cho danh mục / từng món (JSON id),
+  // lựa chọn lưu JSON trong nhóm; dòng đơn chụp lại tuỳ chọn đã chọn (order_items.options, giá đã cộng vào unit_price).
+  `
+  CREATE TABLE option_groups (${SYNC_COLUMNS},
+    name         TEXT NOT NULL,
+    required     INTEGER NOT NULL DEFAULT 0,
+    multiple     INTEGER NOT NULL DEFAULT 0,
+    max_select   INTEGER NOT NULL DEFAULT 0,
+    options      TEXT NOT NULL DEFAULT '[]',
+    category_ids TEXT NOT NULL DEFAULT '[]',
+    product_ids  TEXT NOT NULL DEFAULT '[]',
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    is_active    INTEGER NOT NULL DEFAULT 1
+  );
+
+  ALTER TABLE order_items ADD COLUMN options TEXT;
+  `,
 ];
