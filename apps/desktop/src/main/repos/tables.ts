@@ -1,4 +1,4 @@
-import type { DiningTable, ID } from '@pos/shared-types';
+import { cleanItemOptions, optionsTotal, optionsWithNote, parseItemOptions, type DiningTable, type ID, type OrderItemOption } from '@pos/shared-types';
 import type { OrderDetail, TableInput, TableItemInput, TableItemUpdate, TableView, TimerView } from '@shared/ipc';
 import type { KitchenLine } from '@shared/kitchen';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
@@ -230,15 +230,25 @@ function recalc(orderId: ID): boolean {
   return true;
 }
 
-function insertItem(orderId: ID, p: { id: ID; name: string; warrantyMonths: number }, qty: number, unitPrice: number, note: string | null): void {
+function insertItem(
+  orderId: ID,
+  p: { id: ID; name: string; warrantyMonths: number },
+  qty: number,
+  unitPrice: number,
+  note: string | null,
+  options: OrderItemOption[] = [],
+): void {
   const m = newSyncMeta();
   getDb()
     .prepare(
       `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
-        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, note, kitchen_sent_at)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?, ?, NULL)`,
+        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, note, kitchen_sent_at, options)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?, ?, NULL, ?)`,
     )
-    .run(m.id, m.createdAt, m.updatedAt, m.deviceId, orderId, p.id, p.name, qty, unitPrice, qty * unitPrice, p.warrantyMonths, note);
+    .run(
+      m.id, m.createdAt, m.updatedAt, m.deviceId, orderId, p.id, p.name, qty, unitPrice, qty * unitPrice, p.warrantyMonths, note,
+      options.length ? JSON.stringify(options) : null,
+    );
 }
 
 /** Mở đơn draft cho bàn trống (gọi trong transaction). */
@@ -267,9 +277,10 @@ export function addTableItems(tableId: ID, items: TableItemInput[]): OrderDetail
 
     const orderId = open?.id ?? createDraftOrder(tableId);
 
+    // Cùng món, cùng giá, cùng ghi chú, cùng tuỳ chọn, chưa gửi bếp → cộng dồn
     const findUnsent = db.prepare(
       `SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND deleted_at IS NULL AND kitchen_sent_at IS NULL
-         AND discount = 0 AND unit_price = ? AND note IS ? ORDER BY rowid DESC LIMIT 1`,
+         AND discount = 0 AND unit_price = ? AND note IS ? AND options IS ? ORDER BY rowid DESC LIMIT 1`,
     );
     for (const [i, item] of items.entries()) {
       const product = getProduct(item.productId);
@@ -278,13 +289,16 @@ export function addTableItems(tableId: ID, items: TableItemInput[]): OrderDetail
       if (product.trackingMode === 'serial') throw new Error(`"${product.name}" quản lý theo serial — bán ở màn Bán hàng`);
       if (!Number.isInteger(item.qty) || item.qty <= 0 || item.qty > MAX_QTY) throw new Error(`"${product.name}": số lượng không hợp lệ`);
       const note = cleanNote(item.note);
-      const same = findUnsent.get(orderId, product.id, product.salePrice, note) as { id: string; qty: number } | undefined;
+      const options = cleanItemOptions(item.options);
+      const optionsJson = options.length ? JSON.stringify(options) : null;
+      const unitPrice = product.salePrice + optionsTotal(options);
+      const same = findUnsent.get(orderId, product.id, unitPrice, note, optionsJson) as { id: string; qty: number } | undefined;
       if (same) {
         const qty = same.qty + item.qty;
         if (qty > MAX_QTY) throw new Error(`"${product.name}": số lượng không hợp lệ`);
         db.prepare(`UPDATE order_items SET qty = ?, line_total = ? * unit_price, ${BUMP} WHERE id = ?`).run(qty, qty, nowIso(), getDeviceId(), same.id);
       } else {
-        insertItem(orderId, product, item.qty, product.salePrice, note);
+        insertItem(orderId, product, item.qty, unitPrice, note, options);
       }
     }
     const { n } = db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ? AND deleted_at IS NULL').get(orderId) as { n: number };
@@ -306,13 +320,14 @@ interface EditableItem {
   note: string | null;
   kitchen_sent_at: string | null;
   time_session_id: string | null;
+  options: string | null;
   status: string;
 }
 
 function editableItem(itemId: ID): EditableItem {
   const item = getDb()
     .prepare(
-      `SELECT i.id, i.order_id, i.product_id, i.product_name, i.qty, i.unit_price, i.discount, i.warranty_months, i.note, i.kitchen_sent_at, i.time_session_id, o.status
+      `SELECT i.id, i.order_id, i.product_id, i.product_name, i.qty, i.unit_price, i.discount, i.warranty_months, i.note, i.kitchen_sent_at, i.time_session_id, i.options, o.status
        FROM order_items i JOIN orders o ON o.id = i.order_id
        WHERE i.id = ? AND i.deleted_at IS NULL AND o.deleted_at IS NULL AND o.table_id IS NOT NULL`,
     )
@@ -345,10 +360,11 @@ export function updateTableItem(itemId: ID, patch: TableItemUpdate): { detail: O
     const cancelled: KitchenLine[] = [];
 
     let keepQty = qty;
-    if (sent && qty < item.qty) cancelled.push({ name: item.product_name, qty: item.qty - qty, note: item.note });
+    const options = parseItemOptions(item.options);
+    if (sent && qty < item.qty) cancelled.push({ name: item.product_name, qty: item.qty - qty, note: optionsWithNote(options, item.note) });
     if (sent && qty > item.qty) {
       // Gọi thêm món đã gửi bếp → dòng mới chưa gửi, phiếu bếp lần sau chỉ in phần thêm
-      insertItem(item.order_id, { id: item.product_id, name: item.product_name, warrantyMonths: item.warranty_months }, qty - item.qty, unitPrice, item.note);
+      insertItem(item.order_id, { id: item.product_id, name: item.product_name, warrantyMonths: item.warranty_months }, qty - item.qty, unitPrice, item.note, options);
       keepQty = item.qty;
     }
 
@@ -378,7 +394,7 @@ export function unsentLines(orderId: ID): { ids: ID[]; lines: KitchenLine[]; cod
   const items = detail.items.filter((i) => i.kitchenSentAt === null && i.timeSessionId === null);
   return {
     ids: items.map((i) => i.id),
-    lines: items.map((i) => ({ name: i.productName, qty: i.qty, note: i.note })),
+    lines: items.map((i) => ({ name: i.productName, qty: i.qty, note: optionsWithNote(i.options, i.note) })),
     code: detail.order.code,
     tableName: detail.tableName,
   };
@@ -448,7 +464,9 @@ export function cancelTableOrder(tableId: ID, reason: string | null = null): { c
     return {
       code: detail.order.code,
       tableName: table.name,
-      cancelled: detail.items.filter((i) => i.kitchenSentAt !== null && i.timeSessionId === null).map((i) => ({ name: i.productName, qty: i.qty, note: i.note })),
+      cancelled: detail.items
+        .filter((i) => i.kitchenSentAt !== null && i.timeSessionId === null)
+        .map((i) => ({ name: i.productName, qty: i.qty, note: optionsWithNote(i.options, i.note) })),
     };
   });
 }

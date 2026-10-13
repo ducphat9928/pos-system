@@ -1,9 +1,17 @@
 import { ShoppingCart, Trash2 } from 'lucide-react';
 import { formatVnd } from '@pos/ui';
 import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '@pos/ui';
-import { lineTotal, type Cart } from './useCart';
+import { optionsLabel } from '@pos/shared-types';
+import { lineTotal, type Cart, type CartLine } from './useCart';
 
-export function CartTable({ cart }: { cart: Cart }) {
+interface Props {
+  cart: Cart;
+  /** Món có nhóm tuỳ chọn (size, topping…) → hiện nút đổi tuỳ chọn. */
+  canEditOptions?: (line: CartLine) => boolean;
+  onEditOptions?: (line: CartLine) => void;
+}
+
+export function CartTable({ cart, canEditOptions, onEditOptions }: Props) {
   return (
     <TableWrap className="cart-table">
       {cart.lines.length === 0 ? (
@@ -41,6 +49,13 @@ export function CartTable({ cart }: { cart: Cart }) {
                   <td className="muted">{i + 1}</td>
                   <td>
                     <div style={{ fontWeight: 500 }}>{l.product.name}</div>
+                    {canEditOptions?.(l) ? (
+                      <button type="button" className="cart-options" title="Đổi tuỳ chọn" onClick={() => onEditOptions?.(l)}>
+                        {l.options.length > 0 ? `+ ${optionsLabel(l.options)}` : '+ Chọn tuỳ chọn'}
+                      </button>
+                    ) : (
+                      l.options.length > 0 && <div className="cell-sub">+ {optionsLabel(l.options)}</div>
+                    )}
                     <div className="cell-sub">
                       <span className="mono">{l.serial ? `S/N ${l.serial.serial}` : l.product.sku}</span>
                       {l.product.warrantyMonths > 0 && ` · BH ${l.product.warrantyMonths} tháng`}

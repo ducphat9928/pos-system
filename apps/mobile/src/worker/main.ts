@@ -5,7 +5,7 @@
 import { initSqlite, exportDatabaseFile } from './shims/sqlite';
 import { getDb, getDeviceId, nowIso, openDatabase } from '../../../desktop/src/main/db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
-import { createCategory, listCategories } from '../../../desktop/src/main/repos/categories';
+import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers } from '../../../desktop/src/main/repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
 import { getSettings, updateSettings } from '../../../desktop/src/main/repos/settings';
@@ -60,7 +60,14 @@ const handlers: Handlers = {
     remove: removeProduct,
     setImage: (id: string, webp: Uint8Array | null) => setProductImage(id, webp),
   },
-  categories: { list: listCategories, create: createCategory },
+  categories: {
+    list: listCategories,
+    create: createCategory,
+    listWithCounts: listCategoriesWithCounts,
+    rename: renameCategory,
+    remove: removeCategory,
+    reorder: reorderCategories,
+  },
   stock: {
     receive: receiveStock,
     listSerials,

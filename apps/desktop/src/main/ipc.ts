@@ -18,7 +18,8 @@ import {
 import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput, type ReservationInput } from '@shared/ipc';
 import { getDeviceId, transaction } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
-import { createCategory, listCategories } from './repos/categories';
+import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from './repos/categories';
+import { listOptionGroups, removeOptionGroup, reorderOptionGroups, saveOptionGroup } from './repos/option-groups';
 import { createCustomer, searchCustomers } from './repos/customers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from './repos/orders';
 import {
@@ -100,6 +101,16 @@ export function registerIpc(dbPath: string): void {
     categories: {
       list: listCategories,
       create: createCategory,
+      listWithCounts: listCategoriesWithCounts,
+      rename: renameCategory,
+      remove: removeCategory,
+      reorder: reorderCategories,
+    },
+    options: {
+      list: listOptionGroups,
+      save: saveOptionGroup,
+      remove: removeOptionGroup,
+      reorder: reorderOptionGroups,
     },
     stock: {
       receive: receiveStock,

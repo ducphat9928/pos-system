@@ -15,6 +15,7 @@ import { getDb, nowIso, transaction } from './db/database';
 export const ENTITIES = [
   'categories',
   'products',
+  'option_groups',
   'product_serials',
   'product_batches',
   'staff',

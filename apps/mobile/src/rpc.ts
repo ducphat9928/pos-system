@@ -42,7 +42,7 @@ export interface MobileApi {
 
 export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] } = {
   products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
-  categories: ['list', 'create'],
+  categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],

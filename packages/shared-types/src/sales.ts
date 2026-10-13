@@ -1,4 +1,5 @@
 import type { ID, ISODateString, SyncMeta, VND } from './common.js';
+import type { OrderItemOption } from './product-options.js';
 
 export type OrderStatus = 'draft' | 'pending_payment' | 'paid' | 'cancelled' | 'refunded';
 
@@ -33,6 +34,8 @@ export interface OrderItem extends SyncMeta {
   note: string | null;
   /** Lúc đã gửi bếp; null = món gọi tại bàn chưa gửi bếp. */
   kitchenSentAt: ISODateString | null;
+  /** Tuỳ chọn đã chọn (size, topping…) — giá đã cộng vào unitPrice. */
+  options: OrderItemOption[];
 }
 
 /** Bàn / phòng / ghế (F&B, spa, nail). */

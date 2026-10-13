@@ -30,6 +30,7 @@ export const syncRouter = Router();
 export const SYNC_ENTITIES = [
   'categories',
   'products',
+  'option_groups',
   'product_serials',
   'product_batches',
   'stock_movements',

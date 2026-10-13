@@ -1,5 +1,5 @@
 import { useMemo, useReducer } from 'react';
-import type { Product, ProductSerial } from '@pos/shared-types';
+import { optionsKey, optionsLabel, optionsTotal, type OrderItemOption, type Product, type ProductSerial } from '@pos/shared-types';
 import type { CheckoutItemInput } from '@shared/ipc';
 
 export interface CartLine {
@@ -7,22 +7,26 @@ export interface CartLine {
   product: Product;
   serial: ProductSerial | null;
   qty: number;
+  /** Đơn giá đã cộng giá tuỳ chọn (size, topping…). */
   unitPrice: number;
   discount: number;
+  options: OrderItemOption[];
 }
 
 type Action =
-  | { type: 'add'; product: Product; serial: ProductSerial | null }
+  | { type: 'add'; product: Product; serial: ProductSerial | null; options: OrderItemOption[] }
   | { type: 'update'; key: string; patch: Partial<Pick<CartLine, 'qty' | 'unitPrice' | 'discount'>> }
+  | { type: 'setOptions'; key: string; options: OrderItemOption[] }
   | { type: 'remove'; key: string }
   | { type: 'clear' };
 
 function reducer(lines: CartLine[], action: Action): CartLine[] {
   switch (action.type) {
     case 'add': {
-      // Hàng đếm số lượng: quét lại thì cộng dồn. Hàng serial: mỗi serial một dòng.
+      // Hàng đếm số lượng: quét lại thì cộng dồn (cùng tuỳ chọn). Hàng serial: mỗi serial một dòng.
       if (!action.serial) {
-        const existing = lines.find((l) => l.product.id === action.product.id && !l.serial);
+        const key = optionsKey(action.options);
+        const existing = lines.find((l) => l.product.id === action.product.id && !l.serial && optionsKey(l.options) === key);
         if (existing) return lines.map((l) => (l === existing ? { ...l, qty: l.qty + 1 } : l));
       }
       return [
@@ -32,13 +36,19 @@ function reducer(lines: CartLine[], action: Action): CartLine[] {
           product: action.product,
           serial: action.serial,
           qty: 1,
-          unitPrice: action.product.salePrice,
+          unitPrice: action.product.salePrice + optionsTotal(action.options),
           discount: 0,
+          options: action.options,
         },
       ];
     }
     case 'update':
       return lines.map((l) => (l.key === action.key ? { ...l, ...action.patch } : l));
+    case 'setOptions':
+      // Đổi tuỳ chọn: giữ phần giá thu ngân đã sửa tay, chỉ thay phần chênh của tuỳ chọn
+      return lines.map((l) =>
+        l.key === action.key ? { ...l, options: action.options, unitPrice: Math.max(0, l.unitPrice - optionsTotal(l.options) + optionsTotal(action.options)) } : l,
+      );
     case 'remove':
       return lines.filter((l) => l.key !== action.key);
     case 'clear':
@@ -47,6 +57,9 @@ function reducer(lines: CartLine[], action: Action): CartLine[] {
 }
 
 export const lineTotal = (l: CartLine) => Math.max(0, l.qty * l.unitPrice - l.discount);
+
+/** Tên hiển thị kèm tuỳ chọn (màn hình khách): "Trà sữa (Size L, Trân châu)". */
+export const lineName = (l: CartLine) => (l.options.length ? `${l.product.name} (${optionsLabel(l.options)})` : l.product.name);
 
 export function useCart() {
   const [lines, dispatch] = useReducer(reducer, []);
@@ -57,9 +70,10 @@ export function useCart() {
       itemCount: lines.reduce((s, l) => s + l.qty, 0),
       subtotal: lines.reduce((s, l) => s + lineTotal(l), 0),
       serialIds: new Set(lines.flatMap((l) => (l.serial ? [l.serial.id] : []))),
-      add: (product: Product, serial: ProductSerial | null = null) => dispatch({ type: 'add', product, serial }),
+      add: (product: Product, serial: ProductSerial | null = null, options: OrderItemOption[] = []) => dispatch({ type: 'add', product, serial, options }),
       update: (key: string, patch: Partial<Pick<CartLine, 'qty' | 'unitPrice' | 'discount'>>) =>
         dispatch({ type: 'update', key, patch }),
+      setOptions: (key: string, options: OrderItemOption[]) => dispatch({ type: 'setOptions', key, options }),
       remove: (key: string) => dispatch({ type: 'remove', key }),
       clear: () => dispatch({ type: 'clear' }),
       toCheckoutItems: (): CheckoutItemInput[] =>
@@ -69,6 +83,7 @@ export function useCart() {
           qty: l.qty,
           unitPrice: l.unitPrice,
           discount: l.discount,
+          options: l.options,
         })),
     }),
     [lines],

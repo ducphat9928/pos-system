@@ -4,7 +4,7 @@
  * - In lại bằng tay cả đơn hoặc vài món.
  * Lỗi máy in tem khi TỰ in không làm hỏng thanh toán / gửi bếp — trả lỗi để màn hình báo.
  */
-import type { ID } from '@pos/shared-types';
+import { optionsWithNote, type ID } from '@pos/shared-types';
 import { cupLabelsHtml, type CupLabelJob, type CupLabelSettings } from '@shared/cup-label';
 import { getDb } from './db/database';
 import { getLabelSettings, LABEL_SIZES } from './labels';
@@ -45,7 +45,7 @@ export function orderCupJob(orderId: ID, itemIds?: ID[]): CupLabelJob {
     orderCode: detail.order.code,
     tableName: detail.tableName,
     shopName: getSettings().shopName,
-    lines: detail.items.filter((i) => !pick || pick.has(i.id)).map((i) => ({ name: i.productName, qty: i.qty, note: i.note, unitPrice: i.unitPrice })),
+    lines: detail.items.filter((i) => !pick || pick.has(i.id)).map((i) => ({ name: i.productName, qty: i.qty, note: optionsWithNote(i.options, i.note), unitPrice: i.unitPrice })),
   };
 }
 

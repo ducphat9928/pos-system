@@ -10,7 +10,9 @@ import type {
   ISODateString,
   LicenseClaims,
   Order,
+  OptionGroup,
   OrderItem,
+  OrderItemOption,
   OrderStatus,
   Payment,
   PaymentMethod,
@@ -62,6 +64,14 @@ export interface CategoryInput {
   name: string;
   parentId: ID | null;
 }
+
+/** Danh mục kèm số sản phẩm (màn Quản lý danh mục). */
+export interface CategoryView extends Category {
+  productCount: number;
+}
+
+/** Form nhóm tuỳ chọn món (size, topping…). */
+export type OptionGroupInput = Pick<OptionGroup, 'name' | 'required' | 'multiple' | 'maxSelect' | 'options' | 'categoryIds' | 'productIds' | 'isActive'>;
 
 /** Phiếu nhập kho: sản phẩm theo số lượng dùng `qty`, theo serial dùng `serials`. */
 export interface StockReceiveInput {
@@ -118,6 +128,8 @@ export interface CheckoutItemInput {
   unitPrice: VND;
   /** Giảm giá cả dòng (không phải mỗi đơn vị). */
   discount: VND;
+  /** Tuỳ chọn món đã chọn — giá đã cộng vào unitPrice. */
+  options?: OrderItemOption[];
 }
 
 export type CheckoutPayment =
@@ -598,6 +610,8 @@ export interface TableItemInput {
   productId: ID;
   qty: number;
   note?: string | null;
+  /** Tuỳ chọn món (size, topping…) — đơn giá = giá món + giá tuỳ chọn. */
+  options?: OrderItemOption[];
 }
 
 /** Sửa một dòng món. qty = 0 → bỏ món. Món đã gửi bếp: giảm = in phiếu huỷ, tăng = thêm dòng mới chưa gửi. */
@@ -746,6 +760,21 @@ export interface PosApi {
   categories: {
     list(): Promise<Category[]>;
     create(input: CategoryInput): Promise<Category>;
+    /** Danh mục kèm số sản phẩm đang có. */
+    listWithCounts(): Promise<CategoryView[]>;
+    rename(id: ID, name: string): Promise<Category>;
+    /** Xoá danh mục: sản phẩm trong đó thành chưa phân loại. */
+    remove(id: ID): Promise<void>;
+    /** Sắp xếp lại theo thứ tự id (tab ở màn Bán hàng theo thứ tự này). */
+    reorder(ids: ID[]): Promise<void>;
+  };
+  options: {
+    /** Nhóm tuỳ chọn món (cả nhóm đang tắt). */
+    list(): Promise<OptionGroup[]>;
+    /** id = null → thêm nhóm mới. */
+    save(id: ID | null, input: OptionGroupInput): Promise<OptionGroup>;
+    remove(id: ID): Promise<void>;
+    reorder(ids: ID[]): Promise<void>;
   };
   stock: {
     receive(input: StockReceiveInput): Promise<StockReceiveResult>;
@@ -983,7 +1012,8 @@ export interface PosApi {
 /** Tên kênh IPC dạng "nhóm:hàm", sinh từ PosApi để không gõ tay sai. */
 export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
-  categories: ['list', 'create'],
+  categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
+  options: ['list', 'save', 'remove', 'reorder'],
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],

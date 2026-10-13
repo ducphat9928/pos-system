@@ -337,3 +337,64 @@
   font-weight: 700;
   color: var(--primary);
 }
+
+/* Tuỳ chọn món (size, topping…) */
+.option-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.option-group__head b {
+  font-size: 14px;
+}
+.option-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.option-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.option-chip:hover {
+  border-color: var(--primary);
+}
+.option-chip[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+.option-chip__price {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.option-chip[aria-pressed='true'] .option-chip__price {
+  color: var(--primary);
+}
+.cart-options {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.cart-options:hover {
+  text-decoration: underline;
+}

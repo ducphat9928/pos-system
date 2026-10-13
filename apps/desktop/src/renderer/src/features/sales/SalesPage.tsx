@@ -17,7 +17,9 @@ import { PaymentPanel, type PayMethod } from './PaymentPanel';
 import { ProductSearch } from './ProductSearch';
 import { QuickPick } from './QuickPick';
 import { SerialPickerModal } from './SerialPickerModal';
-import { lineTotal, useCart } from './useCart';
+import { lineName, lineTotal, useCart, type CartLine } from './useCart';
+import { OptionPickerModal } from './OptionPickerModal';
+import { useOptionGroups } from './useOptionGroups';
 import { displayCart, displayPaid } from '../../lib/display';
 import './sales.css';
 
@@ -41,6 +43,9 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [received, setReceived] = useState(0);
   const [receivedError, setReceivedError] = useState<string | null>(null);
   const [pickSerialFor, setPickSerialFor] = useState<Product | null>(null);
+  /** Món có tuỳ chọn (size, topping…) đang chọn — thêm mới, hoặc sửa dòng `line`. */
+  const [pickOptions, setPickOptions] = useState<{ product: Product; serial: ProductSerial | null; line?: CartLine } | null>(null);
+  const groupsFor = useOptionGroups(active);
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [paying, setPaying] = useState(false);
@@ -89,7 +94,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
       () =>
         displayCart(
           settings?.shopName ?? '',
-          cart.lines.map((l) => ({ name: l.product.name, qty: l.qty, total: lineTotal(l) })),
+          cart.lines.map((l) => ({ name: lineName(l), qty: l.qty, total: lineTotal(l) })),
           discount,
           total,
         ),
@@ -110,7 +115,13 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
       if (!res.ok) return setLocked(res.reason ?? 'Gói cước đã hết hạn');
     }
     if (product.trackingMode === 'serial' && !serial) return setPickSerialFor(product);
-    cart.add(product, serial ?? null);
+    addWithOptions(product, serial ?? null);
+  };
+
+  /** Món có nhóm tuỳ chọn → mở hộp chọn size / topping trước khi vào giỏ. */
+  const addWithOptions = (product: Product, serial: ProductSerial | null) => {
+    if (groupsFor(product).length > 0) return setPickOptions({ product, serial });
+    cart.add(product, serial);
     focusSearch();
   };
 
@@ -191,7 +202,11 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         )}
         <ProductSearch ref={searchRef} serialIdsInCart={cart.serialIds} onAdd={onAdd} onError={(m) => toast.error(m)} />
         <QuickPick active={active} onAdd={(p) => void onAdd(p)} />
-        <CartTable cart={cart} />
+        <CartTable
+          cart={cart}
+          canEditOptions={(l) => groupsFor(l.product).length > 0}
+          onEditOptions={(l) => setPickOptions({ product: l.product, serial: l.serial, line: l })}
+        />
       </section>
 
       <aside className="sales__side">
@@ -250,12 +265,30 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           product={pickSerialFor}
           excludeIds={cart.serialIds}
           onPick={(s) => {
-            cart.add(pickSerialFor, s);
             setPickSerialFor(null);
-            focusSearch();
+            addWithOptions(pickSerialFor, s);
           }}
           onClose={() => {
             setPickSerialFor(null);
+            focusSearch();
+          }}
+        />
+      )}
+      {pickOptions && (
+        <OptionPickerModal
+          productName={pickOptions.product.name}
+          basePrice={pickOptions.product.salePrice}
+          groups={groupsFor(pickOptions.product)}
+          current={pickOptions.line?.options}
+          confirmLabel={pickOptions.line ? 'Lưu' : 'Thêm vào đơn'}
+          onConfirm={(options) => {
+            if (pickOptions.line) cart.setOptions(pickOptions.line.key, options);
+            else cart.add(pickOptions.product, pickOptions.serial, options);
+            setPickOptions(null);
+            focusSearch();
+          }}
+          onClose={() => {
+            setPickOptions(null);
             focusSearch();
           }}
         />
