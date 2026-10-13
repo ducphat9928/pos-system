@@ -185,6 +185,16 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - Máy POS: thông báo + đọc loa "Bàn 5 gọi món", nhân viên **Nhận** (món vào đơn của bàn, tự gửi bếp nếu bật) hoặc **Từ chối**; khách thấy trạng thái trên điện thoại.
 - Nhiều máy cùng shop: máy chủ chỉ cho một máy nhận mỗi yêu cầu.
 
+#### I1++ — Danh mục + tuỳ chọn món (size, topping, mức đường…) (`feat/product-options`) ✅ máy POS
+- Sản phẩm → **Danh mục & tuỳ chọn**: đổi tên / sắp xếp / xoá danh mục (món thành chưa phân loại); thứ tự = thứ tự tab Chọn nhanh.
+- Nhóm tuỳ chọn (desktop migration 13 `option_groups`, backend 037 đồng bộ): chọn một / chọn nhiều (tối đa N), bắt buộc, lựa chọn mặc định, giá cộng thêm; gắn theo danh mục và / hoặc từng món. Có mẫu nhanh Size / Topping / Mức đường / Mức đá.
+- Bán tại quầy + gọi món tại bàn: món có nhóm → hộp chọn tuỳ chọn; đơn giá = giá món + tuỳ chọn; `order_items.options` (JSON) chụp lại tuỳ chọn → hoá đơn cũ không đổi. Hoá đơn, phiếu bếp, phiếu huỷ, tem ly, màn hình khách, chi tiết đơn, xuất Excel đều có tuỳ chọn.
+- **Còn lại** (chưa làm):
+  - QR gọi món (`apps/web/.../OrderApp.tsx` + `apps/backend/src/modules/qr-order.ts`): khách chọn tuỳ chọn; máy chủ tính giá từ `option_groups` đã đồng bộ; `qr-orders.ts` truyền `options` vào `addTableItems`.
+  - App mobile: thêm nhóm `options` vào `apps/mobile/src/rpc.ts` + worker, hộp chọn ở màn bán hàng mobile.
+  - Topping trừ kho / định lượng (gắn tuỳ chọn với sản phẩm nguyên liệu — làm cùng I2 định lượng).
+  - Báo cáo "topping bán chạy" (đọc JSON `order_items.options`); đổi tuỳ chọn của món đã gọi tại bàn (hiện phải bỏ món rồi gọi lại).
+
 ### J — Lô / hạn dùng ✅ (xong), Zalo OA (chưa làm)
 - `batchExpiry`: bảng lô trên desktop, nhập kho theo lô + hạn, xuất FEFO, cảnh báo sắp hết hạn.
 - `zaloOa`: shop gửi tin cho **khách của shop** (khác ZNS tới chủ shop) — cần thiết kế riêng.
