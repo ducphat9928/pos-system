@@ -20,6 +20,8 @@ const DEFAULTS: ShopSettings = {
   bankAccountNo: '',
   bankAccountName: '',
   receiptFooter: 'Cảm ơn quý khách!',
+  wifiName: '',
+  wifiPassword: '',
 };
 
 /** Thông tin cửa hàng lưu dạng JSON trong bảng settings (không cần migration khi thêm trường). */
@@ -39,6 +41,9 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     // Tên chủ TK trên app ngân hàng luôn IN HOA không dấu.
     bankAccountName: sanitizeDescription(input.bankAccountName).toUpperCase().slice(0, 50),
     receiptFooter: input.receiptFooter.trim(),
+    // Mật khẩu wifi giữ nguyên hoa / thường, chỉ bỏ khoảng trắng hai đầu
+    wifiName: (input.wifiName ?? '').trim().slice(0, 64),
+    wifiPassword: (input.wifiPassword ?? '').trim().slice(0, 64),
   };
   const phoneErr = phoneError(input.phone);
   if (phoneErr) throw new Error(phoneErr);

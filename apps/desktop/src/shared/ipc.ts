@@ -252,7 +252,16 @@ export interface PrinterSettings {
   /** Tự in hoá đơn ngay sau khi thanh toán xong. */
   autoPrint: boolean;
   copies: number;
+  /** Mã QR chuyển khoản ở cuối hoá đơn (cần tài khoản ngân hàng ở Cài đặt). */
+  receiptQr: ReceiptQrMode;
 }
+
+/**
+ * - unpaid: đơn chờ chuyển khoản + phiếu tạm tính tại bàn — QR kèm số tiền và mã đơn.
+ * - always: như unpaid; hoá đơn đã thanh toán cũng in QR tài khoản (không kèm số tiền, tránh khách chuyển trùng).
+ * - off: không in.
+ */
+export type ReceiptQrMode = 'unpaid' | 'always' | 'off';
 
 export interface PrinterInfo {
   name: string;
@@ -270,6 +279,9 @@ export interface ShopSettings {
   bankAccountName: string;
   /** Lời chào cuối hoá đơn. */
   receiptFooter: string;
+  /** Wifi cho khách — in cuối hoá đơn; để trống thì không in dòng đó. */
+  wifiName: string;
+  wifiPassword: string;
 }
 
 export interface OrderItemDetail extends OrderItem {

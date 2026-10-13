@@ -2783,6 +2783,10 @@ describe('Thông tin cửa hàng dùng chung giữa các máy (bước M3b)', ()
     assert.equal((await req(b, 'PUT', { data: data('Shop B cũ'), updatedAt: '2026-10-03T09:00:00.000Z' })).body.accepted, false);
     assert.equal((await req(b, 'PUT', { data: data('Shop B mới'), updatedAt: '2026-10-03T11:00:00.000Z' })).body.accepted, true);
     assert.equal((await req(a, 'GET')).body.data.shopName, 'Shop B mới');
+    // Máy bản cũ không gửi wifi → mặc định trống; bản mới gửi wifi → máy kia nhận được
+    assert.equal((await req(a, 'GET')).body.data.wifiName, '');
+    assert.equal((await req(b, 'PUT', { data: { ...data('Shop B mới'), wifiName: 'ShopB', wifiPassword: 'Ab12345678' }, updatedAt: '2026-10-03T11:30:00.000Z' })).body.accepted, true);
+    assert.equal((await req(a, 'GET')).body.data.wifiPassword, 'Ab12345678');
     assert.equal((await req(a, 'PUT', { data: { shopName: 'thiếu trường' }, updatedAt: '2026-10-03T12:00:00.000Z' })).status, 400);
   });
 

@@ -205,6 +205,9 @@ const shopSettingsSchema = z.object({
     bankAccountNo: looseAccountNo(30),
     bankAccountName: z.string().max(60),
     receiptFooter: z.string().max(300),
+    // Máy POS bản cũ không gửi wifi → mặc định trống
+    wifiName: z.string().max(100).default(''),
+    wifiPassword: z.string().max(100).default(''),
   }),
   updatedAt: z.iso.datetime(),
 });

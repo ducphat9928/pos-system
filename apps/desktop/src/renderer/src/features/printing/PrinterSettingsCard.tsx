@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { Printer, RefreshCw } from 'lucide-react';
-import type { OrderDetail, PrinterInfo, PrinterSettings, ShopSettings } from '@shared/ipc';
-import { receiptHtml } from '@shared/receipt';
+import type { OrderDetail, PrinterInfo, PrinterSettings, ReceiptQrMode, ShopSettings } from '@shared/ipc';
+import { receiptHtml, receiptQr } from '@shared/receipt';
 import { Button, Card, Checkbox, Field, FormGrid, IconButton, Row, Segmented, Select, Stack, useToast } from '@pos/ui';
 import { ReceiptPreview } from './ReceiptPreview';
 import './printing.css';
@@ -70,9 +71,21 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
     void window.pos.printer.getSettings().then(setSettings);
   }, []);
 
+  // Xem trước: hoá đơn mẫu đã thanh toán → chỉ có QR khi chọn "Mọi hoá đơn"
+  const [qrDataUrl, setQrDataUrl] = useState<string | undefined>();
+  const qrPayload = settings ? receiptQr(sampleOrder(), shop, settings.receiptQr) : null;
+  useEffect(() => {
+    if (!qrPayload) return setQrDataUrl(undefined);
+    let alive = true;
+    void QRCode.toDataURL(qrPayload, { errorCorrectionLevel: 'M', margin: 1, width: 360 }).then((u) => alive && setQrDataUrl(u));
+    return () => {
+      alive = false;
+    };
+  }, [qrPayload]);
+
   const preview = useMemo(
-    () => (settings ? receiptHtml(sampleOrder(), shop, { paperWidth: settings.paperWidth, cash: { received: 3_000_000, change: 60_000 } }) : ''),
-    [settings, shop],
+    () => (settings ? receiptHtml(sampleOrder(), shop, { paperWidth: settings.paperWidth, cash: { received: 3_000_000, change: 60_000 }, qrDataUrl }) : ''),
+    [settings, shop, qrDataUrl],
   );
 
   if (!settings) return null;
@@ -151,6 +164,22 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
               </Select>
             </Field>
           </FormGrid>
+          <Field
+            label="Mã QR chuyển khoản ở cuối hoá đơn"
+            hint={
+              !shop.bankBin || !shop.bankAccountNo
+                ? 'Chưa có tài khoản ngân hàng — nhập ở mục Thông tin cửa hàng phía trên thì mới in được mã QR'
+                : settings.receiptQr === 'always'
+                  ? 'Hoá đơn đã thanh toán in QR tài khoản không kèm số tiền (để khách không chuyển trùng)'
+                  : 'Đơn chờ chuyển khoản và phiếu tạm tính in QR kèm số tiền + mã đơn — khách quét là đủ tiền, đúng nội dung'
+            }
+          >
+            <Select value={settings.receiptQr} onChange={(e) => void update({ receiptQr: e.target.value as ReceiptQrMode })}>
+              <option value="unpaid">Đơn chưa thanh toán + phiếu tạm tính (kèm số tiền)</option>
+              <option value="always">Mọi hoá đơn (đã thanh toán: chỉ in tài khoản)</option>
+              <option value="off">Không in mã QR</option>
+            </Select>
+          </Field>
           <Checkbox checked={settings.autoPrint} onChange={(v) => void update({ autoPrint: v })} label="Tự động in hoá đơn sau khi thanh toán" />
           <p className="muted" style={{ fontSize: 13 }}>
             Két tiền nối vào máy in này: bật “Tự mở két khi thu tiền mặt xong” ở thẻ Ngăn kéo đựng tiền bên dưới — app tự gửi lệnh mở két, không cần chỉnh driver.

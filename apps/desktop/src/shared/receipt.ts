@@ -1,5 +1,5 @@
-import type { OrderDetail, ShopSettings } from './ipc';
-import { BRAND, optionsLabel } from '@pos/shared-types';
+import type { OrderDetail, ReceiptQrMode, ShopSettings } from './ipc';
+import { BRAND, buildVietQr, optionsLabel } from '@pos/shared-types';
 
 /**
  * Mẫu hoá đơn nhiệt (K80 / K58) dạng HTML — hàm thuần, dùng chung cho:
@@ -16,8 +16,31 @@ export interface ReceiptOptions {
   cash?: { received: number; change: number };
   /** In lại: thêm dòng "BẢN IN LẠI". */
   reprint?: boolean;
-  /** Ảnh VietQR (data URL) in trên bill chưa thanh toán — khách quét ngay trên giấy. */
+  /** Ảnh VietQR (data URL) in ở cuối hoá đơn — khách quét ngay trên giấy (xem receiptQr). */
   qrDataUrl?: string;
+}
+
+/** Đơn còn phải thu: chờ chuyển khoản, hoặc phiếu tạm tính của bàn đang phục vụ. */
+const isUnpaid = (status: string) => status === 'pending_payment' || status === 'draft';
+
+/**
+ * Nội dung VietQR in trên hoá đơn theo cài đặt — null = không in (tắt, chưa có tài khoản, đơn huỷ, 0 đồng).
+ * Đơn còn phải thu: kèm số tiền + mã đơn (webhook ngân hàng tự khớp). Đã thanh toán: chỉ số tài khoản.
+ */
+export function receiptQr(detail: OrderDetail, shop: ShopSettings, mode: ReceiptQrMode): string | null {
+  const { order } = detail;
+  if (mode === 'off' || !shop.bankBin || !shop.bankAccountNo) return null;
+  if (order.status === 'cancelled' || order.status === 'refunded') return null;
+  try {
+    if (isUnpaid(order.status)) {
+      const amount = order.total - order.paidAmount;
+      if (amount <= 0) return null;
+      return buildVietQr({ bankBin: shop.bankBin, accountNo: shop.bankAccountNo, amount, description: order.code });
+    }
+    return mode === 'always' ? buildVietQr({ bankBin: shop.bankBin, accountNo: shop.bankAccountNo }) : null;
+  } catch {
+    return null; // tài khoản sai định dạng — vẫn in hoá đơn, bỏ QR
+  }
 }
 
 /** Vùng in thực tế: giấy 80mm in được ~72mm, giấy 58mm ~48mm. */
@@ -60,24 +83,37 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
         i.options.length > 0 && `+ ${e(optionsLabel(i.options))}`,
         i.serialNumber && `S/N: ${e(i.serialNumber)}`,
         i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
+        i.discount > 0 && `Giảm -${vnd(i.discount)}`,
       ].filter(Boolean);
       return `
-      <tr><td colspan="3" class="name">${e(i.productName)}</td></tr>
-      ${meta.length ? `<tr><td colspan="3" class="meta">${meta.join('<br>')}</td></tr>` : ''}
-      <tr class="line">
-        <td>${i.qty} x ${vnd(i.unitPrice)}</td>
-        <td class="r">${i.discount ? `-${vnd(i.discount)}` : ''}</td>
-        <td class="r b">${vnd(i.lineTotal)}</td>
-      </tr>`;
+      <tr>
+        <td class="name">${e(i.productName)}</td>
+        <td class="r">${i.qty}</td>
+        <td class="r">${vnd(i.unitPrice)}</td>
+        <td class="r">${vnd(i.lineTotal)}</td>
+      </tr>
+      ${meta.length ? `<tr class="meta"><td colspan="4">${meta.join('<br>')}</td></tr>` : ''}`;
     })
     .join('');
 
+  // QR ở cuối hoá đơn: còn phải thu → kèm số tiền + nội dung; đã thanh toán → chỉ tài khoản của quán
+  const qrBlock = !opts.qrDataUrl
+    ? ''
+    : isUnpaid(order.status)
+      ? `<div class="c qr"><img src="${opts.qrDataUrl}" alt="VietQR"><div>Quét mã bằng app ngân hàng để thanh toán</div><div class="b">${vnd(order.total - order.paidAmount)} đ · ND: ${e(order.code)}</div></div>`
+      : `<div class="c qr"><img src="${opts.qrDataUrl}" alt="VietQR"><div>Quét mã để chuyển khoản cho quán</div>${shop.bankAccountName ? `<div class="b">${e(shop.bankAccountName)}</div>` : ''}<div>STK ${e(shop.bankAccountNo)}</div></div>`;
+
+  // Wifi cho khách: dòng nào để trống ở Cài đặt thì không in dòng đó
+  const wifiName = shop.wifiName?.trim();
+  const wifiPassword = shop.wifiPassword?.trim();
+  const wifiBlock =
+    wifiName || wifiPassword
+      ? `<div class="c wifi">${wifiName ? `<div>Wifi: <b>${e(wifiName)}</b></div>` : ''}${wifiPassword ? `<div>Mật khẩu: <b>${e(wifiPassword)}</b></div>` : ''}</div>`
+      : '';
+
   const statusNote =
     order.status === 'pending_payment'
-      ? '<div class="stamp">CHƯA THANH TOÁN</div>' +
-        (opts.qrDataUrl
-          ? `<div class="c qr"><img src="${opts.qrDataUrl}" alt="VietQR"><div>Quét mã bằng app ngân hàng để thanh toán</div><div class="b">${vnd(order.total - order.paidAmount)} đ · ND: ${e(order.code)}</div></div>`
-          : '')
+      ? '<div class="stamp">CHƯA THANH TOÁN</div>'
       : order.status === 'cancelled'
         ? '<div class="stamp">ĐƠN ĐÃ HUỶ</div>'
         : order.status === 'draft'
@@ -98,13 +134,20 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 0; vertical-align: top; }
-  .name { font-weight: 700; padding-top: 4px; }
-  .meta { font-size: 0.88em; }
-  .line td:first-child { white-space: nowrap; }
+  /* Bảng món chia cột: Tên món | SL | ĐG | T.Tiền — tên dài tự xuống dòng trong cột của nó */
+  .items { table-layout: fixed; }
+  .items .c-qty { width: ${small ? 10 : 9}%; } .items .c-price { width: ${small ? 25 : 22}%; } .items .c-total { width: ${small ? 27 : 24}%; }
+  .items th { font-weight: 400; text-align: left; padding-bottom: 3px; border-bottom: 1px dashed #000; }
+  .items th.r { text-align: right; }
+  .items td { padding-top: 4px; }
+  .items td.r { white-space: nowrap; }
+  .items .name { padding-right: 4px; overflow-wrap: anywhere; }
+  .items .meta td { padding-top: 0; font-size: 0.88em; }
   .kv td:last-child { text-align: right; white-space: nowrap; }
   .total td { font-size: 1.3em; font-weight: 700; padding-top: 3px; }
   .foot { margin-top: 8px; text-align: center; font-style: italic; }
   .qr { margin: 6px 0; }
+  .wifi { margin-top: 6px; }
   .qr img { display: block; width: ${small ? 34 : 42}mm; height: auto; margin: 0 auto 4px; image-rendering: pixelated; }
 </style></head>
 <body>
@@ -126,7 +169,11 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
     ${customer?.phone ? `<tr><td>SĐT</td><td>${e(customer.phone)}</td></tr>` : ''}
   </table>
   <hr>
-  <table>${rows}</table>
+  <table class="items">
+    <colgroup><col><col class="c-qty"><col class="c-price"><col class="c-total"></colgroup>
+    <thead><tr><th>Tên món</th><th class="r">SL</th><th class="r">ĐG</th><th class="r">T.Tiền</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
   <hr>
   <table class="kv">
     <tr><td>Tạm tính</td><td>${vnd(order.subtotal)}</td></tr>
@@ -137,6 +184,8 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   </table>
   <hr>
   ${hasWarranty ? '<div class="c">Vui lòng giữ hoá đơn để được bảo hành.<br>Bảo hành theo số serial in trên hoá đơn.</div>' : ''}
+  ${qrBlock}
+  ${wifiBlock}
   ${shop.receiptFooter ? `<div class="foot">${e(shop.receiptFooter)}</div>` : ''}
 </body></html>`;
 }
