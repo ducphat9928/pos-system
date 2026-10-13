@@ -3,7 +3,7 @@ import { BANK_EVENT_CHANNEL, type BankEventNotice, type BankEventResult, type Ba
 import { getDb } from './db/database';
 import { getLicenseState, posRequest } from './license';
 import { isRealtimeReady } from './realtime';
-import { countPendingOrders, getOrder, receiveTransfer } from './repos/orders';
+import { countPendingOrders, getOrder, payDraftByTransfer, receiveTransfer } from './repos/orders';
 
 /**
  * Tiền vào tài khoản bán hàng của shop (webhook ngân hàng → backend → đây).
@@ -65,7 +65,22 @@ function handle(e: ServerEvent): BankEventNotice {
         result = 'short';
         order = getOrder(pending.id);
       }
-    } else result = rows.length ? 'already_paid' : 'unknown_order';
+    } else {
+      result = rows.length ? 'already_paid' : 'unknown_order';
+      // Phiếu tạm tính tại bàn (in kèm QR) → chuyển đủ thì tự chốt đơn
+      const draft = rows.find((r) => r.status === 'draft');
+      if (draft) {
+        try {
+          const paid = payDraftByTransfer(draft.id, e.amount, `bank:${e.id}`);
+          if (paid) {
+            order = paid;
+            result = 'confirmed';
+          }
+        } catch (err) {
+          console.warn('[bank-feed] không chốt được phiếu tạm tính', e.orderCode, (err as Error).message);
+        }
+      }
+    }
   }
   return {
     ...e,

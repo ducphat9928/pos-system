@@ -474,6 +474,21 @@ export function receiveTransfer(orderId: ID, amount: number, bankTxnId: string):
 }
 
 /**
+ * Khách quét QR trên phiếu tạm tính (đơn bàn còn draft) và chuyển đủ tiền → chốt đơn như thanh toán VietQR
+ * (trừ kho, bàn trống lại) rồi ghi nhận tiền. null = không phải đơn draft hoặc chuyển thiếu (thu ngân xử lý tay —
+ * không tự chốt khi khách có thể còn gọi thêm món). Lỗi (vd phòng đang tính giờ) ném ra, không đổi gì.
+ */
+export function payDraftByTransfer(orderId: ID, amount: number, bankTxnId: string): OrderDetail | null {
+  return transaction(() => {
+    const detail = getOrder(orderId);
+    if (!detail || detail.order.status !== 'draft' || detail.items.length === 0) return null;
+    if (amount < detail.order.total) return null;
+    payDraft({ orderId, customerId: detail.order.customerId, discount: 0, payment: { method: 'vietqr' } });
+    return receiveTransfer(orderId, amount, bankTxnId).detail;
+  });
+}
+
+/**
  * Huỷ đơn chờ thanh toán: hoàn kho từng dòng và trả serial về kho.
  * Đơn gọi tại bàn thì quay lại "đang phục vụ" (draft) — khách chưa chuyển khoản vẫn còn ngồi bàn.
  */
