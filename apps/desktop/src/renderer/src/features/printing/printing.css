@@ -67,3 +67,10 @@
 .cup-card__frame--40x30 { width: 40mm; height: 30mm; }
 .cup-card__frame--50x30 { width: 50mm; height: 30mm; }
 .cup-card__frame--35x22 { width: 35mm; height: 22mm; }
+
+/* Ô chọn thông tin in trên hoá đơn — 2 cột cạnh bản xem trước */
+.receipt-show-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}

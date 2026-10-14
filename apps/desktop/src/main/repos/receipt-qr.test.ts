@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { receiptHtml, receiptQr } from '@shared/receipt';
+import { cleanReceiptShow, receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS } from '@shared/receipt';
+import { getPrinterSettings, updatePrinterSettings } from '../printing';
 import { closeDatabase, getDb, newSyncMeta, openDatabase } from '../db/database';
 import { getOrder, payDraftByTransfer } from './orders';
 import { getSettings, updateSettings } from './settings';
@@ -78,6 +79,30 @@ describe('QR chuyển khoản trên hoá đơn', () => {
     assert.doesNotMatch(html('', 'Ab12345678'), /Wifi:/);
     const saved = updateSettings({ ...getSettings(), wifiName: ' TraSuaMoHang ', wifiPassword: ' Ab12345678 ' });
     assert.deepEqual([saved.wifiName, saved.wifiPassword], ['TraSuaMoHang', 'Ab12345678']);
+  });
+
+  test('chủ shop bỏ chọn thông tin nào thì hoá đơn không in thông tin đó; cài đặt lưu theo máy', () => {
+    const detail = getOrder(draftId)!;
+    const shop = { ...getSettings(), shopName: 'Quán Test', address: '1 Lê Lợi', phone: '0901234567', wifiName: 'QuanTest', receiptFooter: 'Hẹn gặp lại!' };
+    const full = receiptHtml(detail, shop, { paperWidth: 80, cash: { received: 100_000, change: 40_000 } });
+    for (const t of ['Quán Test', '1 Lê Lợi', 'ĐT: 0901234567', 'Bàn 1', 'Thời gian', 'Khách hàng', 'Khách đưa', 'Wifi:', 'Hẹn gặp lại!']) assert.ok(full.includes(t), `mặc định in ${t}`);
+
+    const off = Object.fromEntries(Object.keys(RECEIPT_SHOW_DEFAULTS).map((k) => [k, false]));
+    const bare = receiptHtml(detail, shop, { paperWidth: 80, cash: { received: 100_000, change: 40_000 }, show: off });
+    for (const t of ['Quán Test', '1 Lê Lợi', '0901234567', 'Bàn 1', 'Thời gian', 'Khách hàng', 'Khách đưa', 'Wifi:', 'Hẹn gặp lại!']) assert.ok(!bare.includes(t), `tắt thì không in ${t}`);
+    for (const t of ['HOÁ ĐƠN BÁN HÀNG', detail.order.code, 'Trà sữa', 'TỔNG CỘNG']) assert.ok(bare.includes(t), `luôn in ${t}`);
+    assert.ok(!bare.includes('class="kv"><tr><td>Bàn'), 'tắt hết khối thông tin đơn thì không còn bảng trống');
+
+    // Chỉ tắt thu ngân: phần khác vẫn in
+    const noStaff = receiptHtml(detail, shop, { paperWidth: 80, show: { staff: false } });
+    assert.ok(!noStaff.includes('Thu ngân') && noStaff.includes('Khách hàng'));
+
+    // Lưu theo máy: dữ liệu lạ bị bỏ, thiếu khoá = in
+    assert.deepEqual(cleanReceiptShow({ staff: false, wifi: 'x', hack: true }), { ...RECEIPT_SHOW_DEFAULTS, staff: false });
+    const saved = updatePrinterSettings({ ...getPrinterSettings(), receiptShow: { ...RECEIPT_SHOW_DEFAULTS, customer: false } });
+    assert.equal(saved.receiptShow.customer, false);
+    assert.equal(getPrinterSettings().receiptShow.customer, false);
+    assert.equal(getPrinterSettings().receiptShow.shopName, true);
   });
 
   test('khách chuyển thiếu theo phiếu tạm tính → không tự chốt', () => {
