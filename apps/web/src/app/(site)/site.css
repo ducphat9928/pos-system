@@ -51,10 +51,7 @@
   padding: 0 var(--s-gutter);
 }
 .site-accent {
-  background: linear-gradient(90deg, var(--s-blue), var(--s-green-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--s-blue);
 }
 .site-eyebrow {
   display: inline-block;
@@ -99,13 +96,14 @@
     border-color 0.15s;
 }
 .site-btn--primary {
-  background: linear-gradient(90deg, var(--s-green), var(--s-green-2));
+  background: var(--s-blue);
   color: #fff !important;
-  box-shadow: 0 6px 16px rgb(16 185 129 / 0.28);
+  box-shadow: 0 6px 16px rgb(37 99 235 / 0.24);
 }
 .site-btn--primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px rgb(16 185 129 / 0.34);
+  background: #1d4ed8;
+  box-shadow: 0 10px 24px rgb(37 99 235 / 0.3);
 }
 .site-btn--outline {
   border-color: #cbd5e1;
@@ -314,9 +312,7 @@
 /* ---------- Hero ---------- */
 .site-hero {
   overflow: hidden;
-  background:
-    radial-gradient(900px 420px at 85% 10%, rgb(37 99 235 / 0.1), transparent 70%),
-    linear-gradient(180deg, var(--s-blue-soft) 0%, #f8fbff 55%, #fff 100%);
+  background: var(--s-blue-soft);
 }
 .site-hero__inner {
   display: grid;
@@ -486,7 +482,7 @@
 }
 .site-vs__col--good {
   border-color: #bfe8d6;
-  background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+  background: #ecfdf5;
   box-shadow: var(--s-shadow);
 }
 .site-vs__col h3 {
@@ -590,7 +586,7 @@
   position: relative;
   padding: 32px 28px 28px;
   border-radius: var(--s-radius);
-  background: linear-gradient(180deg, var(--s-blue-soft), #fff);
+  background: var(--s-blue-soft);
 }
 .site-steps__num {
   display: inline-flex;
@@ -797,7 +793,7 @@
 .pill-tabs__badge {
   padding: 2px 8px;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--s-green), var(--s-green-2));
+  background: var(--s-green);
   color: #fff;
   font-size: 11.5px;
   font-weight: 700;
@@ -808,7 +804,7 @@
   padding: 24px 28px;
   border: 1px solid #bfe8d6;
   border-radius: var(--s-radius);
-  background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+  background: #ecfdf5;
 }
 .pricing__why h3 {
   font-size: 18px;
@@ -944,7 +940,8 @@
 /* ---------- Khối Dùng thử + chân trang ---------- */
 .site-cta {
   padding: 72px 0;
-  background: linear-gradient(120deg, var(--s-blue) 0%, #4f46e5 60%, #7c3aed 100%);
+  /* Một màu cho dễ nhìn (trước là chuyển màu xanh → tím) */
+  background: var(--s-blue);
   color: #fff;
 }
 .site-cta__inner {
@@ -1100,7 +1097,7 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #e0e7ff, #f1f5f9);
+  background: #e0e7ff;
 }
 .mock-tile--on {
   border-color: #bfd3fb;
@@ -1108,7 +1105,7 @@
   color: var(--s-blue);
 }
 .mock-tile--on span {
-  background: linear-gradient(135deg, #93c5fd, #c4b5fd);
+  background: #93c5fd;
 }
 .mock-pos__cart {
   display: flex;
@@ -1270,7 +1267,7 @@
 .mock-bars span {
   flex: 1;
   border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(180deg, #60a5fa, var(--s-blue));
+  background: var(--s-blue);
 }
 
 /* Hợp kênh */
@@ -1306,7 +1303,7 @@
   width: 190px;
   padding: 20px 16px;
   border-radius: 22px;
-  background: linear-gradient(135deg, var(--s-blue), #4f46e5);
+  background: var(--s-blue);
   color: #fff;
   text-align: center;
   line-height: 1.35;
@@ -1384,7 +1381,7 @@
   width: 60px;
   height: 60px;
   border-radius: 18px;
-  background: linear-gradient(135deg, var(--s-blue-soft), #f5f3ff);
+  background: var(--s-blue-soft);
   color: var(--s-blue);
 }
 
@@ -1414,7 +1411,7 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #f472b6, #fb923c);
+  background: #f472b6;
   color: #fff;
   font-weight: 800;
 }
@@ -1736,30 +1733,6 @@
   background: #fff;
   color: var(--s-text);
   box-shadow: 0 24px 60px rgb(15 23 42 / 0.25);
-}
-.lead-form__needs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--s-soft);
-}
-.lead-form__needs button {
-  padding: 9px 6px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--s-text-2);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.lead-form__needs button.is-on {
-  background: #fff;
-  color: var(--s-blue);
-  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
 }
 .lead-form__grid {
   display: grid;

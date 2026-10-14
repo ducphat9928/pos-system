@@ -11,12 +11,6 @@ import { submitLead, type LeadInput } from '../actions';
 export const LEAD_PREFILL_EVENT = 'lead-prefill';
 export type LeadPrefill = Partial<Pick<LeadInput, 'need' | 'shopType' | 'message'>>;
 
-const NEEDS: { id: LeadInput['need']; label: string }[] = [
-  { id: 'trial', label: 'Dùng thử 7 ngày' },
-  { id: 'quote', label: 'Báo giá thiết bị' },
-  { id: 'consult', label: 'Cần tư vấn' },
-];
-
 const EMPTY: LeadInput = { name: '', phone: '', shopName: '', address: '', shopType: '', need: 'trial', message: '', source: '', website: '' };
 
 /** Form đăng ký dùng thử / nhận báo giá — gửi về trang "Khách đăng ký" của Admin. */
@@ -80,13 +74,6 @@ export function LeadForm({ support, initial }: { support: { phone: string | null
 
   return (
     <form className="lead-form" onSubmit={submit} noValidate>
-      <div className="lead-form__needs" role="radiogroup" aria-label="Nhu cầu">
-        {NEEDS.map((n) => (
-          <button key={n.id} type="button" role="radio" aria-checked={v.need === n.id} className={v.need === n.id ? 'is-on' : undefined} onClick={() => set({ need: n.id })}>
-            {n.label}
-          </button>
-        ))}
-      </div>
       <div className="lead-form__grid">
         <label>
           <span>Họ tên *</span>
