@@ -4,20 +4,22 @@ import { BrowserWindow } from 'electron';
 import QRCode from 'qrcode';
 import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
-import { receiptHtml, receiptQr, testPageHtml, type ReceiptOptions } from '@shared/receipt';
+import { cleanReceiptShow, receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
 import { getDb } from './db/database';
 import { assertCanPrint } from './license';
 import { getOrder } from './repos/orders';
 import { getSettings } from './repos/settings';
 
 const KEY = 'printer_settings';
-const DEFAULTS: PrinterSettings = { printerName: '', paperWidth: 80, autoPrint: false, copies: 1, receiptQr: 'unpaid' };
+const DEFAULTS: PrinterSettings = { printerName: '', paperWidth: 80, autoPrint: false, copies: 1, receiptQr: 'unpaid', receiptShow: RECEIPT_SHOW_DEFAULTS };
 const QR_MODES: PrinterSettings['receiptQr'][] = ['unpaid', 'always', 'off'];
 
 /** Cài đặt máy in theo từng máy POS (bảng settings là local, không đồng bộ). */
 export function getPrinterSettings(): PrinterSettings {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(KEY) as { value: string } | undefined;
-  return { ...DEFAULTS, ...(row ? (JSON.parse(row.value) as Partial<PrinterSettings>) : {}) };
+  const saved = row ? (JSON.parse(row.value) as Partial<PrinterSettings>) : {};
+  // Cài đặt cũ chưa có receiptShow / thiếu khoá mới → mặc định in
+  return { ...DEFAULTS, ...saved, receiptShow: cleanReceiptShow(saved.receiptShow) };
 }
 
 export function updatePrinterSettings(input: PrinterSettings): PrinterSettings {
@@ -29,6 +31,7 @@ export function updatePrinterSettings(input: PrinterSettings): PrinterSettings {
     autoPrint: !!input.autoPrint,
     copies: input.copies,
     receiptQr: QR_MODES.includes(input.receiptQr) ? input.receiptQr : DEFAULTS.receiptQr,
+    receiptShow: cleanReceiptShow(input.receiptShow),
   };
   getDb()
     .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
@@ -137,7 +140,7 @@ export async function printOrder(orderId: ID, opts: Omit<ReceiptOptions, 'paperW
   // VietQR cuối hoá đơn (đơn còn phải thu: nội dung = mã đơn để webhook ngân hàng tự xác nhận)
   const payload = receiptQr(detail, shop, settings.receiptQr);
   const qrDataUrl = payload ? await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 360 }) : undefined;
-  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl }), {
+  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl, show: settings.receiptShow }), {
     printerName: settings.printerName,
     copies: settings.copies,
     page: { roll: settings.paperWidth },

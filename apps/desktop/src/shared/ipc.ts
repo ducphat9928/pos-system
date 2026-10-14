@@ -29,6 +29,7 @@ import type {
 } from '@pos/shared-types';
 import type { LicensePhase } from '@pos/shared-types';
 import type { CupLabelSettings } from './cup-label';
+import type { ReceiptShow } from './receipt';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -254,6 +255,8 @@ export interface PrinterSettings {
   copies: number;
   /** Mã QR chuyển khoản ở cuối hoá đơn (cần tài khoản ngân hàng ở Cài đặt). */
   receiptQr: ReceiptQrMode;
+  /** Thông tin in trên hoá đơn (tên shop, thu ngân, khách, wifi…) — chủ shop bật / tắt ở Cài đặt. */
+  receiptShow: ReceiptShow;
 }
 
 /**

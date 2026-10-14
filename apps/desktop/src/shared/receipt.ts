@@ -18,6 +18,63 @@ export interface ReceiptOptions {
   reprint?: boolean;
   /** Ảnh VietQR (data URL) in ở cuối hoá đơn — khách quét ngay trên giấy (xem receiptQr). */
   qrDataUrl?: string;
+  /** Thông tin chủ shop chọn in (Cài đặt máy in); thiếu khoá nào = in. */
+  show?: Partial<ReceiptShow>;
+}
+
+/** Các khối thông tin trên hoá đơn chủ shop bật / tắt được. Mã đơn, danh sách món, tổng tiền luôn in. */
+export interface ReceiptShow {
+  shopName: boolean;
+  address: boolean;
+  phone: boolean;
+  table: boolean;
+  time: boolean;
+  staff: boolean;
+  customer: boolean;
+  options: boolean;
+  serialWarranty: boolean;
+  cashDetail: boolean;
+  wifi: boolean;
+  footer: boolean;
+}
+
+export const RECEIPT_SHOW_DEFAULTS: ReceiptShow = {
+  shopName: true,
+  address: true,
+  phone: true,
+  table: true,
+  time: true,
+  staff: true,
+  customer: true,
+  options: true,
+  serialWarranty: true,
+  cashDetail: true,
+  wifi: true,
+  footer: true,
+};
+
+/** Nhãn ô chọn ở Cài đặt, theo thứ tự trên giấy. */
+export const RECEIPT_SHOW_LABELS: { key: keyof ReceiptShow; label: string }[] = [
+  { key: 'shopName', label: 'Tên cửa hàng' },
+  { key: 'address', label: 'Địa chỉ' },
+  { key: 'phone', label: 'Số điện thoại cửa hàng' },
+  { key: 'table', label: 'Bàn / phòng' },
+  { key: 'time', label: 'Thời gian' },
+  { key: 'staff', label: 'Thu ngân' },
+  { key: 'customer', label: 'Khách hàng (tên, SĐT)' },
+  { key: 'options', label: 'Tuỳ chọn món (size, topping)' },
+  { key: 'serialWarranty', label: 'Serial & bảo hành' },
+  { key: 'cashDetail', label: 'Khách đưa / tiền thừa' },
+  { key: 'wifi', label: 'Wifi & mật khẩu' },
+  { key: 'footer', label: 'Lời chào cuối hoá đơn' },
+];
+
+/** Làm sạch cài đặt lưu trong máy: chỉ nhận true / false, khoá lạ bỏ qua, thiếu thì mặc định in. */
+export function cleanReceiptShow(raw: unknown): ReceiptShow {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out = { ...RECEIPT_SHOW_DEFAULTS };
+  for (const k of Object.keys(out) as (keyof ReceiptShow)[]) if (typeof src[k] === 'boolean') out[k] = src[k] as boolean;
+  return out;
 }
 
 /** Đơn còn phải thu: chờ chuyển khoản, hoặc phiếu tạm tính của bàn đang phục vụ. */
@@ -75,14 +132,15 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   const small = opts.paperWidth === 58;
   const soldAt = order.paidAt ?? order.createdAt;
   const confirmed = payments.filter((p) => p.status === 'confirmed');
-  const hasWarranty = items.some((i) => i.warrantyMonths > 0);
+  const show = cleanReceiptShow(opts.show);
+  const hasWarranty = show.serialWarranty && items.some((i) => i.warrantyMonths > 0);
 
   const rows = items
     .map((i) => {
       const meta = [
-        i.options.length > 0 && `+ ${e(optionsLabel(i.options))}`,
-        i.serialNumber && `S/N: ${e(i.serialNumber)}`,
-        i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
+        show.options && i.options.length > 0 && `+ ${e(optionsLabel(i.options))}`,
+        show.serialWarranty && i.serialNumber && `S/N: ${e(i.serialNumber)}`,
+        show.serialWarranty && i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
         i.discount > 0 && `Giảm -${vnd(i.discount)}`,
       ].filter(Boolean);
       return `
@@ -107,9 +165,19 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   const wifiName = shop.wifiName?.trim();
   const wifiPassword = shop.wifiPassword?.trim();
   const wifiBlock =
-    wifiName || wifiPassword
+    show.wifi && (wifiName || wifiPassword)
       ? `<div class="c wifi">${wifiName ? `<div>Wifi: <b>${e(wifiName)}</b></div>` : ''}${wifiPassword ? `<div>Mật khẩu: <b>${e(wifiPassword)}</b></div>` : ''}</div>`
       : '';
+
+  // Khối thông tin đơn: tắt hết thì bỏ luôn bảng + một đường kẻ
+  const infoRows = [
+    show.table && tableName && `<tr><td>Bàn</td><td class="b">${e(tableName)}</td></tr>`,
+    show.time && `<tr><td>Thời gian</td><td>${dateTime(soldAt)}</td></tr>`,
+    show.staff && staffName && `<tr><td>Thu ngân</td><td>${e(staffName)}</td></tr>`,
+    show.customer && `<tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>`,
+    show.customer && customer?.phone && `<tr><td>SĐT</td><td>${e(customer.phone)}</td></tr>`,
+  ].filter(Boolean);
+  const infoBlock = infoRows.length ? `<hr>\n  <table class="kv">${infoRows.join('')}</table>` : '';
 
   const statusNote =
     order.status === 'pending_payment'
@@ -152,22 +220,15 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
 </style></head>
 <body>
   <div class="c">
-    ${shop.shopName ? `<div class="shop">${e(shop.shopName)}</div>` : ''}
-    ${shop.address ? `<div>${e(shop.address)}</div>` : ''}
-    ${shop.phone ? `<div>ĐT: ${e(shop.phone)}</div>` : ''}
+    ${show.shopName && shop.shopName ? `<div class="shop">${e(shop.shopName)}</div>` : ''}
+    ${show.address && shop.address ? `<div>${e(shop.address)}</div>` : ''}
+    ${show.phone && shop.phone ? `<div>ĐT: ${e(shop.phone)}</div>` : ''}
     <div class="title">HOÁ ĐƠN BÁN HÀNG</div>
     <div class="b">${e(order.code)}</div>
     ${opts.reprint ? '<div>(Bản in lại)</div>' : ''}
   </div>
   ${statusNote}
-  <hr>
-  <table class="kv">
-    ${tableName ? `<tr><td>Bàn</td><td class="b">${e(tableName)}</td></tr>` : ''}
-    <tr><td>Thời gian</td><td>${dateTime(soldAt)}</td></tr>
-    ${staffName ? `<tr><td>Thu ngân</td><td>${e(staffName)}</td></tr>` : ''}
-    <tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>
-    ${customer?.phone ? `<tr><td>SĐT</td><td>${e(customer.phone)}</td></tr>` : ''}
-  </table>
+  ${infoBlock}
   <hr>
   <table class="items">
     <colgroup><col><col class="c-qty"><col class="c-price"><col class="c-total"></colgroup>
@@ -180,13 +241,13 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
     ${order.discount ? `<tr><td>Giảm giá</td><td>-${vnd(order.discount)}</td></tr>` : ''}
     <tr class="total"><td>TỔNG CỘNG</td><td>${vnd(order.total)} đ</td></tr>
     ${confirmed.map((p) => `<tr><td>${PAYMENT_LABEL[p.method] ?? p.method}</td><td>${vnd(p.amount)}</td></tr>`).join('')}
-    ${opts.cash ? `<tr><td>Khách đưa</td><td>${vnd(opts.cash.received)}</td></tr><tr><td>Tiền thừa</td><td>${vnd(opts.cash.change)}</td></tr>` : ''}
+    ${show.cashDetail && opts.cash ? `<tr><td>Khách đưa</td><td>${vnd(opts.cash.received)}</td></tr><tr><td>Tiền thừa</td><td>${vnd(opts.cash.change)}</td></tr>` : ''}
   </table>
   <hr>
   ${hasWarranty ? '<div class="c">Vui lòng giữ hoá đơn để được bảo hành.<br>Bảo hành theo số serial in trên hoá đơn.</div>' : ''}
   ${qrBlock}
   ${wifiBlock}
-  ${shop.receiptFooter ? `<div class="foot">${e(shop.receiptFooter)}</div>` : ''}
+  ${show.footer && shop.receiptFooter ? `<div class="foot">${e(shop.receiptFooter)}</div>` : ''}
 </body></html>`;
 }
 

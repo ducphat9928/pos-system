@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { Printer, RefreshCw } from 'lucide-react';
 import type { OrderDetail, PrinterInfo, PrinterSettings, ReceiptQrMode, ShopSettings } from '@shared/ipc';
-import { receiptHtml, receiptQr } from '@shared/receipt';
+import { receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, RECEIPT_SHOW_LABELS, type ReceiptShow } from '@shared/receipt';
 import { Button, Card, Checkbox, Field, FormGrid, IconButton, Row, Segmented, Select, Stack, useToast } from '@pos/ui';
+import { useShopType } from '../../hooks/useLicense';
 import { ReceiptPreview } from './ReceiptPreview';
 import './printing.css';
 
-/** Đơn mẫu để xem trước bố cục hoá đơn (không ghi vào DB). */
-function sampleOrder(): OrderDetail {
+/** Đơn mẫu để xem trước bố cục hoá đơn (không ghi vào DB) — quán F&B: bàn + topping; bán lẻ: serial + bảo hành. */
+function sampleOrder(vertical: 'retail' | 'fnb' = 'retail'): OrderDetail {
   const now = new Date().toISOString();
   const meta = { createdAt: now, updatedAt: now, deletedAt: null, version: 1, deviceId: 'preview' };
   const item = (id: string, productName: string, qty: number, unitPrice: number, discount: number, warrantyMonths: number, serialNumber: string | null) => ({
@@ -29,11 +30,21 @@ function sampleOrder(): OrderDetail {
     timeSessionId: null,
     options: [],
   });
-  const items = [
-    item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'),
-    item('2', 'Cáp HDMI 2.1 Ugreen 2m', 2, 120_000, 0, 6, null),
-  ];
+  const items =
+    vertical === 'fnb'
+      ? [
+          {
+            ...item('1', 'Trà sữa trân châu', 1, 41_000, 0, 0, null),
+            options: [
+              { group: 'Size', name: 'Size L', price: 6_000 },
+              { group: 'Topping', name: 'Trân châu đen', price: 5_000 },
+            ],
+          },
+          item('2', 'Cà phê sữa đá', 2, 25_000, 0, 0, null),
+        ]
+      : [item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'), item('2', 'Cáp HDMI 2.1 Ugreen 2m', 2, 120_000, 0, 6, null)];
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+  const discount = vertical === 'fnb' ? 0 : 40_000;
   return {
     order: {
       ...meta,
@@ -43,26 +54,37 @@ function sampleOrder(): OrderDetail {
       staffId: 's',
       status: 'paid',
       subtotal,
-      discount: 40_000,
-      total: subtotal - 40_000,
-      paidAmount: subtotal - 40_000,
+      discount,
+      total: subtotal - discount,
+      paidAmount: subtotal - discount,
       note: null,
       paidAt: now,
       tableId: null,
     },
     items,
-    payments: [{ ...meta, id: 'p', orderId: 'o', method: 'cash', amount: subtotal - 40_000, status: 'confirmed', bankTxnId: null, confirmedAt: now }],
+    payments: [{ ...meta, id: 'p', orderId: 'o', method: 'cash', amount: subtotal - discount, status: 'confirmed', bankTxnId: null, confirmedAt: now }],
     customer: { ...meta, id: 'c', name: 'Nguyễn Văn An', phone: '0912345678', email: null, address: null, note: null },
     staffName: 'Chủ cửa hàng',
-    tableName: null,
+    tableName: vertical === 'fnb' ? 'Bàn 5' : null,
   };
 }
+
+/** Khối cần dữ liệu ở Thông tin cửa hàng — chưa nhập thì có bật cũng không in. */
+const NEEDS_SHOP: Partial<Record<keyof ReceiptShow, (s: ShopSettings) => boolean>> = {
+  shopName: (s) => !!s.shopName.trim(),
+  address: (s) => !!s.address.trim(),
+  phone: (s) => !!s.phone.trim(),
+  wifi: (s) => !!(s.wifiName?.trim() || s.wifiPassword?.trim()),
+  footer: (s) => !!s.receiptFooter.trim(),
+};
 
 export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
   const toast = useToast();
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [settings, setSettings] = useState<PrinterSettings | null>(null);
   const [testing, setTesting] = useState(false);
+  const vertical = useShopType().vertical;
+  const sample = useMemo(() => sampleOrder(vertical), [vertical]);
 
   const loadPrinters = () => void window.pos.printer.list().then(setPrinters);
 
@@ -73,7 +95,7 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
 
   // Xem trước: hoá đơn mẫu đã thanh toán → chỉ có QR khi chọn "Mọi hoá đơn"
   const [qrDataUrl, setQrDataUrl] = useState<string | undefined>();
-  const qrPayload = settings ? receiptQr(sampleOrder(), shop, settings.receiptQr) : null;
+  const qrPayload = settings ? receiptQr(sample, shop, settings.receiptQr) : null;
   useEffect(() => {
     if (!qrPayload) return setQrDataUrl(undefined);
     let alive = true;
@@ -84,8 +106,16 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
   }, [qrPayload]);
 
   const preview = useMemo(
-    () => (settings ? receiptHtml(sampleOrder(), shop, { paperWidth: settings.paperWidth, cash: { received: 3_000_000, change: 60_000 }, qrDataUrl }) : ''),
-    [settings, shop, qrDataUrl],
+    () =>
+      settings
+        ? receiptHtml(sample, shop, {
+            paperWidth: settings.paperWidth,
+            cash: { received: Math.ceil(sample.order.total / 100_000) * 100_000, change: Math.ceil(sample.order.total / 100_000) * 100_000 - sample.order.total },
+            qrDataUrl,
+            show: settings.receiptShow,
+          })
+        : '',
+    [settings, shop, qrDataUrl, sample],
   );
 
   if (!settings) return null;
@@ -180,6 +210,34 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
               <option value="off">Không in mã QR</option>
             </Select>
           </Field>
+          {/* div thay vì Field: Field là <label>, lồng các ô chọn bên trong sẽ bấm nhầm */}
+          <div className="ui-field" role="group" aria-label="Thông tin in trên hoá đơn">
+            <span className="ui-field__label">Thông tin in trên hoá đơn</span>
+            <div className="receipt-show-grid">
+              {RECEIPT_SHOW_LABELS.map(({ key, label }) => {
+                const missing = NEEDS_SHOP[key] && !NEEDS_SHOP[key]!(shop);
+                return (
+                  <Checkbox
+                    key={key}
+                    checked={settings.receiptShow[key]}
+                    onChange={(v) => void update({ receiptShow: { ...settings.receiptShow, [key]: v } })}
+                    label={
+                      <>
+                        {label}
+                        {missing && <span className="muted"> (chưa nhập)</span>}
+                      </>
+                    }
+                  />
+                );
+              })}
+            </div>
+            {RECEIPT_SHOW_LABELS.some(({ key }) => settings.receiptShow[key] !== RECEIPT_SHOW_DEFAULTS[key]) && (
+              <Button size="sm" variant="ghost" style={{ marginTop: 6, alignSelf: 'flex-start' }} onClick={() => void update({ receiptShow: RECEIPT_SHOW_DEFAULTS })}>
+                In lại đầy đủ như mặc định
+              </Button>
+            )}
+            <span className="ui-field__hint">Bỏ chọn để không in — bản xem trước bên cạnh đổi ngay. Mã đơn, danh sách món và tổng tiền luôn được in.</span>
+          </div>
           <Checkbox checked={settings.autoPrint} onChange={(v) => void update({ autoPrint: v })} label="Tự động in hoá đơn sau khi thanh toán" />
           <p className="muted" style={{ fontSize: 13 }}>
             Két tiền nối vào máy in này: bật “Tự mở két khi thu tiền mặt xong” ở thẻ Ngăn kéo đựng tiền bên dưới — app tự gửi lệnh mở két, không cần chỉnh driver.
