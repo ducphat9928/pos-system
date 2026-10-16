@@ -61,14 +61,24 @@ export function App() {
   }, [tableMap, shop.startPage]);
 
   const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
+  // Cảnh báo nhập hàng: số sản phẩm hết / sắp hết hiện trên mục Sản phẩm (chỉ chủ shop thấy mục này)
+  const [lowStockCount, setLowStockCount] = useState(0);
+  const refreshLowStock = useCallback(() => {
+    if (isOwner) void window.pos.stock.lowStock().then((l) => setLowStockCount(l.length));
+  }, [isOwner]);
 
   useEffect(() => {
-    refreshPending();
-    const t = setInterval(refreshPending, PENDING_POLL_MS);
+    const tick = () => {
+      refreshPending();
+      refreshLowStock();
+    };
+    tick();
+    const t = setInterval(tick, PENDING_POLL_MS);
     return () => clearInterval(t);
-  }, [refreshPending]);
+  }, [refreshPending, refreshLowStock]);
 
   useEffect(refreshPending, [page, refreshPending]);
+  useEffect(refreshLowStock, [page, refreshLowStock]);
 
   const openOrders = (status: OrderStatus | '' = '') => {
     setOrdersView((v) => ({ key: v.key + 1, status }));
@@ -82,7 +92,7 @@ export function App() {
     ...(reservations ? [{ id: 'reservations' as const, label: 'Đặt chỗ', icon: CalendarDays, shortcut: 'Alt+0' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
     // Thu ngân chỉ bán hàng: không sửa sản phẩm, không xem báo cáo (lãi, giá vốn), không đổi cài đặt / thiết bị
-    ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3' }] : []),
+    ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3', badge: lowStockCount }] : []),
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
     ...(isOwner ? [{ id: 'reports' as const, label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' }] : []),
     // Gói Pro (shop vừa / lớn): nhân viên chấm công bằng PIN

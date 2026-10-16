@@ -107,6 +107,22 @@ export interface ExpiringBatch {
   expired: boolean;
 }
 
+/** Sản phẩm còn ≤ mức "Cảnh báo khi tồn ≤" — cần nhập thêm. */
+export interface LowStockItem {
+  productId: ID;
+  productName: string;
+  sku: string;
+  unit: string;
+  stockQty: number;
+  minStockQty: number;
+  /** Số đã bán (trừ hàng trả) trong 30 ngày qua. */
+  sold30d: number;
+  /** Còn đủ bán khoảng bao nhiêu ngày theo tốc độ 30 ngày qua; null = không bán được cái nào. */
+  daysLeft: number | null;
+  /** Gợi ý số lượng nhập: đủ bán 14 ngày và không thấp hơn 2× mức cảnh báo. */
+  suggestedQty: number;
+}
+
 export interface StockReceiveResult {
   product: Product;
   receivedQty: number;
@@ -801,6 +817,8 @@ export interface PosApi {
     listBatches(productId: ID): Promise<BatchStock[]>;
     /** Lô còn hàng đã hết hạn hoặc hết hạn trong `days` ngày (mặc định 30). */
     expiringBatches(days?: number): Promise<ExpiringBatch[]>;
+    /** Sản phẩm đang bán (trừ dịch vụ) có tồn ≤ mức cảnh báo, hết hàng trước. */
+    lowStock(): Promise<LowStockItem[]>;
   };
   customers: {
     /** Tìm theo SĐT (ưu tiên khớp chính xác) hoặc tên. */
@@ -1029,7 +1047,7 @@ export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
   categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
   options: ['list', 'save', 'remove', 'reorder'],
-  stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches'],
+  stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches', 'lowStock'],
   customers: ['search', 'create'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   reservations: ['list', 'save', 'checkIn', 'cancel', 'noShow', 'depositFor'],
