@@ -10,6 +10,7 @@ import { ProductFormModal } from './ProductFormModal';
 import { StockModal } from './StockModal';
 import { LabelPrintModal } from '../printing/LabelPrintModal';
 import { ExpiringBatchesAlert } from './ExpiringBatchesAlert';
+import { LowStockAlert } from './LowStockAlert';
 import { ProductThumb } from './ProductThumb';
 
 type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
@@ -63,6 +64,8 @@ export function ProductsPage() {
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   const lowStock = products.filter((p) => p.isActive && !p.isService && p.stockQty <= p.minStockQty).length;
   const filtered = search !== '' || categoryId !== '';
+
+  const openStock = (id: string) => void window.pos.products.get(id).then((p) => p && setStockFor(p));
 
   const closeAndFocus = () => {
     setEditing(null);
@@ -123,7 +126,8 @@ export function ProductsPage() {
       </Row>
 
       {error && <Alert className="mb">{error}</Alert>}
-      <ExpiringBatchesAlert reloadKey={products} onOpenProduct={(id) => void window.pos.products.get(id).then((p) => p && setStockFor(p))} />
+      <LowStockAlert reloadKey={products} onOpenProduct={openStock} />
+      <ExpiringBatchesAlert reloadKey={products} onOpenProduct={openStock} />
 
       <TableWrap>
         {products.length === 0 && loaded ? (

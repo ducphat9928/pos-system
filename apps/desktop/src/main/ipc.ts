@@ -77,7 +77,7 @@ import { getSyncStatus, syncNow } from './sync';
 import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
-import { findSerial, listSerials, listStockHistory } from './repos/stock';
+import { findSerial, listLowStock, listSerials, listStockHistory } from './repos/stock';
 
 /** Bỏ Promise ở kiểu trả về: hàm main chạy đồng bộ (node:sqlite là sync). */
 type Handlers = {
@@ -119,6 +119,7 @@ export function registerIpc(dbPath: string): void {
       history: listStockHistory,
       listBatches: (productId: string) => listBatches(productId),
       expiringBatches: (days?: number) => listExpiringBatches(days),
+      lowStock: listLowStock,
     },
     customers: {
       search: searchCustomers,

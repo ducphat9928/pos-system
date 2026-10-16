@@ -1,4 +1,5 @@
 import type { ID, ProductSerial, SerialStatus, StockMovement, StockMovementType } from '@pos/shared-types';
+import type { LowStockItem } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, type SyncRow } from '../db/database';
 
 export interface StockMovementInput {
@@ -66,6 +67,53 @@ export function listStockHistory(productId: ID, limit = 100): StockMovement[] {
     refId: r.ref_id,
     note: r.note,
   }));
+}
+
+// ---------- Cảnh báo nhập hàng ----------
+
+const SALES_WINDOW_DAYS = 30;
+/** Gợi ý nhập đủ bán trong ngần này ngày. */
+const REORDER_COVER_DAYS = 14;
+
+/**
+ * Sản phẩm đang bán, không phải dịch vụ, có tồn ≤ "Cảnh báo khi tồn ≤" — hết hàng / sắp hết trước.
+ * Tốc độ bán lấy từ phiếu kho 30 ngày qua (bán trừ trả / huỷ) để ước số ngày còn đủ bán và gợi ý số lượng nhập.
+ */
+export function listLowStock(): LowStockItem[] {
+  const since = new Date(Date.now() - SALES_WINDOW_DAYS * 86_400_000).toISOString();
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.name, p.sku, p.unit, p.stock_qty, p.min_stock_qty,
+         COALESCE((SELECT -SUM(m.qty_change) FROM stock_movements m
+                   WHERE m.product_id = p.id AND m.deleted_at IS NULL AND m.type IN ('sale', 'return') AND m.created_at >= ?), 0) AS sold
+       FROM products p
+       WHERE p.deleted_at IS NULL AND p.is_active = 1 AND p.is_service = 0 AND p.stock_qty <= p.min_stock_qty`,
+    )
+    .all(since) as { id: string; name: string; sku: string; unit: string; stock_qty: number; min_stock_qty: number; sold: number }[];
+  return rows
+    .map((r) => {
+      const sold = Math.max(0, r.sold);
+      const perDay = sold / SALES_WINDOW_DAYS;
+      const stock = Math.max(0, r.stock_qty);
+      const target = Math.max(r.min_stock_qty * 2, Math.ceil(perDay * REORDER_COVER_DAYS), 1);
+      return {
+        productId: r.id,
+        productName: r.name,
+        sku: r.sku,
+        unit: r.unit,
+        stockQty: r.stock_qty,
+        minStockQty: r.min_stock_qty,
+        sold30d: sold,
+        daysLeft: perDay > 0 ? Math.floor(stock / perDay) : null,
+        suggestedQty: Math.max(1, target - stock),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.stockQty > 0) - Number(b.stockQty > 0) ||
+        (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) ||
+        a.productName.localeCompare(b.productName, 'vi'),
+    );
 }
 
 // ---------- Serial ----------
