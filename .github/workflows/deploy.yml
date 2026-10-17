@@ -34,9 +34,22 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          # Secret dán từ Windows có \r → OpenSSH báo "invalid format"
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null || { echo "::error::VPS_SSH_KEY không phải khoá riêng hợp lệ"; exit 1; }
+          [ -s ~/.ssh/known_hosts ] || { echo "::error::VPS_KNOWN_HOSTS trống"; exit 1; }
+
+      - name: Kiểm tra SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          if ! ssh -o BatchMode=yes -o ConnectTimeout=15 "root@$VPS_HOST" true; then
+            echo "::error::Không SSH được vào VPS — chi tiết bên dưới"
+            ssh -v -o BatchMode=yes -o ConnectTimeout=15 "root@$VPS_HOST" true 2>&1 | tail -25
+            exit 1
+          fi
 
       - name: Triển khai
         env:
