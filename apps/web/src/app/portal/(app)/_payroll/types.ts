@@ -1,4 +1,4 @@
-import type { AdjustmentKind, PayResult, PayType } from '@pos/shared-types';
+import type { AdjustmentKind, LateStatus, PayResult, PayType, ShiftKind, WorkHours } from '@pos/shared-types';
 
 /** Kiểu dữ liệu chấm công & lương trả về từ backend /portal (modules/payroll.ts). */
 
@@ -6,6 +6,17 @@ export interface PayrollStatus {
   enabled: boolean;
   maxStaff: number;
   activeEmployees: number;
+}
+
+export interface PayrollSettings {
+  /** Giờ làm của shop — null = chưa đặt (ca thường tính đủ thời gian). */
+  hours: WorkHours | null;
+  /** Ngày làm cố định (thứ theo getDay(): 0 = CN); ca thường ngày khác = tăng ca. */
+  workDays: number[];
+  /** Vào trễ trong số phút này vẫn tính đúng giờ. */
+  lateGraceMinutes: number;
+  /** % lương tăng ca so với giờ thường. */
+  otPercent: number;
 }
 
 export interface Employee {
@@ -34,7 +45,17 @@ export interface Shift {
   checkOut: string | null;
   /** Ngày làm (giờ Việt Nam) YYYY-MM-DD. */
   day: string;
+  /** Số phút được tính công (ca thường: trong giờ làm của shop). */
   minutes: number | null;
+  /** Số phút thực tế vào → ra. */
+  actualMinutes: number | null;
+  kind: ShiftKind;
+  /** Loại thực tính — ca thường vào ngày nghỉ = tăng ca. */
+  countedAs: ShiftKind;
+  offDay: boolean;
+  lateMinutes: number | null;
+  lateReason: string | null;
+  lateStatus: LateStatus | null;
   source: 'pos' | 'manual';
   deviceName: string | null;
   note: string | null;

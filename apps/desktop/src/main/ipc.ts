@@ -69,7 +69,7 @@ import { listBatches, listExpiringBatches } from './repos/batches';
 import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
 import { getLabelSettings, previewLabels, printLabels, updateLabelSettings } from './labels';
-import { listAttendanceEmployees, punch } from './attendance';
+import { listAttendanceEmployees, myAttendance, punch } from './attendance';
 import { reportIncident, supportInfo } from './support';
 import { autoPrintCupLabels, getCupLabelSettings, previewCupLabels, printCupLabelTest, printOrderCupLabels, updateCupLabelSettings } from './cup-labels';
 import { createReturn, listReturns, returnableItems } from './repos/returns';
@@ -312,7 +312,8 @@ export function registerIpc(dbPath: string): void {
     },
     attendance: {
       employees: listAttendanceEmployees,
-      punch: (employeeId: string, pin: string) => punch(employeeId, pin),
+      punch: (employeeId: string, pin: string, lateReason?: string) => punch(employeeId, pin, lateReason),
+      mine: (employeeId: string, pin: string) => myAttendance(employeeId, pin),
     },
     cupLabels: {
       getSettings: getCupLabelSettings,
