@@ -933,14 +933,22 @@
 }
 .pricing__fine {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
   max-width: 980px;
   margin: 32px auto 0 !important;
   color: var(--s-muted);
   font-size: 14px;
-  text-align: center;
+  line-height: 1.6;
+  text-align: left;
+}
+.pricing__fine + .pricing__fine {
+  margin-top: 12px !important;
+}
+/* Icon giữ nguyên cỡ, canh giữa dòng chữ đầu (16px trong dòng cao 22,4px) */
+.pricing__fine > svg {
+  flex: none;
+  margin-top: 3px;
 }
 
 /* ---------- Khối Dùng thử + chân trang ---------- */
