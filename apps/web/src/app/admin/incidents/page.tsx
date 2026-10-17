@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { INCIDENT_CATEGORY, INCIDENT_STATUS, type IncidentStatus } from '@pos/shared-types';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backendList } from '@/lib/backend';
+import { paging } from '@/lib/paging';
 import { INCIDENT_SOURCE, type AdminIncident } from '@/lib/types';
+import { Pagination } from '../Pagination';
 import { ClickableRow } from '../tenants/ClickableRow';
 import { IncidentFilters } from './IncidentFilters';
 
@@ -11,19 +13,22 @@ export const metadata: Metadata = { title: 'Sự cố' };
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
-export default async function IncidentsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string }> }) {
-  const { status = '', search = '' } = await searchParams;
+export default async function IncidentsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; page?: string }> }) {
+  const { status = '', search = '', page } = await searchParams;
   const qs = new URLSearchParams();
   if (status in INCIDENT_STATUS) qs.set('status', status);
   if (search.trim()) qs.set('search', search.trim());
-  const { rows, counts } = await backend<{ rows: AdminIncident[]; counts: Partial<Record<IncidentStatus, number>> }>(`/admin/incidents?${qs}`);
+  const pg = await paging(page);
+  const {
+    data: { rows, counts },
+    total,
+  } = await backendList<{ rows: AdminIncident[]; counts: Partial<Record<IncidentStatus, number>> }>(`/admin/incidents?${qs}&${pg.query}`);
   const open = (counts.new ?? 0) + (counts.in_progress ?? 0);
 
   return (
     <div className="page">
       <PageHeader title="Sự cố" subtitle={`Chủ shop báo từ Cổng chủ cửa hàng / app bán hàng — ${open} sự cố chưa xử lý xong`} />
       <IncidentFilters status={(status in INCIDENT_STATUS ? status : '') as IncidentStatus | ''} search={search} counts={counts} />
-      <div style={{ height: 16 }} />
       <TableWrap>
         {rows.length === 0 ? (
           <p className="muted" style={{ padding: 32, textAlign: 'center' }}>
@@ -74,6 +79,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }

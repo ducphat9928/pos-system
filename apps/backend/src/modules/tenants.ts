@@ -6,6 +6,7 @@ import type { Db } from '../db/pool.js';
 import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { notFound, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 import { notifyTenant } from '../realtime/notify.js';
 import { audit } from './audit.js';
 
@@ -72,8 +73,12 @@ const listQuery = z.object({
   status: z.enum(STATUSES).optional(),
   shopType: z.enum(SHOP_TYPE_KEYS as [ShopType, ...ShopType[]]).optional(),
   search: z.string().trim().max(100).optional(),
+  /** 1 = shop đang trả phí (có gói, chưa huỷ/khoá hẳn) — ô MRR ở Tổng quan. */
+  paying: z.literal('1').optional(),
+  /** Chỉ shop tạo từ thời điểm này — ô “Shop mới tháng này”. */
+  createdFrom: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: offsetParam,
 });
 
 const SELECT = `
@@ -96,9 +101,11 @@ tenantsRouter.get(
   '/',
   route(async (req, res) => {
     const q = listQuery.parse(req.query);
-    const rows = await withAdmin(async (db) => {
+    const { rows, total } = await withAdmin(async (db) => {
       const where: string[] = [];
       const params: unknown[] = [];
+      if (q.paying) where.push(`s.id IS NOT NULL AND t.status IN ('active', 'overdue_grace', 'soft_locked')`);
+      if (q.createdFrom) where.push(`t.created_at >= $${params.push(q.createdFrom)}`);
       if (q.status) {
         params.push(q.status);
         where.push(`t.status = $${params.length}`);
@@ -111,13 +118,18 @@ tenantsRouter.get(
         params.push(`%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
         where.push(`(t.name ILIKE $${params.length} OR t.code ILIKE $${params.length} OR t.phone ILIKE $${params.length})`);
       }
+      const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const total = (
+        await db.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id AND s.status <> 'cancelled' ${cond}`,
+          params,
+        )
+      ).rows[0]!.n;
       params.push(q.limit, q.offset);
-      const r = await db.query(
-        `${SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY t.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-        params,
-      );
-      return r.rows;
+      const r = await db.query(`${SELECT} ${cond} ORDER BY t.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
+      return { rows: r.rows, total };
     });
+    setTotal(res, total);
     res.json(rows);
   }),
 );

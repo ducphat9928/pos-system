@@ -7,6 +7,7 @@ import { billingBank, createSubscriptionInvoice, paymentInfo, recordPayment, voi
 import { withAdmin, type Db } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 import { audit } from './audit.js';
 
 export const billingRouter = Router();
@@ -73,24 +74,31 @@ billingRouter.get(
       .object({
         status: z.enum(['open', 'paid', 'void']).optional(),
         tenantId: z.uuid().optional(),
+        /** Chỉ hoá đơn thanh toán xong từ thời điểm này — ô “Đã thu tháng này” ở Tổng quan. */
+        paidFrom: z.coerce.date().optional(),
         limit: z.coerce.number().int().min(1).max(500).default(100),
+        offset: offsetParam,
       })
       .parse(req.query);
-    const rows = await withAdmin(async (db) => {
+    const { rows, total } = await withAdmin(async (db) => {
       const where: string[] = [];
       const params: unknown[] = [];
       if (q.status) where.push(`i.status = $${params.push(q.status)}`);
       if (q.tenantId) where.push(`i.tenant_id = $${params.push(q.tenantId)}`);
-      params.push(q.limit);
-      return (
+      if (q.paidFrom) where.push(`i.paid_at >= $${params.push(q.paidFrom)}`);
+      const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM invoices i ${cond}`, params)).rows[0]!.n;
+      params.push(q.limit, q.offset);
+      const rows = (
         await db.query(
-          `SELECT ${INVOICE_COLS} FROM invoices i JOIN tenants t ON t.id = i.tenant_id
-           ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-           ORDER BY (i.status = 'open') DESC, i.created_at DESC LIMIT $${params.length}`,
+          `SELECT ${INVOICE_COLS} FROM invoices i JOIN tenants t ON t.id = i.tenant_id ${cond}
+           ORDER BY (i.status = 'open') DESC, i.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
           params,
         )
       ).rows;
+      return { rows, total };
     });
+    setTotal(res, total);
     res.json(rows);
   }),
 );
@@ -148,19 +156,30 @@ billingRouter.get(
 billingRouter.get(
   '/bank-transactions',
   route(async (req, res) => {
-    const q = z.object({ matched: z.enum(['invoice', 'pos_order', 'none', 'ignored', 'all']).default('none') }).parse(req.query);
-    const rows = await withAdmin(
-      async (db) =>
-        (
-          await db.query(
-            `SELECT id, provider, txn_id AS "txnId", amount, description, account_number AS "accountNumber",
-                    transacted_at AS "transactedAt", matched_type AS "matchedType", matched_id AS "matchedId"
-             FROM bank_transactions ${q.matched === 'all' ? '' : 'WHERE matched_type = $1'}
-             ORDER BY transacted_at DESC LIMIT 200`,
-            q.matched === 'all' ? [] : [q.matched],
-          )
-        ).rows,
-    );
+    const q = z
+      .object({
+        matched: z.enum(['invoice', 'pos_order', 'none', 'ignored', 'all']).default('none'),
+        limit: z.coerce.number().int().min(1).max(500).default(200),
+        offset: offsetParam,
+      })
+      .parse(req.query);
+    const { rows, total } = await withAdmin(async (db) => {
+      const cond = q.matched === 'all' ? '' : 'WHERE matched_type = $1';
+      const params: unknown[] = q.matched === 'all' ? [] : [q.matched];
+      const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM bank_transactions ${cond}`, params)).rows[0]!.n;
+      params.push(q.limit, q.offset);
+      const rows = (
+        await db.query(
+          `SELECT id, provider, txn_id AS "txnId", amount, description, account_number AS "accountNumber",
+                  transacted_at AS "transactedAt", matched_type AS "matchedType", matched_id AS "matchedId"
+           FROM bank_transactions ${cond}
+           ORDER BY transacted_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+          params,
+        )
+      ).rows;
+      return { rows, total };
+    });
+    setTotal(res, total);
     res.json(rows);
   }),
 );

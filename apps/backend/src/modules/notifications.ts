@@ -10,6 +10,7 @@ import { config } from '../config.js';
 import { withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 import { toZnsPhone, znsConfigured } from '../notify/index.js';
 import { smsConfigured } from '../notify/sms.js';
 import { audit } from './audit.js';
@@ -38,22 +39,32 @@ notificationsRouter.get(
   '/notifications',
   route(async (req, res) => {
     const q = z
-      .object({ status: z.enum(['queued', 'sent', 'failed', 'skipped']).optional(), tenantId: z.uuid().optional() })
+      .object({
+        status: z.enum(['queued', 'sent', 'failed', 'skipped']).optional(),
+        tenantId: z.uuid().optional(),
+        limit: z.coerce.number().int().min(1).max(500).default(100),
+        offset: offsetParam,
+      })
       .parse(req.query);
     const where: string[] = [];
     const params: unknown[] = [];
     if (q.status) where.push(`n.status = $${params.push(q.status)}`);
     if (q.tenantId) where.push(`n.tenant_id = $${params.push(q.tenantId)}`);
-    const r = await withAdmin((db) =>
-      db.query(
+    const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const { rows, total } = await withAdmin(async (db) => {
+      const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM notifications n ${cond}`, params)).rows[0]!.n;
+      params.push(q.limit, q.offset);
+      const r = await db.query(
         `SELECT n.id, n.channel, n.template, n.phone, n.preview, n.status, n.attempts, n.error, n.created_at AS "createdAt", n.sent_at AS "sentAt",
                 t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
          FROM notifications n JOIN tenants t ON t.id = n.tenant_id
-         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY n.created_at DESC LIMIT 100`,
+         ${cond} ORDER BY n.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params,
-      ),
-    );
-    res.json(r.rows);
+      );
+      return { rows: r.rows, total };
+    });
+    setTotal(res, total);
+    res.json(rows);
   }),
 );
 

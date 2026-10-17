@@ -36,7 +36,7 @@ async function api(method: string, path: string, body?: unknown, auth = true) {
     headers: { 'content-type': 'application/json', ...(auth && token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { status: res.status, body: (await res.json()) as any };
+  return { status: res.status, body: (await res.json()) as any, headers: res.headers };
 }
 
 /** Dọn dữ liệu thử bằng tài khoản quản trị DB (role pos_app cố ý không có quyền xoá mã kích hoạt). */
@@ -221,6 +221,30 @@ describe('Cửa hàng (tenants)', () => {
   test('id sai định dạng → 400, không tồn tại → 404', async () => {
     assert.equal((await api('GET', '/admin/tenants/abc')).status, 400);
     assert.equal((await api('GET', '/admin/tenants/00000000-0000-0000-0000-000000000000')).status, 404);
+  });
+
+  test('phân trang: limit/offset + tổng X-Total-Count; lọc shop tạo từ ngày (createdFrom)', async () => {
+    for (const c of ['ZZTPG1', 'ZZTPG2', 'ZZTPG3']) assert.equal((await api('POST', '/admin/tenants', { code: c, name: `Shop phân trang ${c}` })).status, 201);
+    const p1 = await api('GET', '/admin/tenants?search=ZZTPG&limit=2');
+    assert.equal(p1.headers.get('x-total-count'), '3');
+    assert.equal(p1.body.length, 2);
+    const p2 = await api('GET', '/admin/tenants?search=ZZTPG&limit=2&offset=2');
+    assert.equal(p2.body.length, 1);
+    assert.ok(!p1.body.some((t: any) => t.id === p2.body[0].id));
+    const later = await api('GET', `/admin/tenants?search=ZZTPG&createdFrom=${new Date(Date.now() + 86_400_000).toISOString()}`);
+    assert.equal(later.headers.get('x-total-count'), '0');
+    // Các danh sách khác cũng trả tổng, giữ nguyên dạng JSON cũ
+    for (const path of ['/admin/invoices', '/admin/notifications', '/admin/devices', '/admin/bank-transactions?matched=all']) {
+      const r = await api('GET', `${path}${path.includes('?') ? '&' : '?'}limit=1`);
+      assert.equal(r.status, 200, path);
+      assert.ok(Array.isArray(r.body) && r.body.length <= 1, path);
+      assert.match(r.headers.get('x-total-count') ?? '', /^\d+$/, path);
+    }
+    for (const path of ['/admin/leads', '/admin/incidents']) {
+      const r = await api('GET', `${path}?limit=1&offset=0`);
+      assert.ok(Array.isArray(r.body.rows) && r.body.counts, path);
+      assert.match(r.headers.get('x-total-count') ?? '', /^\d+$/, path);
+    }
   });
 });
 

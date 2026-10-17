@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SHOP_SCALES, SHOP_TYPES, type ShopType } from '@pos/shared-types';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backend, backendList } from '@/lib/backend';
 import { vnMonthStart } from '@/lib/month';
+import { paging } from '@/lib/paging';
 import { CYCLE_LABEL, TENANT_STATUS, type DeviceModel, type Plan, type Tenant, type TenantStatus } from '@/lib/types';
+import { Pagination } from '../Pagination';
 import { ClickableRow } from './ClickableRow';
 import { CreateTenantButton } from './CreateTenantButton';
 import { EmptyTenants } from './EmptyTenants';
@@ -14,30 +16,31 @@ export const metadata: Metadata = { title: 'Cửa hàng' };
 
 const dateFmt = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
-/** Bộ lọc mở từ ô số liệu ở Tổng quan (?view=) — lọc thêm trên danh sách backend trả về. */
+/** Bộ lọc mở từ ô số liệu ở Tổng quan (?view=) — thêm tham số lọc gửi backend. */
 const VIEWS = {
-  paying: { label: 'shop đang trả phí', match: (t: Tenant) => !!t.subscriptionId && ['active', 'overdue_grace', 'soft_locked'].includes(t.status) },
-  new: { label: 'shop mới tháng này', match: (t: Tenant) => Date.parse(t.createdAt) >= vnMonthStart() },
+  paying: { label: 'shop đang trả phí', apply: (qs: URLSearchParams) => qs.set('paying', '1') },
+  new: { label: 'shop mới tháng này', apply: (qs: URLSearchParams) => qs.set('createdFrom', new Date(vnMonthStart()).toISOString()) },
 } as const;
 
-export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; type?: string; view?: string }> }) {
-  const { status = '', search = '', type = '', view: viewKey = '' } = await searchParams;
+export default async function TenantsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; type?: string; view?: string; page?: string }> }) {
+  const { status = '', search = '', type = '', view: viewKey = '', page } = await searchParams;
   const view = viewKey in VIEWS ? VIEWS[viewKey as keyof typeof VIEWS] : null;
   const qs = new URLSearchParams();
   if (status in TENANT_STATUS) qs.set('status', status);
   if (type in SHOP_TYPES) qs.set('shopType', type);
   if (search.trim()) qs.set('search', search.trim());
-  const [all, plans, models] = await Promise.all([
-    backend<Tenant[]>(`/admin/tenants?${qs}`),
+  const filtered = qs.size > 0 || !!view;
+  view?.apply(qs);
+  const pg = await paging(page);
+  const [{ data: tenants, total }, plans, models] = await Promise.all([
+    backendList<Tenant[]>(`/admin/tenants?${qs}&${pg.query}`),
     backend<Plan[]>('/admin/plans'),
     backend<DeviceModel[]>('/admin/device-models'),
   ]);
-  const tenants = view ? all.filter(view.match) : all;
-  const filtered = qs.size > 0 || !!view;
 
   return (
     <div className="page">
-      <PageHeader title="Cửa hàng" subtitle={`${tenants.length} cửa hàng${filtered ? ' (đang lọc)' : ''}`} actions={<CreateTenantButton plans={plans} models={models} />} />
+      <PageHeader title="Cửa hàng" subtitle={`${total} cửa hàng${filtered ? ' (đang lọc)' : ''}`} actions={<CreateTenantButton plans={plans} models={models} />} />
       <TenantFilters status={status as TenantStatus | ''} shopType={type as ShopType | ''} search={search} />
       {view && (
         <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>
@@ -104,6 +107,7 @@ export default async function TenantsPage({ searchParams }: { searchParams: Prom
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }

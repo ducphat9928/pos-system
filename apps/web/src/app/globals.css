@@ -1277,3 +1277,52 @@ a.row-link {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Phân trang danh sách ---------- */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 14px;
+}
+.pager__info {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pager__size {
+  width: 130px;
+}
+.pager__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.pager__page {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pager__page:hover {
+  background: var(--surface-hover);
+}
+.pager__page--active,
+.pager__page--active:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+.pager__gap {
+  padding: 0 4px;
+  color: var(--muted);
+}
