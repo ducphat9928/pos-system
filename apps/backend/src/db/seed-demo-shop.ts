@@ -1,7 +1,8 @@
 /**
- * pnpm db:seed-demo-shop — cửa hàng MẪU để chạy thử app (Docker: node dist/db/seed-demo-shop.js):
- * - shop tạp hoá mã DEMO + tài khoản chủ shop demo@mohang.test (in mật khẩu ra màn hình)
- * - danh mục, ~20 mặt hàng có tồn kho, vài khách quen, ~30 đơn đã bán trong 7 ngày qua — ghi vào sync_records
+ * pnpm db:seed-demo-shop [nail] — cửa hàng MẪU để chạy thử app (Docker: node dist/db/seed-demo-shop.js [nail]):
+ * - mặc định: shop tạp hoá mã DEMO + tài khoản chủ shop demo@mohang.test (in mật khẩu ra màn hình)
+ * - `nail`: tiệm nail mã DEMONAIL (gói fnb_pro) + nail@mohang.test, có dịch vụ và sơ đồ ghế
+ * - danh mục, ~20 mặt hàng / dịch vụ, vài khách quen, ~30 đơn đã bán trong 7 ngày qua — ghi vào sync_records
  *   như máy POS đẩy lên, nên đăng nhập app (desktop / điện thoại) là dữ liệu tự kéo về máy.
  * Chạy lại: giữ nguyên dữ liệu, chỉ đặt mật khẩu mới cho tài khoản chủ shop.
  * Chỉ dùng thử / demo — không chạy trên máy chủ có khách thật trừ khi muốn có shop DEMO.
@@ -11,8 +12,6 @@ import { hashPassword, tempPassword } from '../auth/password.js';
 import { ensureTrialSubscription } from '../license/service.js';
 import { pool, withAdmin, type Db } from './pool.js';
 
-const TENANT_CODE = 'DEMO';
-const OWNER_EMAIL = 'demo@mohang.test';
 const DEVICE_ID = 'demo-seed';
 const TERMINAL = '99'; // số máy riêng cho mã đơn mẫu, không trùng máy thật
 
@@ -24,10 +23,33 @@ const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
 const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)]!;
 const int = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
 
-const CATEGORIES = ['Đồ uống', 'Bánh kẹo', 'Mì & đồ khô', 'Sữa', 'Hoá mỹ phẩm'];
+// [danh mục, tên, đơn vị, giá vốn, giá bán, tồn đầu] — tồn đầu null = dịch vụ (không trừ kho)
+type ProductSeed = [number, string, string, number, number, number | null];
 
-// [danh mục, tên, đơn vị, giá vốn, giá bán, tồn đầu]
-const PRODUCTS: [number, string, string, number, number, number][] = [
+interface Profile {
+  code: string;
+  email: string;
+  shopName: string;
+  ownerName: string;
+  shopType: string;
+  planCode: string;
+  skuPrefix: string;
+  categories: string[];
+  products: ProductSeed[];
+  /** Chỗ ngồi trên sơ đồ (ghế / bàn) — rỗng = không có sơ đồ. */
+  seats: string[];
+}
+
+const GROCERY: Profile = {
+  code: 'DEMO',
+  email: 'demo@mohang.test',
+  shopName: 'Tạp hoá Demo',
+  ownerName: 'Chủ shop Demo',
+  shopType: 'grocery',
+  planCode: 'retail_pro',
+  skuPrefix: 'DEMO',
+  categories: ['Đồ uống', 'Bánh kẹo', 'Mì & đồ khô', 'Sữa', 'Hoá mỹ phẩm'],
+  products: [
   [0, 'Nước suối Aquafina 500ml', 'chai', 3_500, 6_000, 120],
   [0, 'Coca-Cola lon 330ml', 'lon', 7_000, 10_000, 96],
   [0, 'Trà xanh Không Độ 455ml', 'chai', 6_500, 10_000, 72],
@@ -48,7 +70,48 @@ const PRODUCTS: [number, string, string, number, number, number][] = [
   [4, 'Dầu gội Clear 340g', 'chai', 82_000, 105_000, 10],
   [4, 'Kem đánh răng P/S 230g', 'tuýp', 28_000, 36_000, 20],
   [4, 'Nước rửa chén Sunlight 750g', 'chai', 25_000, 32_000, 16],
-];
+  ],
+  seats: [],
+};
+
+const NAIL: Profile = {
+  code: 'DEMONAIL',
+  email: 'nail@mohang.test',
+  shopName: 'Nail Demo',
+  ownerName: 'Chủ tiệm Nail Demo',
+  shopType: 'beauty',
+  planCode: 'fnb_pro',
+  skuPrefix: 'NAIL',
+  categories: ['Làm móng tay', 'Làm móng chân', 'Nối & đắp móng', 'Chăm sóc', 'Sản phẩm bán lẻ'],
+  products: [
+    [0, 'Cắt da, sửa móng tay', 'lần', 10_000, 50_000, null],
+    [0, 'Sơn thường móng tay', 'lần', 15_000, 80_000, null],
+    [0, 'Sơn gel móng tay', 'lần', 30_000, 150_000, null],
+    [0, 'Sơn gel mắt mèo', 'lần', 40_000, 200_000, null],
+    [0, 'Phá gel cũ', 'lần', 5_000, 30_000, null],
+    [1, 'Cắt da, sửa móng chân', 'lần', 10_000, 60_000, null],
+    [1, 'Sơn gel móng chân', 'lần', 30_000, 150_000, null],
+    [1, 'Ngâm chân thảo dược', 'lần', 20_000, 100_000, null],
+    [2, 'Úp móng giả', 'bộ', 40_000, 200_000, null],
+    [2, 'Đắp bột', 'bộ', 80_000, 350_000, null],
+    [2, 'Đắp gel', 'bộ', 90_000, 400_000, null],
+    [2, 'Vẽ / đính đá (mỗi ngón)', 'ngón', 5_000, 20_000, null],
+    [3, 'Massage tay 15 phút', 'lần', 10_000, 80_000, null],
+    [3, 'Chà gót chân', 'lần', 15_000, 100_000, null],
+    [3, 'Dưỡng paraffin', 'lần', 25_000, 120_000, null],
+    [4, 'Dầu dưỡng móng 15ml', 'chai', 45_000, 85_000, 20],
+    [4, 'Kem dưỡng da tay 50ml', 'tuýp', 35_000, 69_000, 24],
+    [4, 'Bộ dũa móng mini', 'bộ', 15_000, 35_000, 30],
+    [4, 'Sơn móng OPI 15ml', 'chai', 120_000, 180_000, 12],
+    [4, 'Nước rửa móng 100ml', 'chai', 12_000, 25_000, 30],
+  ],
+  seats: ['Ghế 1', 'Ghế 2', 'Ghế 3', 'Ghế 4', 'Ghế chân 1', 'Ghế chân 2'],
+};
+
+const PROFILES: Record<string, Profile> = { grocery: GROCERY, nail: NAIL };
+const profileArg = process.argv[2] ?? 'grocery';
+const P = PROFILES[profileArg];
+if (!P) throw new Error(`Không có mẫu "${profileArg}" — dùng: ${Object.keys(PROFILES).join(', ')}`);
 
 const CUSTOMERS: [string, string][] = [
   ['Chị Lan', '0901000001'],
@@ -71,7 +134,7 @@ async function put(db: Db, tenantId: string, entity: string, data: Row): Promise
   );
 }
 
-/** Danh mục, hàng, khách, đơn đã bán — chỉ tạo khi shop DEMO chưa có dữ liệu. */
+/** Danh mục, hàng, khách, chỗ ngồi, đơn đã bán — chỉ tạo khi shop mẫu chưa có dữ liệu. */
 async function seedShopData(db: Db, tenantId: string): Promise<{ products: number; orders: number; revenue: number }> {
   const now = new Date();
   const start = new Date(now.getTime() - 10 * 86_400_000);
@@ -80,18 +143,20 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
   await put(db, tenantId, 'staff', staff);
 
   const categories: Row[] = [];
-  for (const [i, name] of CATEGORIES.entries()) {
+  for (const [i, name] of P.categories.entries()) {
     const c = { ...meta(start), name, parent_id: null, sort_order: i };
     categories.push(c);
     await put(db, tenantId, 'categories', c);
   }
 
-  const products: (Row & { stock: number })[] = [];
-  for (const [i, [cat, name, unit, cost, sale, stock]] of PRODUCTS.entries()) {
+  const products: (Row & { stock: number; service: boolean })[] = [];
+  for (const [i, [cat, name, unit, cost, sale, initial]] of P.products.entries()) {
+    const service = initial === null;
+    const stock = initial ?? 0;
     const p = {
       ...meta(start),
-      sku: `DEMO${String(i + 1).padStart(3, '0')}`,
-      barcode: `893${String(9000000000 + i).padStart(10, '0')}`,
+      sku: `${P.skuPrefix}${String(i + 1).padStart(3, '0')}`,
+      barcode: service ? null : `893${String(9000000000 + i).padStart(10, '0')}`,
       name,
       category_id: categories[cat]!['id'],
       brand: null,
@@ -101,12 +166,15 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
       tracking_mode: 'quantity',
       warranty_months: 0,
       stock_qty: stock,
-      min_stock_qty: Math.max(3, Math.round(stock / 10)),
+      min_stock_qty: service ? 0 : Math.max(3, Math.round(stock / 10)),
       is_active: 1,
+      is_service: service ? 1 : 0,
+      pinned: service && i < 6 ? 1 : 0,
       specs: '{}',
     };
-    products.push({ ...p, stock });
+    products.push({ ...p, stock, service });
     await put(db, tenantId, 'products', p);
+    if (service) continue;
     // Tồn kho tính lại từ phiếu kho khi máy POS áp dữ liệu → phiếu nhập đầu kỳ
     await put(db, tenantId, 'stock_movements', {
       ...meta(start),
@@ -127,6 +195,10 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
     await put(db, tenantId, 'customers', c);
   }
 
+  for (const [i, name] of P.seats.entries()) {
+    await put(db, tenantId, 'dining_tables', { ...meta(start), name, area: null, sort_order: i });
+  }
+
   // ~30 đơn trong 7 ngày gần nhất, giờ mở cửa 7h–21h (giờ Việt Nam), không vượt quá hiện tại
   const seqByDay = new Map<string, number>();
   let orders = 0;
@@ -145,7 +217,7 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
     const order = { ...meta(at) };
     const lines = Array.from({ length: int(1, 4) }, () => pick(products)).filter((p, i, xs) => xs.indexOf(p) === i);
     const items = lines.map((p) => {
-      const qty = int(1, p.stock > 50 ? 5 : 2);
+      const qty = p.service ? 1 : int(1, p.stock > 50 ? 5 : 2);
       p.stock -= qty;
       return { p, qty, total: qty * Number(p.sale_price) };
     });
@@ -179,6 +251,7 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
         line_total: lineTotal,
         warranty_months: 0,
       });
+      if (p.service) continue;
       await put(db, tenantId, 'stock_movements', {
         ...meta(at),
         product_id: p.id,
@@ -207,15 +280,15 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
 
 const password = tempPassword();
 const out = await withAdmin(async (db) => {
-  let tenant = (await db.query<{ id: string }>('SELECT id FROM tenants WHERE code = $1', [TENANT_CODE])).rows[0];
+  let tenant = (await db.query<{ id: string }>('SELECT id FROM tenants WHERE code = $1', [P.code])).rows[0];
   if (!tenant) {
     tenant = (
       await db.query<{ id: string }>(
         `INSERT INTO tenants (code, name, owner_name, phone, email, address, province, note, shop_type, shop_scale, preferred_plan_id)
-         VALUES ($1, 'Tạp hoá Demo', 'Chủ shop Demo', '0900000000', $2, '1 Đường Mẫu, Quận 1', 'TP. Hồ Chí Minh',
-                 'Cửa hàng MẪU để chạy thử (pnpm db:seed-demo-shop)', 'grocery', 'small', (SELECT id FROM plans WHERE code = 'retail_pro'))
+         VALUES ($1, $3, $4, '0900000000', $2, '1 Đường Mẫu, Quận 1', 'TP. Hồ Chí Minh',
+                 'Cửa hàng MẪU để chạy thử (pnpm db:seed-demo-shop)', $5, 'small', (SELECT id FROM plans WHERE code = $6))
          RETURNING id`,
-        [TENANT_CODE, OWNER_EMAIL],
+        [P.code, P.email, P.shopName, P.ownerName, P.shopType, P.planCode],
       )
     ).rows[0]!;
   }
@@ -224,9 +297,9 @@ const out = await withAdmin(async (db) => {
   const hash = await hashPassword(password);
   await db.query(
     `INSERT INTO tenant_users (tenant_id, email, name, phone, password_hash, must_change_password)
-     VALUES ($1, $2, 'Chủ shop Demo', '0900000000', $3, false)
+     VALUES ($1, $2, $4, '0900000000', $3, false)
      ON CONFLICT ((lower(email))) DO UPDATE SET password_hash = excluded.password_hash, must_change_password = false, is_active = true`,
-    [tenant.id, OWNER_EMAIL, hash],
+    [tenant.id, P.email, hash, P.ownerName],
   );
 
   const has = await db.query("SELECT 1 FROM sync_records WHERE tenant_id = $1 AND entity = 'products' LIMIT 1", [tenant.id]);
@@ -237,7 +310,7 @@ await pool.end();
 
 console.log(
   out.data
-    ? `✓ Shop ${TENANT_CODE}: ${out.data.products} mặt hàng, ${out.data.orders} đơn, doanh thu ${out.data.revenue.toLocaleString('vi-VN')}đ`
-    : `· Shop ${TENANT_CODE} đã có dữ liệu — giữ nguyên`,
+    ? `✓ Shop ${P.code}: ${out.data.products} mặt hàng, ${out.data.orders} đơn, doanh thu ${out.data.revenue.toLocaleString('vi-VN')}đ`
+    : `· Shop ${P.code} đã có dữ liệu — giữ nguyên`,
 );
-console.log(`✓ Tài khoản chủ shop: ${OWNER_EMAIL} / ${password}`);
+console.log(`✓ Tài khoản chủ shop: ${P.email} / ${password}`);
