@@ -36,15 +36,24 @@ async function printHtml(html: string): Promise<void> {
     await BtPrinter.print({ address: printer.address, data: toBase64(bytes) });
     return;
   }
+  const paper = getPaperWidth();
+  // iframe rộng đúng khổ giấy (ẩn ngoài màn hình) để đo được chiều cao thật của hoá đơn
   const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper}mm;height:100px;border:0;opacity:0;`;
   document.body.appendChild(frame);
   await new Promise<void>((resolve) => {
     frame.onload = () => resolve();
     frame.srcdoc = html;
   });
+  const doc = frame.contentDocument!;
   // Đợi ảnh (logo / QR) tải xong rồi mới in
-  await Promise.all([...frame.contentDocument!.images].map((img) => (img.complete ? null : new Promise((r) => (img.onload = img.onerror = r)))));
+  await Promise.all([...doc.images].map((img) => (img.complete ? null : new Promise((r) => (img.onload = img.onerror = r)))));
+  // Mẫu hoá đơn (chung với desktop) không ghi khổ giấy — desktop đặt khổ lúc gọi lệnh in. Trình duyệt mặc định A4
+  // → hoá đơn nằm ở góc trang. Đặt trang đúng khổ cuộn × chiều cao hoá đơn: máy in nhiệt và "Lưu PDF" ra một tờ vừa khít.
+  const heightMm = Math.ceil((doc.body.scrollHeight * 25.4) / 96) + 2;
+  const page = doc.createElement('style');
+  page.textContent = `@page { size: ${paper}mm ${heightMm}mm; margin: 0; }`;
+  doc.head.appendChild(page);
   frame.contentWindow!.focus();
   frame.contentWindow!.print();
   setTimeout(() => frame.remove(), 60_000);
