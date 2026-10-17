@@ -1,4 +1,4 @@
-import type { ID, ProductSerial, SerialStatus, StockMovement, StockMovementType } from '@pos/shared-types';
+import type { ID, ProductSerial, SerialStatus, StockAdjustReason, StockMovement, StockMovementType } from '@pos/shared-types';
 import type { LowStockItem } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, type SyncRow } from '../db/database';
 
@@ -12,6 +12,8 @@ export interface StockMovementInput {
   unitCost: number;
   refId?: ID | null;
   note?: string | null;
+  /** Phiếu điều chỉnh từ Kiểm kho. */
+  reason?: StockAdjustReason | null;
 }
 
 /**
@@ -24,12 +26,12 @@ export function createStockMovement(input: StockMovementInput): void {
   const meta = newSyncMeta();
   db.prepare(
     `INSERT INTO stock_movements (id, created_at, updated_at, deleted_at, version, device_id,
-      product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note)
-     VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note, reason)
+     VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
     input.productId, input.serialId ?? null, input.batchId ?? null, input.type, input.qtyChange, input.unitCost,
-    input.refId ?? null, input.note ?? null,
+    input.refId ?? null, input.note ?? null, input.reason ?? null,
   );
   db.prepare(
     `UPDATE products SET stock_qty = stock_qty + ?, updated_at = ?, version = version + 1, device_id = ?, dirty = 1
@@ -46,12 +48,13 @@ interface MovementRow extends SyncRow {
   unit_cost: number;
   ref_id: string | null;
   note: string | null;
+  reason: StockAdjustReason | null;
 }
 
 export function listStockHistory(productId: ID, limit = 100): StockMovement[] {
   const rows = getDb()
     .prepare(
-      `SELECT ${SYNC_SELECT}, product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note
+      `SELECT ${SYNC_SELECT}, product_id, serial_id, batch_id, type, qty_change, unit_cost, ref_id, note, reason
        FROM stock_movements WHERE product_id = ? AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT ?`,
     )
@@ -66,6 +69,7 @@ export function listStockHistory(productId: ID, limit = 100): StockMovement[] {
     unitCost: r.unit_cost,
     refId: r.ref_id,
     note: r.note,
+    reason: r.reason,
   }));
 }
 

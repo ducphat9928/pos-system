@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FolderTree, Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
+import { ClipboardCheck, FolderTree, Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
@@ -7,6 +7,7 @@ import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Pager, Row, Select, TableWrap, usePagination } from '@pos/ui';
 import { CatalogSetupModal } from './CatalogSetupModal';
 import { ProductFormModal } from './ProductFormModal';
+import { StockCountModal } from './StockCountModal';
 import { expiryBadge, formatExpiry, StockModal } from './StockModal';
 import { useShopSettings } from '../../hooks/useShopSettings';
 
@@ -36,6 +37,7 @@ export function ProductsPage() {
   const [categoryId, setCategoryId] = useState<string>('');
   const [editing, setEditing] = useState<Editing>(null);
   const [stockFor, setStockFor] = useState<Product | null>(null);
+  const [countFor, setCountFor] = useState<Product | null>(null);
   const [labelFor, setLabelFor] = useState<Product | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +89,7 @@ export function ProductsPage() {
   const closeAndFocus = () => {
     setEditing(null);
     setStockFor(null);
+    setCountFor(null);
     searchRef.current?.focus();
   };
 
@@ -242,6 +245,20 @@ export function ProductsPage() {
                           Nhập kho
                         </Button>
                       )}
+                      {!p.isService && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={ClipboardCheck}
+                          title="Kiểm kho: nhập số đếm thực tế để điều chỉnh khi thiếu / dư"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCountFor(p);
+                          }}
+                        >
+                          Kiểm kho
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -266,6 +283,7 @@ export function ProductsPage() {
       )}
 
       {stockFor && <StockModal product={stockFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
+      {countFor && <StockCountModal product={countFor} onChanged={() => void reload()} onClose={closeAndFocus} />}
       {labelFor && <LabelPrintModal product={labelFor} onClose={() => setLabelFor(null)} />}
       {setupOpen && (
         <CatalogSetupModal

@@ -21,6 +21,7 @@ import type {
   ProductSerial,
   SerialStatus,
   Reservation,
+  StockAdjustReason,
   StockMovement,
   TimeRate,
   TrackingMode,
@@ -141,6 +142,31 @@ export interface LowStockItem {
 export interface StockReceiveResult {
   product: Product;
   receivedQty: number;
+}
+
+/**
+ * Kiểm kho một sản phẩm: gửi SỐ ĐẾM THỰC TẾ, máy ghi phiếu điều chỉnh bằng phần chênh lệch (repos/stock-count.ts).
+ * Theo số lượng dùng `counted`; theo lô dùng `batches` (lô không gửi = giữ nguyên, batchId null = hàng không gắn lô);
+ * theo serial dùng `missingSerialIds` (đếm không thấy → Thất lạc) và `foundSerialIds` (Thất lạc tìm lại được).
+ */
+export interface StockCountInput {
+  productId: ID;
+  reason: StockAdjustReason;
+  note?: string | null;
+  counted?: number;
+  batches?: { batchId: ID | null; counted: number }[];
+  missingSerialIds?: ID[];
+  foundSerialIds?: ID[];
+}
+
+export interface StockCountResult {
+  product: Product;
+  /** Tổng chênh lệch: dương = dư, âm = thiếu. */
+  qtyChange: number;
+  /** Chênh lệch theo giá vốn. */
+  valueChange: VND;
+  /** Số phiếu điều chỉnh đã ghi. */
+  movements: number;
 }
 
 export interface CustomerInput {
@@ -884,6 +910,8 @@ export interface PosApi {
   };
   stock: {
     receive(input: StockReceiveInput): Promise<StockReceiveResult>;
+    /** Kiểm kho: nhập số đếm thực tế → phiếu điều chỉnh ± (chủ cửa hàng / quản lý). */
+    count(input: StockCountInput): Promise<StockCountResult>;
     listSerials(productId: ID, status?: SerialStatus): Promise<ProductSerial[]>;
     /** Tìm serial chính xác (quét mã serial khi bán / bảo hành). */
     findSerial(serial: string): Promise<ProductSerial | null>;
@@ -1149,7 +1177,7 @@ export const IPC_CHANNELS = {
   products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
   categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
   options: ['list', 'save', 'remove', 'reorder'],
-  stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches', 'lowStock'],
+  stock: ['receive', 'count', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches', 'lowStock'],
   customers: ['search', 'create', 'update', 'list', 'member', 'findByMemberCode', 'pointHistory', 'adjustPoints'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   reservations: ['list', 'save', 'checkIn', 'cancel', 'noShow', 'depositFor'],
