@@ -48,6 +48,8 @@ export interface ProductInput {
   specs: Record<string, string>;
   /** Quản lý theo lô / hạn dùng (gói có batchExpiry, chỉ kiểu 'quantity'). */
   trackBatches?: boolean;
+  /** Cảnh báo trước hạn dùng N ngày (1–365); null = theo cài đặt chung. */
+  expiryWarnDays?: number | null;
   /** Dịch vụ — không quản lý tồn kho (trackingMode phải là 'quantity'). */
   isService?: boolean;
   /** Hiện ở lưới Chọn nhanh khi bán. */
@@ -105,6 +107,14 @@ export interface ExpiringBatch {
   expiryDate: string;
   remaining: number;
   expired: boolean;
+  /** Số ngày cảnh báo áp cho sản phẩm này (riêng sản phẩm hoặc mặc định của shop). */
+  warnDays: number;
+}
+
+/** Lô hàng nhập ngay khi tạo sản phẩm quản lý theo lô. */
+export interface InitialBatchInput {
+  expiryDate: string;
+  batchNo?: string | null;
 }
 
 /** Sản phẩm còn ≤ mức "Cảnh báo khi tồn ≤" — cần nhập thêm. */
@@ -301,6 +311,8 @@ export interface ShopSettings {
   /** Wifi cho khách — in cuối hoá đơn; để trống thì không in dòng đó. */
   wifiName: string;
   wifiPassword: string;
+  /** Mặc định cảnh báo trước hạn dùng bao nhiêu ngày (sản phẩm có thể đặt riêng). */
+  expiryWarnDays: number;
 }
 
 export interface OrderItemDetail extends OrderItem {
@@ -781,8 +793,8 @@ export interface PosApi {
   products: {
     list(query?: ProductQuery): Promise<Product[]>;
     get(id: ID): Promise<Product | null>;
-    /** Tạo sản phẩm; initialQty > 0 sẽ ghi một phiếu điều chỉnh tồn kho. */
-    create(input: ProductInput, initialQty?: number): Promise<Product>;
+    /** Tạo sản phẩm; initialQty > 0 sẽ ghi một phiếu điều chỉnh tồn kho (sản phẩm theo lô: kèm hạn dùng của lô). */
+    create(input: ProductInput, initialQty?: number, initialBatch?: InitialBatchInput | null): Promise<Product>;
     update(id: ID, input: ProductInput): Promise<Product>;
     remove(id: ID): Promise<void>;
     /** Đặt ảnh (WebP đã thu nhỏ ở renderer, ≤ 200 KB) hoặc xoá ảnh (null). */
@@ -815,7 +827,7 @@ export interface PosApi {
     history(productId: ID, limit?: number): Promise<StockMovement[]>;
     /** Các lô còn hàng của sản phẩm (hết hạn sớm nhất trước). */
     listBatches(productId: ID): Promise<BatchStock[]>;
-    /** Lô còn hàng đã hết hạn hoặc hết hạn trong `days` ngày (mặc định 30). */
+    /** Lô còn hàng đã hết hạn hoặc sắp hết hạn: trong `days` ngày, bỏ trống = theo số ngày cảnh báo của từng sản phẩm / shop. */
     expiringBatches(days?: number): Promise<ExpiringBatch[]>;
     /** Sản phẩm đang bán (trừ dịch vụ) có tồn ≤ mức cảnh báo, hết hàng trước. */
     lowStock(): Promise<LowStockItem[]>;

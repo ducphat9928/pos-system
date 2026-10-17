@@ -22,6 +22,7 @@ const DEFAULTS: ShopSettings = {
   receiptFooter: 'Cảm ơn quý khách!',
   wifiName: '',
   wifiPassword: '',
+  expiryWarnDays: 30,
 };
 
 /** Thông tin cửa hàng lưu dạng JSON trong bảng settings (không cần migration khi thêm trường). */
@@ -44,7 +45,11 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     // Mật khẩu wifi giữ nguyên hoa / thường, chỉ bỏ khoảng trắng hai đầu
     wifiName: (input.wifiName ?? '').trim().slice(0, 64),
     wifiPassword: (input.wifiPassword ?? '').trim().slice(0, 64),
+    expiryWarnDays: input.expiryWarnDays ?? DEFAULTS.expiryWarnDays,
   };
+  if (!Number.isInteger(s.expiryWarnDays) || s.expiryWarnDays < 1 || s.expiryWarnDays > 365) {
+    throw new Error('Số ngày cảnh báo hạn dùng phải từ 1 đến 365');
+  }
   const phoneErr = phoneError(input.phone);
   if (phoneErr) throw new Error(phoneErr);
   if (s.bankBin || s.bankAccountNo) {

@@ -10,6 +10,9 @@ import { after, before, describe, test } from 'node:test';
 import { closeDatabase, getDb, newSyncMeta, openDatabase } from '../db/database';
 import { allocateFefo, listBatches, listExpiringBatches, today } from './batches';
 import { receiveStock } from './receiving';
+import { getProduct } from './products';
+import { getSettings, updateSettings } from './settings';
+import { createStockMovement } from './stock';
 
 const dir = mkdtempSync(join(tmpdir(), 'pos-batch-test-'));
 after(() => {
@@ -88,5 +91,32 @@ describe('Lô / hạn dùng', () => {
         ['B10', false, 5],
       ],
     );
+  });
+
+  test('cảnh báo theo số ngày riêng của sản phẩm, không đặt thì theo cài đặt chung của shop', () => {
+    const mine = () => listExpiringBatches().filter((b) => b.productId === p).map((b) => [b.batchNo, b.warnDays]);
+    // Mặc định shop 30 ngày
+    assert.deepEqual(mine(), [['C-OLD', 30], ['B10', 30]]);
+    // Sản phẩm đặt riêng 5 ngày → lô còn 10 ngày chưa cảnh báo; lô đã hết hạn vẫn luôn hiện
+    getDb().prepare('UPDATE products SET expiry_warn_days = 5 WHERE id = ?').run(p);
+    assert.deepEqual(mine(), [['C-OLD', 5]]);
+    // Đặt 90 ngày → cả lô còn 60 ngày
+    getDb().prepare('UPDATE products SET expiry_warn_days = 90 WHERE id = ?').run(p);
+    assert.deepEqual(mine().map(([n]) => n), ['C-OLD', 'B10', 'A60']);
+    // Mặc định của shop đổi ở Cài đặt
+    getDb().prepare('UPDATE products SET expiry_warn_days = NULL WHERE id = ?').run(p);
+    updateSettings({ ...getSettings(), expiryWarnDays: 7 });
+    assert.deepEqual(mine(), [['C-OLD', 7]]);
+    assert.throws(() => updateSettings({ ...getSettings(), expiryWarnDays: 0 }), /từ 1 đến 365/);
+    updateSettings({ ...getSettings(), expiryWarnDays: 30 });
+  });
+
+  test('sản phẩm hiện hạn dùng gần nhất của lô còn hàng (bỏ lô đã bán hết)', () => {
+    assert.equal(getProduct(p)?.nearestExpiry, today(-1));
+    // Bán hết lô cũ (điều chỉnh kho) → hạn gần nhất là lô B10
+    const old = listBatches(p).find((b) => b.batchNo === 'C-OLD')!;
+    createStockMovement({ productId: p, batchId: old.id, type: 'adjustment', qtyChange: -old.remaining, unitCost: old.costPrice, note: 'Huỷ hàng hết hạn' });
+    assert.equal(getProduct(p)?.nearestExpiry, today(10));
+    assert.equal(getProduct(product(false))?.nearestExpiry, null);
   });
 });

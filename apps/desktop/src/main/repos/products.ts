@@ -1,8 +1,9 @@
 import type { SQLInputValue } from 'node:sqlite';
 import type { ID, Product, TrackingMode } from '@pos/shared-types';
-import type { ProductInput, ProductQuery } from '@shared/ipc';
+import type { InitialBatchInput, ProductInput, ProductQuery } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
 import { assertCanAddProduct, requireFeature } from '../license';
+import { findOrCreateBatch, normalizeExpiry } from './batches';
 import { createStockMovement } from './stock';
 
 interface ProductRow extends SyncRow {
@@ -24,10 +25,18 @@ interface ProductRow extends SyncRow {
   image: string | null;
   is_service: number;
   pinned: number;
+  expiry_warn_days: number | null;
+  nearest_expiry: string | null;
 }
 
+/** Hạn dùng sớm nhất trong các lô còn hàng (sản phẩm theo lô). */
+const NEAREST_EXPIRY = `CASE WHEN track_batches = 1 THEN (SELECT MIN(b.expiry_date) FROM product_batches b
+  WHERE b.product_id = products.id AND b.deleted_at IS NULL
+    AND (SELECT COALESCE(SUM(m.qty_change), 0) FROM stock_movements m WHERE m.batch_id = b.id AND m.deleted_at IS NULL) > 0) END`;
+
 const SELECT = `SELECT ${SYNC_SELECT}, sku, barcode, name, category_id, brand, unit, cost_price, sale_price,
-  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, image, is_service, pinned FROM products`;
+  tracking_mode, warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, image, is_service, pinned,
+  expiry_warn_days, ${NEAREST_EXPIRY} AS nearest_expiry FROM products`;
 
 function fromRow(row: ProductRow): Product {
   return {
@@ -47,6 +56,8 @@ function fromRow(row: ProductRow): Product {
     isActive: row.is_active === 1,
     specs: JSON.parse(row.specs) as Record<string, string>,
     trackBatches: row.track_batches === 1,
+    expiryWarnDays: row.expiry_warn_days,
+    nearestExpiry: row.nearest_expiry,
     image: row.image,
     isService: row.is_service === 1,
     pinned: row.pinned === 1,
@@ -66,7 +77,12 @@ function normalize(input: ProductInput): ProductInput {
     isService: input.trackingMode === 'quantity' && input.isService === true,
     trackBatches: input.trackingMode === 'quantity' && input.isService !== true && input.trackBatches === true,
     pinned: input.pinned === true,
+    expiryWarnDays: input.expiryWarnDays ?? null,
   };
+  if (!out.trackBatches) out.expiryWarnDays = null;
+  if (out.expiryWarnDays !== null && (!Number.isInteger(out.expiryWarnDays) || out.expiryWarnDays! < 1 || out.expiryWarnDays! > 365)) {
+    throw new Error('Số ngày cảnh báo hạn dùng phải từ 1 đến 365');
+  }
   if (!out.sku) throw new Error('Mã SKU không được để trống');
   if (!out.name) throw new Error('Tên sản phẩm không được để trống');
   if (out.trackingMode !== 'quantity' && out.trackingMode !== 'serial') throw new Error('Kiểu quản lý kho không hợp lệ');
@@ -124,7 +140,7 @@ export function getProduct(id: ID): Product | null {
   return row ? fromRow(row) : null;
 }
 
-export function createProduct(raw: ProductInput, initialQty = 0): Product {
+export function createProduct(raw: ProductInput, initialQty = 0, initialBatch: InitialBatchInput | null = null): Product {
   const input = normalize(raw);
   if (!Number.isInteger(initialQty) || initialQty < 0) throw new Error('Tồn kho ban đầu phải là số nguyên không âm');
   if (input.trackingMode === 'serial' && initialQty > 0) {
@@ -133,7 +149,8 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
   if (input.trackingMode === 'serial') requireFeature('serialTracking', 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao');
   if (input.trackBatches) requireFeature('batchExpiry', 'Quản lý lô / hạn dùng có ở gói Bán lẻ Nâng cao');
   if (input.isService && initialQty > 0) throw new Error('Dịch vụ không có tồn kho');
-  if (input.trackBatches && initialQty > 0) throw new Error('Sản phẩm quản lý theo lô: nhập kho kèm hạn dùng (nút Nhập kho), không nhập tồn ban đầu');
+  // Theo lô: tồn ban đầu thành một lô, bắt buộc có hạn dùng
+  const batch = input.trackBatches && initialQty > 0 ? { expiryDate: normalizeExpiry(initialBatch?.expiryDate), batchNo: initialBatch?.batchNo?.trim() || null } : null;
   return transaction(() => {
     assertCanAddProduct((getDb().prepare('SELECT COUNT(*) AS n FROM products WHERE deleted_at IS NULL').get() as { n: number }).n);
     assertUnique(input, null);
@@ -142,19 +159,20 @@ export function createProduct(raw: ProductInput, initialQty = 0): Product {
       .prepare(
         `INSERT INTO products (id, created_at, updated_at, deleted_at, version, device_id,
           sku, barcode, name, category_id, brand, unit, cost_price, sale_price, tracking_mode,
-          warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, is_service, pinned)
-         VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+          warranty_months, stock_qty, min_stock_qty, is_active, specs, track_batches, is_service, pinned, expiry_warn_days)
+         VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
         input.sku, input.barcode, input.name, input.categoryId, input.brand, input.unit,
         input.costPrice, input.salePrice, input.trackingMode, input.warrantyMonths,
         input.minStockQty, input.isActive ? 1 : 0, JSON.stringify(input.specs ?? {}), input.trackBatches ? 1 : 0,
-        input.isService ? 1 : 0, input.pinned ? 1 : 0,
+        input.isService ? 1 : 0, input.pinned ? 1 : 0, input.expiryWarnDays ?? null,
       );
     if (initialQty > 0) {
       createStockMovement({
         productId: meta.id,
+        batchId: batch ? findOrCreateBatch(meta.id, batch.batchNo, batch.expiryDate, input.costPrice) : null,
         type: 'adjustment',
         qtyChange: initialQty,
         unitCost: input.costPrice,
@@ -184,14 +202,15 @@ export function updateProduct(id: ID, raw: ProductInput): Product {
       .prepare(
         `UPDATE products SET sku = ?, barcode = ?, name = ?, category_id = ?, brand = ?, unit = ?,
           cost_price = ?, sale_price = ?, tracking_mode = ?, warranty_months = ?, min_stock_qty = ?,
-          is_active = ?, specs = ?, track_batches = ?, is_service = ?, pinned = ?, updated_at = ?, version = version + 1, device_id = ?, dirty = 1
+          is_active = ?, specs = ?, track_batches = ?, is_service = ?, pinned = ?, expiry_warn_days = ?,
+          updated_at = ?, version = version + 1, device_id = ?, dirty = 1
          WHERE id = ?`,
       )
       .run(
         input.sku, input.barcode, input.name, input.categoryId, input.brand, input.unit,
         input.costPrice, input.salePrice, input.trackingMode, input.warrantyMonths, input.minStockQty,
         input.isActive ? 1 : 0, JSON.stringify(input.specs ?? {}), input.trackBatches ? 1 : 0, input.isService ? 1 : 0, input.pinned ? 1 : 0,
-        nowIso(), getDeviceId(), id,
+        input.expiryWarnDays ?? null, nowIso(), getDeviceId(), id,
       );
     return getProduct(id)!;
   });

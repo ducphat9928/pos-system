@@ -305,4 +305,9 @@ export const MIGRATIONS: string[] = [
 
   ALTER TABLE order_items ADD COLUMN options TEXT;
   `,
+
+  // 14 — cảnh báo hạn dùng riêng từng sản phẩm (NULL = theo cài đặt chung của shop)
+  `
+  ALTER TABLE products ADD COLUMN expiry_warn_days INTEGER;
+  `,
 ];

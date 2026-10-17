@@ -7,7 +7,21 @@ import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
 import { CatalogSetupModal } from './CatalogSetupModal';
 import { ProductFormModal } from './ProductFormModal';
-import { StockModal } from './StockModal';
+import { expiryBadge, formatExpiry, StockModal } from './StockModal';
+import { useShopSettings } from '../../hooks/useShopSettings';
+
+/** HSD gần nhất của sản phẩm theo lô: chỉ hiện khi đã / sắp hết hạn. */
+function ExpiryChip({ date, warnDays }: { date: string; warnDays: number }) {
+  const b = expiryBadge(date, warnDays);
+  if (b.tone === 'success') return null;
+  return (
+    <span title={`Lô gần hết hạn nhất: HSD ${formatExpiry(date)}`}>
+      <Badge tone={b.tone}>
+        HSD {formatExpiry(date).slice(0, 5)} · {b.label}
+      </Badge>
+    </span>
+  );
+}
 import { LabelPrintModal } from '../printing/LabelPrintModal';
 import { ExpiringBatchesAlert } from './ExpiringBatchesAlert';
 import { LowStockAlert } from './LowStockAlert';
@@ -28,6 +42,7 @@ export function ProductsPage() {
   const [loaded, setLoaded] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const debouncedSearch = useDebouncedValue(search);
+  const warnDays = useShopSettings().settings?.expiryWarnDays ?? 30;
 
   const reload = useCallback(async () => {
     try {
@@ -175,6 +190,7 @@ export function ProductsPage() {
                             <span style={{ fontWeight: 500 }}>{p.name}</span>
                             {p.trackingMode === 'serial' && <Badge tone="primary">Serial</Badge>}
                             {p.trackBatches && <Badge tone="primary">Theo lô</Badge>}
+                            {p.nearestExpiry && <ExpiryChip date={p.nearestExpiry} warnDays={p.expiryWarnDays ?? warnDays} />}
                             {p.isService && <Badge tone="primary">Dịch vụ</Badge>}
                             {!p.isActive && <Badge>Ngừng bán</Badge>}
                           </Row>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Landmark, QrCode, Save, Store } from 'lucide-react';
+import { CalendarClock, Landmark, QrCode, Save, Store } from 'lucide-react';
 import { BANKS, findBank } from '@pos/shared-types';
 import type { ShopSettings } from '@shared/ipc';
 import { phoneError, sanitizeDescription, validateVietQr } from '@pos/shared-types';
-import { PhoneInput, useFieldErrors, useHotkeys } from '@pos/ui';
+import { NumberInput, PhoneInput, useFieldErrors, useHotkeys } from '@pos/ui';
+import { useFeature } from '../../hooks/useLicense';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { Alert, Button, Card, Field, FormGrid, Input, PageHeader, Select, Stack, useToast, VietQrImage } from '@pos/ui';
 import { LicenseCard } from '../license/LicenseCard';
@@ -22,7 +23,8 @@ export function SettingsPage() {
   const [form, setForm] = useState<ShopSettings | null>(settings);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo'>();
+  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo' | 'expiryWarnDays'>();
+  const batchAllowed = useFeature('batchExpiry');
 
   useEffect(() => {
     if (settings && !form) setForm(settings);
@@ -50,6 +52,7 @@ export function SettingsPage() {
       if (/^Số điện thoại/.test(msg)) fe.setErrors({ phone: msg });
       else if (/ngân hàng|Ngân hàng/.test(msg)) fe.setErrors({ bankBin: msg });
       else if (/^Số tài khoản/.test(msg)) fe.setErrors({ bankAccountNo: msg });
+      else if (/cảnh báo hạn dùng/.test(msg)) fe.setErrors({ expiryWarnDays: msg });
       else setError(msg);
     } finally {
       setSaving(false);
@@ -149,6 +152,23 @@ export function SettingsPage() {
               </Field>
             </FormGrid>
           </Card>
+
+          {batchAllowed && (
+            <Card
+              title={
+                <span className="row">
+                  <CalendarClock size={18} /> Hạn sử dụng
+                </span>
+              }
+              description="Sản phẩm quản lý theo lô: báo trước khi lô hàng hết hạn (ở trang Sản phẩm và số đỏ trên menu)"
+            >
+              <FormGrid>
+                <Field label="Cảnh báo trước hạn dùng (ngày)" error={fe.errors.expiryWarnDays} hint="Mặc định cho mọi sản phẩm — từng sản phẩm có thể đặt riêng trong form sản phẩm">
+                  <NumberInput value={form.expiryWarnDays} min={1} max={365} onChange={(v) => set('expiryWarnDays', v)} />
+                </Field>
+              </FormGrid>
+            </Card>
+          )}
         </Stack>
 
         <Card
