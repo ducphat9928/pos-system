@@ -68,6 +68,8 @@ import { getSyncStatus, pokeSync, startSync, syncNow } from '../../../desktop/sr
 import { getBankFeedStatus, pokeBankFeed, startBankFeed } from '../../../desktop/src/main/bank-feed';
 import { startRealtime } from '../../../desktop/src/main/realtime';
 import { setProductImage } from './product-images';
+import { reportIncident, supportInfo } from './support';
+import { listAttendanceEmployees, myAttendance, punch } from '../../../desktop/src/main/attendance';
 import type { MobileApi, WorkerMessage, WorkerRequest } from '../rpc';
 
 
@@ -163,6 +165,12 @@ const handlers: Handlers = {
     resumeTimer,
     stopTimer,
   },
+  attendance: {
+    employees: listAttendanceEmployees,
+    punch: (employeeId: string, pin: string, lateReason?: string) => punch(employeeId, pin, lateReason),
+    mine: (employeeId: string, pin: string) => myAttendance(employeeId, pin),
+  },
+  support: { info: supportInfo, report: reportIncident },
   reservations: {
     list: listReservations,
     save: (id: string | null, input: ReservationInput) => {

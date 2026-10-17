@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
 import type { PlanFeatures } from '@pos/shared-types';
 import { Alert, Badge, Button, Card, formatVnd, Stack, Stat, useToast } from '@pos/ui';
 import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shared/ipc';
 import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
+import { SupportCard } from '../../../desktop/src/renderer/src/features/settings/SupportCard';
+import '../../../desktop/src/renderer/src/features/settings/settings.css';
 import { IosInstallHint } from '../components/IosInstallHint';
 import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
@@ -21,10 +23,11 @@ function startOfToday(): string {
   return d.toISOString();
 }
 
-export type ManagePage = 'catalog' | 'customers' | 'cashbook' | 'vouchers' | 'reservations';
+export type ManagePage = 'catalog' | 'customers' | 'cashbook' | 'vouchers' | 'reservations' | 'attendance';
 
 /** Trang quản lý dùng lại của desktop. `owner`: thu ngân không thấy (giống menu desktop); `feature`: chỉ gói có tính năng đó. */
 const MANAGE: { id: ManagePage; label: string; hint: string; icon: typeof Users; owner?: boolean; feature?: keyof PlanFeatures }[] = [
+  { id: 'attendance', label: 'Chấm công', hint: 'Nhân viên vào / ra ca bằng PIN', icon: CalendarClock, feature: 'payroll' },
   { id: 'reservations', label: 'Đặt chỗ', hint: 'Lịch hẹn, cọc, khách tới', icon: CalendarDays, feature: 'reservations' },
   { id: 'customers', label: 'Khách hàng', hint: 'Thành viên, tích điểm', icon: Users },
   { id: 'cashbook', label: 'Thu chi', hint: 'Phiếu thu, phiếu chi, sổ quỹ', icon: Wallet },
@@ -160,6 +163,8 @@ export function HomeScreen({
         {isNative && <PrinterCard settings={settings} />}
 
         <ShopSettingsCard settings={settings} onSaved={onSettings} />
+
+        <SupportCard />
 
         <p className="m-muted m-small">
           {c.plan ? `Gói ${c.plan.name}` : 'Chưa có gói'}
