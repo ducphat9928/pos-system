@@ -18,6 +18,7 @@ export { Kbd } from './Kbd';
 export { Card, PageHeader, Row, Segmented, Stack, Stat, TableWrap, Tabs } from './Layout';
 export { Modal } from './Modal';
 export { Pager, type PagerProps } from './Pager';
+export { QrImage } from './QrImage';
 export { RangeSelect, type RangeOption } from './RangeSelect';
 export { formatVnd, parseVnd } from './money';
 export { ToastProvider, useToast } from './Toast';

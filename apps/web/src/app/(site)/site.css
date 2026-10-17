@@ -1945,3 +1945,60 @@
     padding: 18px 18px 0;
   }
 }
+
+/* ---------- Tải app (/tai-app) ---------- */
+.site-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 280px;
+  margin: 0 auto;
+  padding: 28px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  background: #fff;
+  box-shadow: var(--s-shadow);
+  text-align: center;
+}
+.site-qr-card p {
+  color: var(--s-muted);
+  font-size: 14.5px;
+}
+.site-download {
+  display: flex;
+  flex-direction: column;
+}
+.site-download__action {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+}
+.site-download__meta {
+  color: var(--s-muted);
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.site-download__none {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--s-blue-soft);
+  font-size: 14px;
+}
+.site-download__steps {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  padding-left: 20px;
+  color: var(--s-muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+/* Điện thoại: QR quét từ chính máy đó không dùng được → ẩn, nút tải ở ngay dưới */
+@media (max-width: 640px) {
+  .site-qr-card {
+    display: none;
+  }
+}

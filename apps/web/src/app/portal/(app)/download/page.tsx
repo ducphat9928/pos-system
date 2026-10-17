@@ -3,52 +3,11 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Download, Globe, Monitor, Smartphone } from 'lucide-react';
 import { Alert, Card, PageHeader } from '@pos/ui';
+import { androidRelease, formatSize, windowsRelease, type Release } from '@/lib/releases';
 import { WEB_URL } from '@/lib/zalo';
 
 export const metadata: Metadata = { title: 'Tải app' };
 export const dynamic = 'force-dynamic';
-
-const BACKEND_URL = (process.env['BACKEND_URL'] ?? 'http://localhost:4000').replace(/\/+$/, '');
-const PUBLIC_BACKEND_URL = (process.env['PUBLIC_BACKEND_URL'] || BACKEND_URL).replace(/\/+$/, '');
-
-interface Release {
-  version: string;
-  url: string;
-  size: number | null;
-}
-
-async function fetchText(path: string): Promise<string | null> {
-  try {
-    const res = await fetch(BACKEND_URL + path, { cache: 'no-store', signal: AbortSignal.timeout(5_000) });
-    return res.ok ? await res.text() : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Bản cài Windows mới nhất: latest.yml của electron-builder (nguồn generic, backend /updates). */
-async function windowsRelease(): Promise<Release | null> {
-  const yml = await fetchText('/updates/latest.yml');
-  const version = yml?.match(/^version:\s*['"]?([^'"\s]+)/m)?.[1];
-  const file = yml?.match(/^path:\s*['"]?([^'"\n]+?)['"]?\s*$/m)?.[1];
-  if (!version || !file) return null;
-  const size = yml?.match(/^\s+size:\s*(\d+)/m)?.[1];
-  return { version, url: `${PUBLIC_BACKEND_URL}/updates/${encodeURIComponent(file)}`, size: size ? Number(size) : null };
-}
-
-/** Bản APK mới nhất: android/latest.json (apps/mobile/scripts/publish-apk.mjs). */
-async function androidRelease(): Promise<Release | null> {
-  const raw = await fetchText('/updates/android/latest.json');
-  try {
-    const j = raw ? (JSON.parse(raw) as { version?: string; file?: string; size?: number }) : null;
-    if (!j?.version || !j.file) return null;
-    return { version: j.version, url: `${PUBLIC_BACKEND_URL}/updates/android/${encodeURIComponent(j.file)}`, size: j.size ?? null };
-  } catch {
-    return null;
-  }
-}
-
-const mb = (bytes: number | null) => (bytes ? ` · ${(bytes / 1024 / 1024).toFixed(0)} MB` : '');
 
 function DownloadButton({ release, label }: { release: Release | null; label: string }) {
   if (!release) return <Alert tone="info">Chưa có bản phát hành — liên hệ nhà cung cấp để nhận file cài.</Alert>;
@@ -60,7 +19,7 @@ function DownloadButton({ release, label }: { release: Release | null; label: st
       </a>
       <span className="muted" style={{ fontSize: 12.5 }}>
         Phiên bản {release.version}
-        {mb(release.size)}
+        {formatSize(release.size)}
       </span>
     </div>
   );
