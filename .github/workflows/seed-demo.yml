@@ -1,0 +1,58 @@
+# Bấm tay (Actions → Tạo shop demo → Run workflow) → SSH vào VPS chạy apps/backend/src/db/seed-demo-shop.ts trong container backend.
+# Dùng lại secrets của Deploy VPS: VPS_HOST, VPS_SSH_KEY, VPS_KNOWN_HOSTS. Chạy lại: giữ dữ liệu, chỉ đặt lại mật khẩu.
+name: Tạo shop demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Mẫu shop (grocery = tạp hoá DEMO, nail = tiệm nail DEMONAIL)'
+        type: choice
+        options: [nail, grocery]
+        default: nail
+      password:
+        description: 'Mật khẩu chủ shop (≥ 8 chữ / số, bỏ trống = sinh ngẫu nhiên, xem trong log)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# Không chạy chồng lên lúc đang deploy (container backend đang build lại)
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kiểm tra mật khẩu
+        env:
+          DEMO_PASSWORD: ${{ inputs.password }}
+        run: |
+          if [ -n "$DEMO_PASSWORD" ]; then
+            echo "::add-mask::$DEMO_PASSWORD"
+            # Chỉ chữ / số → đưa qua SSH không phải lo dấu nháy
+            printf '%s' "$DEMO_PASSWORD" | grep -Eq '^[A-Za-z0-9]{8,64}$' || { echo "::error::Mật khẩu cần 8–64 ký tự chữ hoặc số"; exit 1; }
+          fi
+
+      - name: Khoá SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+      - name: Chạy script tạo shop trên VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          PROFILE: ${{ inputs.profile }}
+          DEMO_PASSWORD: ${{ inputs.password }}
+        run: |
+          ssh -o BatchMode=yes -o ConnectTimeout=15 "root@$VPS_HOST" \
+            "cd /root/pos-system/deploy && docker compose exec -T -e DEMO_PASSWORD='$DEMO_PASSWORD' backend node dist/db/seed-demo-shop.js $PROFILE"
