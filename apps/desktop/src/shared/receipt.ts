@@ -1,4 +1,4 @@
-import type { OrderDetail, ReceiptQrMode, ShopSettings } from './ipc';
+import type { OrderDetail, ReceiptQrMode, ShopSettings, Voucher } from './ipc';
 import { BRAND, buildVietQr, optionsLabel } from '@pos/shared-types';
 
 /**
@@ -126,7 +126,7 @@ export function escapeHtml(s: string): string {
 }
 
 export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: ReceiptOptions): string {
-  const { order, items, payments, customer, staffName, tableName, loyalty } = detail;
+  const { order, items, payments, customer, staffName, tableName, loyalty, voucher } = detail;
   const e = escapeHtml;
   const width = PRINTABLE_MM[opts.paperWidth];
   const small = opts.paperWidth === 58;
@@ -245,6 +245,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   <table class="kv">
     <tr><td>Tạm tính</td><td>${vnd(order.subtotal)}</td></tr>
     ${order.discount ? `<tr><td>Giảm giá</td><td>-${vnd(order.discount)}</td></tr>` : ''}
+    ${voucher ? `<tr class="sub"><td>&nbsp;· Voucher ${e(voucher.code)}</td><td>-${vnd(voucher.amount)}</td></tr>` : ''}
     ${loyalty?.redeemed ? `<tr class="sub"><td>&nbsp;· Đổi ${loyalty.redeemed} điểm</td><td>-${vnd(loyalty.redeemAmount)}</td></tr>` : ''}
     <tr class="total"><td>TỔNG CỘNG</td><td>${vnd(order.total)} đ</td></tr>
     ${confirmed.map((p) => `<tr><td>${PAYMENT_LABEL[p.method] ?? p.method}</td><td>${vnd(p.amount)}</td></tr>`).join('')}
@@ -305,5 +306,53 @@ export function memberCardHtml(card: { shopName: string; name: string; phone: st
     ${card.points !== null ? `<div>Điểm hiện có: <b>${vnd(card.points)}</b></div>` : ''}
     <div class="note">Đưa mã này khi thanh toán để tích điểm</div>
   </div>
+</body></html>`;
+}
+
+/** Phiếu voucher in ra máy in hoá đơn (nhiều phiếu nối tiếp, có đường cắt): tên chương trình, mức giảm, mã + QR, điều kiện. */
+export function voucherSlipsHtml(shopName: string, slips: { voucher: Voucher; qrDataUrl: string }[], paperWidth: PaperWidth): string {
+  const e = escapeHtml;
+  const small = paperWidth === 58;
+  const day = (d: string) => d.split('-').reverse().join('/');
+  const body = slips
+    .map(({ voucher: v, qrDataUrl }) => {
+      const value = v.kind === 'percent' ? `GIẢM ${v.value}%` : `GIẢM ${vnd(v.value)}đ`;
+      const terms = [
+        v.kind === 'percent' && v.maxDiscount > 0 && `Giảm tối đa ${vnd(v.maxDiscount)}đ`,
+        v.minOrder > 0 && `Áp dụng cho đơn từ ${vnd(v.minOrder)}đ`,
+        v.startsOn && v.endsOn ? `Từ ${day(v.startsOn)} đến hết ${day(v.endsOn)}` : v.endsOn ? `Hạn dùng: hết ngày ${day(v.endsOn)}` : v.startsOn ? `Áp dụng từ ${day(v.startsOn)}` : null,
+        v.customerName && `Dành cho: ${e(v.customerName)}`,
+        v.usageLimit === 1 ? 'Mỗi mã dùng 1 lần' : v.usageLimit > 1 ? `Dùng tối đa ${v.usageLimit} lần` : null,
+      ].filter(Boolean);
+      return `<div class="slip">
+    ${shopName ? `<div class="shop">${e(shopName)}</div>` : ''}
+    <div class="title">PHIẾU GIẢM GIÁ</div>
+    <div class="name">${e(v.name)}</div>
+    <div class="value">${value}</div>
+    <img src="${qrDataUrl}" alt="QR voucher">
+    <div class="code">${e(v.code)}</div>
+    ${terms.length ? `<div class="terms">${terms.join('<br>')}</div>` : ''}
+    <div class="note">Đưa mã này cho thu ngân khi thanh toán</div>
+  </div>`;
+    })
+    .join('\n  <div class="cut">- - - - - - - - cắt - - - - - - - -</div>\n  ');
+  return `<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Voucher-${slips.length}</title>
+<style>
+  @page { margin: 0; }
+  body { margin: 0; padding: 2mm 0 6mm; width: ${PRINTABLE_MM[paperWidth]}mm; font-family: Arial, Tahoma, sans-serif; font-size: ${small ? 11 : 12.5}px; color: #000; text-align: center; }
+  .slip { border: 2px dashed #000; border-radius: 3mm; padding: 3mm 2mm; }
+  .shop { font-size: ${small ? 14 : 16}px; font-weight: 700; text-transform: uppercase; }
+  .title { margin-top: 2px; letter-spacing: 1px; }
+  .name { margin-top: 4px; font-weight: 700; }
+  .value { margin: 4px 0; font-size: ${small ? 20 : 24}px; font-weight: 700; }
+  img { display: block; width: ${small ? 26 : 32}mm; height: auto; margin: 4px auto 2px; image-rendering: pixelated; }
+  .code { font-family: 'Courier New', monospace; font-size: ${small ? 15 : 18}px; font-weight: 700; letter-spacing: 1px; }
+  .terms { margin-top: 5px; font-size: 0.92em; }
+  .note { margin-top: 5px; font-style: italic; font-size: 0.9em; }
+  .cut { margin: 4mm 0; font-size: 10px; }
+</style></head>
+<body>
+  ${body}
 </body></html>`;
 }

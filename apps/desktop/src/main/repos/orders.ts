@@ -9,6 +9,7 @@ import { getSettings } from './settings';
 import { getCurrentStaffId } from './staff';
 import { allocateFefo } from './batches';
 import { awardPoints, orderLoyalty, prepareRedeem, recordRedeem, refundRedeemed } from './loyalty';
+import { orderVoucher, prepareVoucher } from './vouchers';
 import { createStockMovement, getSerial, setSerialStatus } from './stock';
 
 const MAX_LINES = 200;
@@ -156,6 +157,7 @@ export function getOrder(id: ID): OrderDetail | null {
     staffName: staff?.name ?? null,
     tableName: table?.name ?? null,
     loyalty: orderLoyalty(order.id, order.customerId),
+    voucher: orderVoucher(order.id),
   };
 }
 
@@ -296,6 +298,18 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
 
 const sumLines = (lines: SaleLine[]) => lines.reduce((s, l) => s + l.lineTotal, 0);
 
+/**
+ * Voucher + đổi điểm, trừ sau giảm giá đơn (input.discount = giảm tay + ưu đãi hạng): voucher tính trên phần còn phải trả,
+ * điểm tính trên phần còn lại sau voucher. Trả về tổng giảm giá ghi vào orders.discount.
+ */
+function extraDiscounts(lines: SaleLine[], input: Pick<CheckoutInput, 'customerId' | 'discount' | 'redeemPoints' | 'voucherCode'>, orderId: ID | null) {
+  const subtotal = sumLines(lines);
+  const base = subtotal - input.discount;
+  const voucher = prepareVoucher(input.voucherCode, input.customerId, subtotal, base, orderId);
+  const redeem = prepareRedeem(input.customerId, input.redeemPoints, base - (voucher?.amount ?? 0));
+  return { voucher, redeem, discount: input.discount + (voucher?.amount ?? 0) + redeem.amount };
+}
+
 /** Tổng tiền + kiểm tiền khách đưa. */
 function settleTotals(lines: SaleLine[], discount: number, payment: CheckoutPayment) {
   const subtotal = sumLines(lines);
@@ -358,21 +372,21 @@ export function checkout(input: CheckoutInput): CheckoutResult {
     const db = getDb();
     if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
     const lines = prepareLines(input.items);
-    // Đổi điểm: trừ thêm vào giảm giá đơn
-    const redeem = prepareRedeem(input.customerId, input.redeemPoints, sumLines(lines) - input.discount);
-    const { subtotal, total, paidNow } = settleTotals(lines, input.discount + redeem.amount, payment);
+    // Voucher rồi đổi điểm: trừ thêm vào giảm giá đơn
+    const { voucher, redeem, discount } = extraDiscounts(lines, input, null);
+    const { subtotal, total, paidNow } = settleTotals(lines, discount, payment);
 
     const meta = newSyncMeta();
     const code = nextOrderCode();
     db.prepare(
       `INSERT INTO orders (id, created_at, updated_at, deleted_at, version, device_id,
-        code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at, voucher_id, voucher_discount)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
       code, input.customerId, getCurrentStaffId(), paidNow ? 'paid' : 'pending_payment',
-      subtotal, input.discount + redeem.amount, total, paidNow ? total : 0,
-      input.note?.trim() || null, paidNow ? meta.createdAt : null,
+      subtotal, discount, total, paidNow ? total : 0,
+      input.note?.trim() || null, paidNow ? meta.createdAt : null, voucher?.id ?? null, voucher?.amount ?? 0,
     );
     if (input.customerId) recordRedeem(input.customerId, meta.id, redeem, code);
 
@@ -417,17 +431,18 @@ export function payDraft(input: PayDraftInput): CheckoutResult {
       items.map((i) => ({ productId: i.productId, serialId: i.serialId, qty: i.qty, unitPrice: i.unitPrice, discount: i.discount })),
       { draft: true },
     );
-    const redeem = prepareRedeem(input.customerId, input.redeemPoints, sumLines(lines) - input.discount);
-    const { subtotal, total, paidNow } = settleTotals(lines, input.discount + redeem.amount, payment);
+    const { voucher, redeem, discount } = extraDiscounts(lines, input, order.id);
+    const { subtotal, total, paidNow } = settleTotals(lines, discount, payment);
     const now = nowIso();
     getDb()
       .prepare(
         `UPDATE orders SET status = ?, customer_id = ?, staff_id = ?, subtotal = ?, discount = ?, total = ?, paid_amount = ?,
-           note = COALESCE(?, note), paid_at = ?, ${BUMP} WHERE id = ?`,
+           note = COALESCE(?, note), paid_at = ?, voucher_id = ?, voucher_discount = ?, ${BUMP} WHERE id = ?`,
       )
       .run(
-        paidNow ? 'paid' : 'pending_payment', input.customerId, getCurrentStaffId(), subtotal, input.discount + redeem.amount, total,
-        paidNow ? total : 0, input.note?.trim() || null, paidNow ? now : null, now, getDeviceId(), order.id,
+        paidNow ? 'paid' : 'pending_payment', input.customerId, getCurrentStaffId(), subtotal, discount, total,
+        paidNow ? total : 0, input.note?.trim() || null, paidNow ? now : null, voucher?.id ?? null, voucher?.amount ?? 0,
+        now, getDeviceId(), order.id,
       );
     if (input.customerId) recordRedeem(input.customerId, order.id, redeem, order.code);
     deductStock(lines, order.id, order.code);
@@ -541,7 +556,8 @@ export function cancelOrder(orderId: ID, reason: string | null = null): OrderDet
       if (item.serialId) setSerialStatus(item.serialId, 'in_stock', null);
     }
     if (order.tableId) {
-      db.prepare(`UPDATE orders SET status = 'draft', paid_amount = 0, ${BUMP} WHERE id = ?`).run(now, getDeviceId(), order.id);
+      // Bàn quay lại phục vụ: gỡ voucher (thanh toán lại thì nhập lại mã)
+      db.prepare(`UPDATE orders SET status = 'draft', paid_amount = 0, voucher_id = NULL, voucher_discount = 0, ${BUMP} WHERE id = ?`).run(now, getDeviceId(), order.id);
     } else {
       const note = [order.note, reason?.trim() && `Huỷ: ${reason.trim()}`].filter(Boolean).join(' · ') || null;
       db.prepare(`UPDATE orders SET status = 'cancelled', note = ?, ${BUMP} WHERE id = ?`).run(note, now, getDeviceId(), order.id);

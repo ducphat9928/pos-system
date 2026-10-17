@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Award, Copy, Download, Printer, Save } from 'lucide-react';
+import { Award, Copy, Download, Printer, Save, Ticket } from 'lucide-react';
 import type { CustomerInput, MemberSummary, PointEntry } from '@shared/ipc';
 import { POINT_TYPE_LABEL } from '@shared/loyalty';
 import {
@@ -26,6 +26,7 @@ import { useIsOwner } from '../../hooks/useLicense';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime } from '../../lib/format';
 import { MemberCard, memberCardPng } from './MemberCard';
+import { IssueVoucherModal } from '../vouchers/VoucherModals';
 
 interface Props {
   customerId: string;
@@ -46,6 +47,7 @@ export function MemberModal({ customerId, onClose, onChanged }: Props) {
   const [tab, setTab] = useState<Tab>('points');
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [gifting, setGifting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -120,6 +122,11 @@ export function MemberModal({ customerId, onClose, onChanged }: Props) {
             <Button size="sm" icon={Copy} onClick={() => void copyPng()}>
               Sao chép ảnh
             </Button>
+            {isOwner && (
+              <Button size="sm" icon={Ticket} onClick={() => setGifting(true)}>
+                Tặng voucher
+              </Button>
+            )}
           </Row>
           <p className="muted member-modal__hint">Gửi ảnh thẻ cho khách qua Zalo. Khi thanh toán, quét QR trên thẻ ở ô tìm sản phẩm (F2) để chọn khách.</p>
         </div>
@@ -203,6 +210,14 @@ export function MemberModal({ customerId, onClose, onChanged }: Props) {
           )}
         </div>
       </div>
+      {gifting && (
+        <IssueVoucherModal
+          customerIds={[customerId]}
+          customerLabel={member.customer.name}
+          onClose={() => setGifting(false)}
+          onIssued={() => undefined}
+        />
+      )}
     </Modal>
   );
 }

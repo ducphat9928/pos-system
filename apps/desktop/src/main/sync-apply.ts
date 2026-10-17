@@ -20,6 +20,7 @@ export const ENTITIES = [
   'product_batches',
   'staff',
   'customers',
+  'vouchers',
   'time_rates',
   'dining_tables',
   'orders',
@@ -43,7 +44,8 @@ const FOREIGN_KEYS: Partial<Record<Entity, Record<string, Entity>>> = {
   product_batches: { product_id: 'products' },
   stock_movements: { product_id: 'products', serial_id: 'product_serials', batch_id: 'product_batches' },
   order_items: { product_id: 'products', serial_id: 'product_serials' },
-  orders: { customer_id: 'customers', staff_id: 'staff', table_id: 'dining_tables' },
+  orders: { customer_id: 'customers', staff_id: 'staff', table_id: 'dining_tables', voucher_id: 'vouchers' },
+  vouchers: { customer_id: 'customers' },
   time_rates: { product_id: 'products' },
   dining_tables: { time_rate_id: 'time_rates' },
   time_sessions: { order_id: 'orders', table_id: 'dining_tables', rate_id: 'time_rates' },
@@ -64,6 +66,8 @@ const MERGE_KEYS: Partial<Record<Entity, { cols: string[]; nullable?: string[] }
   customers: [{ cols: ['phone'] }],
   // Hai máy cùng tạo "Bàn 1" = một bàn
   dining_tables: [{ cols: ['name'] }],
+  // Hai máy cùng phát hành mã "KHAITRUONG" = một voucher (lượt dùng tính chung)
+  vouchers: [{ cols: ['code'] }],
 };
 
 /** Cột hiển thị trong danh sách "đã gộp". */
@@ -74,6 +78,7 @@ const LABEL: Partial<Record<Entity, string>> = {
   product_batches: "COALESCE(batch_no, 'không số') || ' · HSD ' || expiry_date",
   customers: "name || ' · ' || phone",
   dining_tables: 'name',
+  vouchers: 'code',
 };
 
 /** Bảng con tham chiếu tới từng bảng (suy ra từ FOREIGN_KEYS). */

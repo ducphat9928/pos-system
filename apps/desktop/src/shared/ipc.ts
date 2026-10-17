@@ -33,6 +33,8 @@ import type { ReceiptShow } from './receipt';
 import type { LoyaltySettings, MemberQuery, MemberSummary, OrderLoyalty, PointEntry } from './loyalty';
 
 export type { LoyaltySettings, LoyaltyTier, MemberQuery, MemberSummary, OrderLoyalty, PointEntry, PointEntryType } from './loyalty';
+import type { OrderVoucher, Voucher, VoucherInput, VoucherIssueInput, VoucherQuery } from './vouchers';
+export type { OrderVoucher, Voucher, VoucherInput, VoucherIssueInput, VoucherKind, VoucherQuery, VoucherStatus } from './vouchers';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -177,6 +179,8 @@ export interface CheckoutInput {
   payment: CheckoutPayment;
   /** Đổi điểm của khách để trừ tiền (cần customerId, shop bật tích điểm). */
   redeemPoints?: number;
+  /** Mã voucher áp cho đơn (trừ sau giảm giá + ưu đãi hạng, trước đổi điểm). */
+  voucherCode?: string | null;
 }
 
 /** Người đăng nhập máy này (POST /pos/login); máy kích hoạt bằng mã thì không có — coi như chủ shop. */
@@ -339,6 +343,8 @@ export interface OrderDetail {
   tableName: string | null;
   /** Điểm tích / đổi của đơn (đơn có khách, shop bật tích điểm). */
   loyalty?: OrderLoyalty | null;
+  /** Voucher đã áp (số tiền đã gộp trong order.discount). */
+  voucher?: OrderVoucher | null;
 }
 
 /** Một dòng trong danh sách đơn (đã join sẵn thông tin hiển thị). */
@@ -684,6 +690,7 @@ export interface PayDraftInput {
   applyDeposit?: boolean;
   /** Đổi điểm của khách để trừ tiền. */
   redeemPoints?: number;
+  voucherCode?: string | null;
 }
 
 /** Máy in bếp / bar — theo từng máy POS (không đồng bộ). */
@@ -1006,6 +1013,8 @@ export interface PosApi {
     printTest(): Promise<void>;
     /** In thẻ thành viên (QR mã thẻ) ra máy in hoá đơn. */
     printMemberCard(customerId: ID): Promise<void>;
+    /** In phiếu voucher (mã + QR) ra máy in hoá đơn; trả về số phiếu đã in. */
+    printVouchers(ids: ID[]): Promise<number>;
   };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
@@ -1043,6 +1052,18 @@ export interface PosApi {
     preview(items: LabelItem[]): Promise<string>;
     /** In tem, trả về số tem đã gửi in. */
     print(items: LabelItem[]): Promise<number>;
+  };
+  /** Voucher / mã giảm giá: chủ shop phát hành, thu ngân nhập mã khi thanh toán. */
+  vouchers: {
+    list(query?: VoucherQuery): Promise<Voucher[]>;
+    /** Sửa một voucher (mã chưa dùng mới đổi được giá trị); id = null → thêm một mã. */
+    save(id: ID | null, input: VoucherInput): Promise<Voucher>;
+    /** Phát hành: một mã chung, nhiều mã dùng một lần, hoặc mỗi khách một mã. */
+    issue(input: VoucherIssueInput): Promise<Voucher[]>;
+    /** Xoá voucher chưa ai dùng (đã dùng thì tắt). */
+    remove(id: ID): Promise<void>;
+    /** Kiểm mã lúc thanh toán (còn hạn, còn lượt, đúng khách, đủ đơn tối thiểu). */
+    check(code: string, customerId: ID | null, subtotal: VND): Promise<Voucher>;
   };
   reports: {
     sales(from: string, to: string): Promise<SalesReport>;
@@ -1094,13 +1115,14 @@ export const IPC_CHANNELS = {
   license: ['get', 'activate', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   update: ['state', 'check', 'installNow'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
-  printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest', 'printMemberCard'],
+  printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest', 'printMemberCard', 'printVouchers'],
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
   support: ['info', 'report'],
   attendance: ['employees', 'punch'],
   cupLabels: ['getSettings', 'updateSettings', 'preview', 'printTest', 'printOrder'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
+  vouchers: ['list', 'save', 'issue', 'remove', 'check'],
   reports: ['sales', 'day'],
   ops: ['backupStatus', 'backupNow', 'openBackupFolder', 'exportLogs'],
   devices: ['getSettings', 'updateSettings', 'openDrawer', 'screens', 'openScreen', 'closeScreen', 'push', 'current', 'pair', 'list', 'rename', 'remove'],

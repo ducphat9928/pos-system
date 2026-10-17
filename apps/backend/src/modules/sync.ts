@@ -36,6 +36,7 @@ export const SYNC_ENTITIES = [
   'stock_movements',
   'staff',
   'customers',
+  'vouchers',
   'time_rates',
   'dining_tables',
   'time_sessions',

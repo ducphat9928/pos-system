@@ -329,4 +329,30 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE customers ADD COLUMN member_code TEXT;
   CREATE INDEX customers_member_code_idx ON customers(member_code);
   `,
+
+  // 16 — voucher / mã giảm giá. Số lượt đã dùng = số đơn (đã thanh toán / chờ chuyển khoản) có voucher_id,
+  // nên không cần cột đếm (nhiều máy cùng bán vẫn đúng sau đồng bộ). Tiền voucher đã gộp trong orders.discount.
+  `
+  CREATE TABLE vouchers (${SYNC_COLUMNS},
+    code         TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('amount', 'percent')),
+    value        INTEGER NOT NULL,
+    max_discount INTEGER NOT NULL DEFAULT 0,
+    min_order    INTEGER NOT NULL DEFAULT 0,
+    starts_on    TEXT,
+    ends_on      TEXT,
+    usage_limit  INTEGER NOT NULL DEFAULT 1,
+    customer_id  TEXT REFERENCES customers(id),
+    batch        TEXT,
+    is_active    INTEGER NOT NULL DEFAULT 1,
+    note         TEXT
+  );
+  CREATE UNIQUE INDEX vouchers_code_uq ON vouchers(code) WHERE deleted_at IS NULL;
+  CREATE INDEX vouchers_customer_idx ON vouchers(customer_id) WHERE customer_id IS NOT NULL;
+
+  ALTER TABLE orders ADD COLUMN voucher_id TEXT REFERENCES vouchers(id);
+  ALTER TABLE orders ADD COLUMN voucher_discount INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX orders_voucher_idx ON orders(voucher_id) WHERE voucher_id IS NOT NULL;
+  `,
 ];

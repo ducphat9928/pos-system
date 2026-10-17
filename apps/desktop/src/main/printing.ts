@@ -4,10 +4,11 @@ import { BrowserWindow } from 'electron';
 import QRCode from 'qrcode';
 import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
-import { cleanReceiptShow, memberCardHtml, receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
+import { cleanReceiptShow, memberCardHtml, receiptHtml, voucherSlipsHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
 import { getDb } from './db/database';
 import { assertCanPrint } from './license';
 import { memberSummary } from './repos/loyalty';
+import { getVoucher } from './repos/vouchers';
 import { getOrder } from './repos/orders';
 import { getSettings } from './repos/settings';
 
@@ -173,4 +174,17 @@ export async function printMemberCard(customerId: ID): Promise<void> {
     qrDataUrl,
   };
   await printHtml(memberCardHtml(card, settings.paperWidth), { printerName: settings.printerName, copies: 1, page: { roll: settings.paperWidth } });
+}
+
+/** In phiếu voucher (mã + QR để quét ở ô tìm sản phẩm) ra máy in hoá đơn. Trả về số phiếu đã in. */
+export async function printVouchers(ids: ID[]): Promise<number> {
+  const list = [...new Set(ids)].map((id) => getVoucher(id)).filter((v) => v !== null);
+  if (!list.length) throw new Error('Chọn voucher cần in');
+  if (list.length > 200) throw new Error('In tối đa 200 phiếu mỗi lần');
+  const settings = getPrinterSettings();
+  const slips = await Promise.all(
+    list.map(async (voucher) => ({ voucher, qrDataUrl: await QRCode.toDataURL(voucher.code, { errorCorrectionLevel: 'M', margin: 1, width: 300 }) })),
+  );
+  await printHtml(voucherSlipsHtml(getSettings().shopName, slips, settings.paperWidth), { printerName: settings.printerName, copies: 1, page: { roll: settings.paperWidth } });
+  return slips.length;
 }
