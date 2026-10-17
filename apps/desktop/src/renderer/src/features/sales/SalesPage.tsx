@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ReceiptText, Trash2 } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail, SalesSummary } from '@shared/ipc';
+import type { CheckoutResult, OrderDetail, SalesSummary, Voucher } from '@shared/ipc';
 import { useHotkeys } from '@pos/ui';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { todayRange } from '../../lib/dates';
@@ -41,6 +41,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [pendingQr, setPendingQr] = useState<OrderDetail | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [orderDiscount, setOrderDiscount] = useState(0);
+  const [voucher, setVoucher] = useState<Voucher | null>(null);
   const [received, setReceived] = useState(0);
   const [receivedError, setReceivedError] = useState<string | null>(null);
   const [pickSerialFor, setPickSerialFor] = useState<Product | null>(null);
@@ -72,7 +73,18 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   };
 
   // Khách thân thiết: ưu đãi hạng + đổi điểm (loyalty.discount = giảm tay + ưu đãi hạng)
-  const loyalty = useLoyalty(customer, cart.subtotal, orderDiscount);
+  const loyalty = useLoyalty(customer, cart.subtotal, orderDiscount, voucher);
+
+  /** Kiểm mã với máy (hạn, lượt, đúng khách) rồi áp; lỗi ném ra cho ô nhập mã hiện. */
+  const applyVoucher = async (code: string) => setVoucher(await window.pos.vouchers.check(code, customer?.id ?? null, cart.subtotal));
+
+  // Đổi khách: voucher tặng riêng khách khác thì gỡ
+  useEffect(() => {
+    if (voucher?.customerId && voucher.customerId !== customer?.id) {
+      setVoucher(null);
+      toast.show({ tone: 'info', title: `Đã bỏ voucher ${voucher.code}`, description: 'Mã này chỉ dành cho khách khác' });
+    }
+  }, [customer, voucher, toast]);
   const total = loyalty.total;
   const discount = cart.subtotal - total;
 
@@ -132,6 +144,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     cart.clear();
     setCustomer(null);
     setOrderDiscount(0);
+    setVoucher(null);
     setReceived(0);
     setReceivedError(null);
     setMethod('cash');
@@ -152,6 +165,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
         customerId: customer?.id ?? null,
         discount: loyalty.discount,
         redeemPoints: loyalty.redeemPoints || undefined,
+        voucherCode: loyalty.voucherCode,
         payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
       });
       if (method === 'vietqr') {
@@ -217,6 +231,17 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
             }
             return !!c;
           }}
+          onVoucherScan={async (code) => {
+            try {
+              await applyVoucher(code);
+              toast.success(`Đã áp voucher ${code.toUpperCase()}`);
+            } catch (e) {
+              const msg = (e as Error).message;
+              if (/^Không có mã/.test(msg)) return false;
+              toast.error('Không áp được voucher', msg);
+            }
+            return true;
+          }}
         />
         <QuickPick active={active} onAdd={(p) => void onAdd(p)} />
         <CartTable
@@ -267,6 +292,9 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
             loyalty={loyalty.view}
             redeemPoints={loyalty.redeemInput}
             onRedeemPointsChange={loyalty.setRedeemPoints}
+            voucher={loyalty.applied}
+            onApplyVoucher={applyVoucher}
+            onRemoveVoucher={() => setVoucher(null)}
           />
         </div>
       </aside>

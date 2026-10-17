@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Customer } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail } from '@shared/ipc';
+import type { CheckoutResult, OrderDetail, Voucher } from '@shared/ipc';
 import { Alert, formatVnd, Modal, Stack, useToast } from '@pos/ui';
 import { CustomerPicker } from '../sales/CustomerPicker';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
@@ -20,6 +20,7 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   const toast = useToast();
   const [customer, setCustomer] = useState<Customer | null>(detail.customer);
   const [discount, setDiscount] = useState(0);
+  const [voucher, setVoucher] = useState<Voucher | null>(null);
   const [method, setMethod] = useState<PayMethod>('cash');
   const [received, setReceived] = useState(0);
   const [receivedError, setReceivedError] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   const [deposit, setDeposit] = useState<{ customerName: string; amount: number } | null>(null);
   useEffect(() => void window.pos.reservations.depositFor(detail.order.id).then(setDeposit), [detail.order.id]);
   const subtotal = detail.order.total;
-  const loyalty = useLoyalty(customer, subtotal, discount);
+  const loyalty = useLoyalty(customer, subtotal, discount, voucher);
   const total = loyalty.total;
   // Tiền cọc chỉ trừ khi trả tiền mặt (mã chuyển khoản luôn theo đủ tổng đơn)
   const cashDue = Math.max(0, total - (deposit?.amount ?? 0));
@@ -43,6 +44,7 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
         customerId: customer?.id ?? null,
         discount: loyalty.discount,
         redeemPoints: loyalty.redeemPoints || undefined,
+        voucherCode: loyalty.voucherCode,
         payment: method === 'cash' ? { method: 'cash', received: received || cashDue } : { method: 'vietqr' },
         applyDeposit: method === 'cash' && !!deposit,
       });
@@ -93,6 +95,9 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
           loyalty={loyalty.view}
           redeemPoints={loyalty.redeemInput}
           onRedeemPointsChange={loyalty.setRedeemPoints}
+          voucher={loyalty.applied}
+          onApplyVoucher={async (code) => setVoucher(await window.pos.vouchers.check(code, customer?.id ?? null, subtotal))}
+          onRemoveVoucher={() => setVoucher(null)}
         />
       </Stack>
     </Modal>

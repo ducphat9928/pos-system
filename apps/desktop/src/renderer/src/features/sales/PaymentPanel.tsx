@@ -1,7 +1,8 @@
-import { Banknote, QrCode, Settings } from 'lucide-react';
+import { useState } from 'react';
+import { Banknote, QrCode, Settings, Ticket, X } from 'lucide-react';
 import { formatVnd } from '@pos/ui';
-import { Alert, Button, cx, MoneyInput, NumberInput, Segmented } from '@pos/ui';
-import type { LoyaltyView } from './useLoyalty';
+import { Alert, Button, cx, IconButton, Input, MoneyInput, NumberInput, Segmented } from '@pos/ui';
+import type { AppliedVoucher, LoyaltyView } from './useLoyalty';
 
 export type PayMethod = 'cash' | 'vietqr';
 
@@ -29,6 +30,11 @@ interface Props {
   /** Số điểm thu ngân gõ để đổi (chưa kẹp giới hạn). */
   redeemPoints?: number;
   onRedeemPointsChange?: (v: number) => void;
+  /** Voucher đang áp + số tiền giảm (0 = đơn chưa đủ điều kiện). */
+  voucher?: AppliedVoucher | null;
+  /** Kiểm + áp mã; lỗi (hết hạn, hết lượt…) ném Error để hiện dưới ô. */
+  onApplyVoucher?: (code: string) => Promise<void>;
+  onRemoveVoucher?: () => void;
 }
 
 /** Gợi ý tiền khách đưa: đúng tiền, rồi làm tròn lên 50k / 100k / 500k / 1tr. */
@@ -57,11 +63,31 @@ export function PaymentPanel({
   loyalty,
   redeemPoints = 0,
   onRedeemPointsChange,
+  voucher,
+  onApplyVoucher,
+  onRemoveVoucher,
 }: Props) {
   const tierDiscount = loyalty?.quote.tierDiscount ?? 0;
   const redeemAmount = loyalty?.quote.redeemAmount ?? 0;
+  const voucherAmount = voucher?.amount ?? 0;
   const discount = Math.min(orderDiscount, subtotal - tierDiscount);
-  const total = subtotal - tierDiscount - discount - redeemAmount;
+  const total = subtotal - tierDiscount - discount - voucherAmount - redeemAmount;
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+  const apply = async () => {
+    if (!code.trim() || !onApplyVoucher || applying) return;
+    setApplying(true);
+    try {
+      await onApplyVoucher(code);
+      setCode('');
+      setCodeError(null);
+    } catch (e) {
+      setCodeError((e as Error).message);
+    } finally {
+      setApplying(false);
+    }
+  };
   const tier = loyalty?.member.tier;
   // Trả tiền mặt: trừ cọc (cọc lớn hơn tổng đơn → khách đưa 0, phần dư trả lại ở "Tiền thừa")
   const deposit = method === 'cash' ? prepaid : 0;
@@ -90,6 +116,54 @@ export function PaymentPanel({
             <MoneyInput size="sm" value={orderDiscount} onChange={onOrderDiscountChange} invalid={orderDiscount > subtotal - tierDiscount} />
           </div>
         </div>
+        {voucher ? (
+          <div className="pay-row">
+            <span className="muted pay-voucher" title={voucher.voucher.name}>
+              <Ticket size={14} /> <span className="mono">{voucher.voucher.code}</span>
+              {onRemoveVoucher && <IconButton size="sm" icon={X} label="Bỏ voucher" onClick={onRemoveVoucher} />}
+            </span>
+            {voucher.amount > 0 ? (
+              <span>−{formatVnd(voucher.amount)}</span>
+            ) : (
+              <span className="text-danger pay-points__have">Đơn từ {formatVnd(voucher.voucher.minOrder)} ₫</span>
+            )}
+          </div>
+        ) : (
+          onApplyVoucher && (
+            <>
+              <div className="pay-row">
+                <span className="muted">Mã giảm giá</span>
+                <div className="pay-points" style={{ width: 150 }}>
+                  <Input
+                    size="sm"
+                    className="mono"
+                    value={code}
+                    placeholder="Nhập / quét mã"
+                    invalid={!!codeError}
+                    onChange={(e) => {
+                      setCode(e.target.value.toUpperCase());
+                      setCodeError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void apply();
+                      }
+                    }}
+                  />
+                  <Button size="sm" variant="ghost" loading={applying} disabled={!code.trim()} onClick={() => void apply()}>
+                    Áp
+                  </Button>
+                </div>
+              </div>
+              {codeError && (
+                <span className="ui-field__error" style={{ textAlign: 'right' }}>
+                  {codeError}
+                </span>
+              )}
+            </>
+          )
+        )}
         {loyalty && loyalty.member.points > 0 && (
           <div className="pay-row">
             <span className="muted">

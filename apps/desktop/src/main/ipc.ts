@@ -22,6 +22,7 @@ import { createCategory, listCategories, listCategoriesWithCounts, removeCategor
 import { listOptionGroups, removeOptionGroup, reorderOptionGroups, saveOptionGroup } from './repos/option-groups';
 import { createCustomer, searchCustomers, updateCustomer } from './repos/customers';
 import { adjustPoints, findByMemberCode, listMembers, memberSummary, pointHistory } from './repos/loyalty';
+import { checkVoucher, issueVouchers, listVouchers, removeVoucher, saveVoucher } from './repos/vouchers';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from './repos/orders';
 import {
   addTableItems,
@@ -75,7 +76,7 @@ import { createReturn, listReturns, returnableItems } from './repos/returns';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
-import { getPrinterSettings, listPrinters, printMemberCard, printOrder, printTest, updatePrinterSettings } from './printing';
+import { getPrinterSettings, listPrinters, printMemberCard, printOrder, printTest, printVouchers, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
 import { findSerial, listLowStock, listSerials, listStockHistory } from './repos/stock';
@@ -295,6 +296,7 @@ export function registerIpc(dbPath: string): void {
       printOrder,
       printTest,
       printMemberCard,
+      printVouchers: (ids: string[]) => printVouchers(ids),
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),
@@ -324,6 +326,13 @@ export function registerIpc(dbPath: string): void {
       updateSettings: updateLabelSettings,
       preview: previewLabels,
       print: printLabels,
+    },
+    vouchers: {
+      list: listVouchers,
+      save: saveVoucher,
+      issue: issueVouchers,
+      remove: removeVoucher,
+      check: (code: string, customerId: string | null, subtotal: number) => checkVoucher(code, customerId, subtotal),
     },
     reports: {
       sales: (from: string, to: string) => salesReport(from, to),

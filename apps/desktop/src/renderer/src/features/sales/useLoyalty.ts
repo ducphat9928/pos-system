@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Customer } from '@pos/shared-types';
 import { loyaltyQuote, pointsFor, type LoyaltySettings, type MemberSummary } from '@shared/loyalty';
+import { voucherDiscount, type Voucher } from '@shared/vouchers';
 import { useShopSettings } from '../../hooks/useShopSettings';
 
 export interface LoyaltyView {
@@ -11,11 +12,17 @@ export interface LoyaltyView {
   earnPoints: number;
 }
 
+/** Voucher đang áp ở màn thanh toán + số tiền giảm (0 = chưa đủ điều kiện, không gửi lên). */
+export interface AppliedVoucher {
+  voucher: Voucher;
+  amount: number;
+}
+
 /**
- * Điểm + hạng của khách đang chọn ở màn thanh toán, và số tiền giảm theo hạng / đổi điểm.
- * Gửi lên máy: discount = giảm tay + ưu đãi hạng (`discount`), redeemPoints = số điểm đổi — main kiểm lại cùng công thức.
+ * Các khoản giảm ở màn thanh toán theo thứ tự: ưu đãi hạng → giảm tay → voucher → đổi điểm.
+ * Gửi lên máy: discount = giảm tay + ưu đãi hạng, voucherCode, redeemPoints — main kiểm lại cùng công thức.
  */
-export function useLoyalty(customer: Customer | null, subtotal: number, manualDiscount: number) {
+export function useLoyalty(customer: Customer | null, subtotal: number, manualDiscount: number, voucher: Voucher | null = null) {
   const { settings } = useShopSettings();
   const loyalty = settings?.loyalty;
   const [member, setMember] = useState<MemberSummary | null>(null);
@@ -35,17 +42,22 @@ export function useLoyalty(customer: Customer | null, subtotal: number, manualDi
   }, [customer, loyalty?.enabled]);
 
   const on = !!loyalty?.enabled && !!member && member.customer.id === customer?.id;
-  const quote = on ? loyaltyQuote(subtotal, manualDiscount, member, loyalty, redeemPoints) : null;
+  const tierDiscount = on ? loyaltyQuote(subtotal, 0, member, loyalty, 0).tierDiscount : 0;
   // Giảm tay không vượt phần còn lại sau ưu đãi hạng
-  const manual = Math.min(manualDiscount, subtotal - (quote?.tierDiscount ?? 0));
-  const discount = manual + (quote?.tierDiscount ?? 0);
-  const total = subtotal - discount - (quote?.redeemAmount ?? 0);
+  const manual = Math.min(manualDiscount, subtotal - tierDiscount);
+  const discount = manual + tierDiscount;
+  const voucherAmount = voucher ? voucherDiscount(voucher, subtotal, subtotal - discount) : 0;
+  const quote = on ? loyaltyQuote(subtotal, manual + voucherAmount, member, loyalty, redeemPoints) : null;
+  const total = subtotal - discount - voucherAmount - (quote?.redeemAmount ?? 0);
   const view: LoyaltyView | null = on ? { settings: loyalty, member, quote: quote!, earnPoints: pointsFor(total, loyalty) } : null;
   return {
     view,
     member: on ? member : null,
-    /** Giảm tay + ưu đãi hạng (chưa gồm đổi điểm) — gửi vào `discount` khi thanh toán. */
+    /** Giảm tay + ưu đãi hạng (chưa gồm voucher, đổi điểm) — gửi vào `discount` khi thanh toán. */
     discount,
+    applied: voucher ? ({ voucher, amount: voucherAmount } satisfies AppliedVoucher) : null,
+    /** Mã gửi lên khi thanh toán — chỉ khi voucher giảm được cho đơn này. */
+    voucherCode: voucher && voucherAmount > 0 ? voucher.code : null,
     /** Số điểm đổi đã kẹp theo giới hạn — gửi vào `redeemPoints`. */
     redeemPoints: quote?.redeemPoints ?? 0,
     /** Khách cần trả sau mọi khoản giảm. */

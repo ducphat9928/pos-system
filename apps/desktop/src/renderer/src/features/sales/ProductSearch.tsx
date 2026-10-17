@@ -13,13 +13,15 @@ interface Props {
   onError: (message: string) => void;
   /** Quét QR thẻ thành viên (TV + 10 số) → chọn khách; trả false nếu không có khách đó. */
   onMemberScan?: (code: string) => Promise<boolean>;
+  /** Không phải sản phẩm → thử như mã voucher; false = không có mã đó (báo không tìm thấy sản phẩm). */
+  onVoucherScan?: (code: string) => Promise<boolean>;
 }
 
 /**
  * Ô quét/tìm sản phẩm. Enter xử lý theo thứ tự:
  * dòng đang chọn bằng phím mũi tên → serial → mã vạch/SKU khớp chính xác → kết quả duy nhất.
  */
-export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan }, ref) {
+export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan, onVoucherScan }, ref) {
   const [text, setText] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [highlight, setHighlight] = useState(-1);
@@ -70,6 +72,8 @@ export const ProductSearch = forwardRef<HTMLInputElement, Props>(function Produc
     const exact = list.find((p) => p.barcode === q || p.sku === q.toUpperCase());
     const pick = exact ?? (list.length === 1 ? list[0] : undefined);
     if (pick) return add(pick);
+    // Quét / gõ mã trên phiếu voucher
+    if (list.length === 0 && onVoucherScan && (await onVoucherScan(q))) return reset();
     if (list.length === 0) {
       onError(`Không tìm thấy sản phẩm "${q}"`);
       setText('');
