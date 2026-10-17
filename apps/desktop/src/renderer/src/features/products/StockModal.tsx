@@ -42,10 +42,11 @@ export function daysToExpiry(d: string): number {
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((Date.parse(`${d}T00:00:00Z`) - today) / 86_400_000);
 }
-export function expiryBadge(d: string): { tone: Tone; label: string } {
+/** warnDays = số ngày cảnh báo của sản phẩm / shop (mặc định 30). */
+export function expiryBadge(d: string, warnDays = 30): { tone: Tone; label: string } {
   const n = daysToExpiry(d);
   if (n < 0) return { tone: 'danger', label: `Hết hạn ${-n} ngày` };
-  if (n <= 30) return { tone: 'warning', label: n === 0 ? 'Hết hạn hôm nay' : `Còn ${n} ngày` };
+  if (n <= warnDays) return { tone: 'warning', label: n === 0 ? 'Hết hạn hôm nay' : `Còn ${n} ngày` };
   return { tone: 'success', label: `Còn ${n} ngày` };
 }
 
@@ -217,7 +218,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
           </Field>
           {isBatch && (
             <>
-              <Field label="Hạn dùng" required error={fe.errors.expiry} hint={expiry ? expiryBadge(expiry).label : 'In trên bao bì'}>
+              <Field label="Hạn dùng" required error={fe.errors.expiry} hint={expiry ? expiryBadge(expiry, product.expiryWarnDays ?? undefined).label : 'In trên bao bì'}>
                 <Input
                   type="date"
                   value={expiry}
@@ -278,7 +279,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
                   </thead>
                   <tbody>
                     {batches.map((b) => {
-                      const badge = expiryBadge(b.expiryDate);
+                      const badge = expiryBadge(b.expiryDate, product.expiryWarnDays ?? undefined);
                       return (
                         <tr key={b.id}>
                           <td className="nowrap">

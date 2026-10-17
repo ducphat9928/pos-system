@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Save, Trash2, X } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import type { ProductInput } from '@shared/ipc';
@@ -20,6 +20,7 @@ import {
 } from '@pos/ui';
 import { useFeature } from '../../hooks/useLicense';
 import { ProductImagePicker } from './ProductImagePicker';
+import { expiryBadge } from './StockModal';
 
 interface Props {
   /** null = tạo mới */
@@ -30,7 +31,7 @@ interface Props {
   onSaved: () => void;
 }
 
-type ErrKey = keyof ProductInput | 'initialQty' | 'newCategory';
+type ErrKey = keyof ProductInput | 'initialQty' | 'initialExpiry' | 'newCategory';
 
 /** Lỗi kiểm tra từ máy (repo) → ô tương ứng; không nhận ra thì null (báo trên cùng). */
 function fieldOf(msg: string): ErrKey | null {
@@ -43,6 +44,8 @@ function fieldOf(msg: string): ErrKey | null {
   if (/^Tồn kho tối thiểu/.test(msg)) return 'minStockQty';
   if (/^Tồn kho ban đầu|^Dịch vụ không có tồn kho|tồn ban đầu|không nhập số lượng/.test(msg)) return 'initialQty';
   if (/kiểu quản lý kho|chuyển thành dịch vụ/.test(msg)) return 'trackingMode';
+  if (/^Nhập hạn dùng/.test(msg)) return 'initialExpiry';
+  if (/cảnh báo hạn dùng/.test(msg)) return 'expiryWarnDays';
   return null;
 }
 
@@ -63,8 +66,8 @@ const EMPTY: ProductInput = {
 };
 
 function toInput(p: Product): ProductInput {
-  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, isService, pinned } = p;
-  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, isService, pinned };
+  const { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, expiryWarnDays, isService, pinned } = p;
+  return { sku, barcode, name, categoryId, brand, unit, costPrice, salePrice, trackingMode, warrantyMonths, minStockQty, isActive, specs, trackBatches, expiryWarnDays, isService, pinned };
 }
 
 export function ProductFormModal({ product, categories, onCategoryCreated, onClose, onSaved }: Props) {
@@ -74,6 +77,14 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
   const [form, setForm] = useState<ProductInput>(product ? toInput(product) : EMPTY);
   const [specs, setSpecs] = useState<[string, string][]>(Object.entries(product?.specs ?? {}));
   const [initialQty, setInitialQty] = useState(0);
+  // Sản phẩm theo lô: tồn ban đầu là một lô có hạn dùng
+  const [initialExpiry, setInitialExpiry] = useState('');
+  const [initialBatchNo, setInitialBatchNo] = useState('');
+  // Đọc thẳng (form này dùng chung với app điện thoại — không có ShopSettingsProvider)
+  const [defaultWarnDays, setDefaultWarnDays] = useState(30);
+  useEffect(() => {
+    void window.pos.settings.get().then((s) => s.expiryWarnDays && setDefaultWarnDays(s.expiryWarnDays));
+  }, []);
   const [newCategory, setNewCategory] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,14 +122,16 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
     const ok = fe.check({
       name: !form.name.trim() && 'Nhập tên sản phẩm',
       sku: !form.sku.trim() && 'Nhập mã SKU',
+      initialExpiry: !product && form.trackBatches && initialQty > 0 && !initialExpiry && 'Nhập hạn dùng của lô (in trên bao bì)',
     });
     if (!ok) return;
     const input: ProductInput = {
       ...form,
       specs: Object.fromEntries(specs.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v.trim()])),
     };
+    const batch = form.trackBatches && initialQty > 0 ? { expiryDate: initialExpiry, batchNo: initialBatchNo || null } : null;
     void run(async () => {
-      const saved = product ? await window.pos.products.update(product.id, input) : await window.pos.products.create(input, initialQty);
+      const saved = product ? await window.pos.products.update(product.id, input) : await window.pos.products.create(input, initialQty, batch);
       if (image !== undefined) await window.pos.products.setImage(saved.id, image);
     }, product ? 'Đã lưu sản phẩm' : 'Đã thêm sản phẩm');
   };
@@ -281,18 +294,47 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           <Field label="Cảnh báo khi tồn ≤" error={fe.errors.minStockQty}>
             <NumberInput value={form.minStockQty} onChange={(v) => set('minStockQty', v)} />
           </Field>
-          {!product && form.trackingMode === 'quantity' && !form.trackBatches && !form.isService && (
+          {!product && form.trackingMode === 'quantity' && !form.isService && (
             <Field label="Tồn kho ban đầu" error={fe.errors.initialQty}>
               <NumberInput
                 value={initialQty}
                 onChange={(v) => {
                   setInitialQty(v);
-                  fe.clear('initialQty');
+                  fe.clear('initialQty', 'initialExpiry');
                 }}
               />
             </Field>
           )}
         </FormGrid>
+
+        {form.trackBatches && (
+          <FormGrid>
+            {!product && initialQty > 0 && (
+              <>
+                <Field label="Hạn sử dụng" required error={fe.errors.initialExpiry} hint={initialExpiry ? expiryBadge(initialExpiry, form.expiryWarnDays ?? defaultWarnDays).label : 'Của lô tồn ban đầu — in trên bao bì'}>
+                  <Input
+                    type="date"
+                    value={initialExpiry}
+                    onChange={(e) => {
+                      setInitialExpiry(e.target.value);
+                      fe.clear('initialExpiry');
+                    }}
+                  />
+                </Field>
+                <Field label="Số lô" hint="Không bắt buộc">
+                  <Input className="mono" value={initialBatchNo} onChange={(e) => setInitialBatchNo(e.target.value.toUpperCase())} />
+                </Field>
+              </>
+            )}
+            <Field
+              label="Cảnh báo trước hạn dùng (ngày)"
+              error={fe.errors.expiryWarnDays}
+              hint={`0 = theo cài đặt chung (${defaultWarnDays} ngày). Sữa, bánh tươi nên để ít ngày; đồ khô để nhiều hơn`}
+            >
+              <NumberInput value={form.expiryWarnDays ?? 0} max={365} onChange={(v) => set('expiryWarnDays', v > 0 ? v : null)} />
+            </Field>
+          </FormGrid>
+        )}
 
         <Checkbox checked={form.isActive} onChange={(v) => set('isActive', v)} label="Đang kinh doanh (hiện khi bán hàng)" />
         <Checkbox checked={!!form.pinned} onChange={(v) => set('pinned', v)} label="Hiện ở lưới Chọn nhanh khi bán (bấm 1 lần là vào giỏ)" />

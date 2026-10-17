@@ -208,6 +208,8 @@ const shopSettingsSchema = z.object({
     // Máy POS bản cũ không gửi wifi → mặc định trống
     wifiName: z.string().max(100).default(''),
     wifiPassword: z.string().max(100).default(''),
+    // Máy POS bản cũ không gửi → bỏ trống, máy POS tự lấy mặc định
+    expiryWarnDays: z.number().int().min(1).max(365).optional(),
   }),
   updatedAt: z.iso.datetime(),
 });

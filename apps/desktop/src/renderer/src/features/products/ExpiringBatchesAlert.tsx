@@ -3,13 +3,16 @@ import type { ExpiringBatch } from '@shared/ipc';
 import { Alert, Badge, Button, Modal, TableWrap } from '@pos/ui';
 import { expiryBadge, formatExpiry } from './StockModal';
 
-/** Cảnh báo lô còn hàng đã / sắp hết hạn (30 ngày) — chỉ hiện khi có. Bấm tên sản phẩm để mở nhập kho / xem lô. */
+/**
+ * Cảnh báo lô còn hàng đã / sắp hết hạn (theo số ngày cảnh báo của từng sản phẩm, mặc định ở Cài đặt) — chỉ hiện khi có.
+ * Bấm tên sản phẩm để mở nhập kho / xem lô.
+ */
 export function ExpiringBatchesAlert({ reloadKey, onOpenProduct }: { reloadKey: unknown; onOpenProduct: (productId: string) => void }) {
   const [list, setList] = useState<ExpiringBatch[]>([]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    void window.pos.stock.expiringBatches(30).then(setList);
+    void window.pos.stock.expiringBatches().then(setList);
   }, [reloadKey]);
 
   if (list.length === 0) return null;
@@ -21,7 +24,7 @@ export function ExpiringBatchesAlert({ reloadKey, onOpenProduct }: { reloadKey: 
         <span className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <span style={{ flex: 1 }}>
             {expired > 0 && <b>{expired} lô đã hết hạn (không bán được). </b>}
-            {list.length - expired > 0 && `${list.length - expired} lô hết hạn trong 30 ngày tới — nên ưu tiên bán / khuyến mãi.`}
+            {list.length - expired > 0 && `${list.length - expired} lô sắp hết hạn — nên ưu tiên bán / khuyến mãi.`}
           </span>
           <Button size="sm" onClick={() => setOpen(true)}>
             Xem danh sách
@@ -42,7 +45,7 @@ export function ExpiringBatchesAlert({ reloadKey, onOpenProduct }: { reloadKey: 
               </thead>
               <tbody>
                 {list.map((b) => {
-                  const badge = expiryBadge(b.expiryDate);
+                  const badge = expiryBadge(b.expiryDate, b.warnDays);
                   return (
                     <tr
                       key={b.batchId}

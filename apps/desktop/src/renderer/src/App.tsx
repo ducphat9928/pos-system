@@ -61,10 +61,13 @@ export function App() {
   }, [tableMap, shop.startPage]);
 
   const refreshPending = useCallback(() => void window.pos.orders.countPending().then(setPendingCount), []);
-  // Cảnh báo nhập hàng: số sản phẩm hết / sắp hết hiện trên mục Sản phẩm (chỉ chủ shop thấy mục này)
+  // Cảnh báo trên mục Sản phẩm (chỉ chủ shop thấy mục này): số sản phẩm hết / sắp hết + số lô đã / sắp hết hạn dùng
   const [lowStockCount, setLowStockCount] = useState(0);
   const refreshLowStock = useCallback(() => {
-    if (isOwner) void window.pos.stock.lowStock().then((l) => setLowStockCount(l.length));
+    if (!isOwner) return;
+    void Promise.all([window.pos.stock.lowStock(), window.pos.stock.expiringBatches()]).then(([low, exp]) =>
+      setLowStockCount(new Set([...low.map((p) => p.productId), ...exp.map((b) => b.productId)]).size),
+    );
   }, [isOwner]);
 
   useEffect(() => {

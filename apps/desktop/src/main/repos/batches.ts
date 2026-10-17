@@ -7,8 +7,9 @@
 import type { ID, ProductBatch } from '@pos/shared-types';
 import type { BatchStock, ExpiringBatch } from '@shared/ipc';
 import { getDb, newSyncMeta, SYNC_SELECT, syncMetaFromRow, type SyncRow } from '../db/database';
+import { getSettings } from './settings';
 
-/** Số ngày trước hạn dùng thì cảnh báo. */
+/** Số ngày trước hạn dùng thì cảnh báo — mặc định của shop (Cài đặt), sản phẩm có thể đặt riêng. */
 export const EXPIRY_WARN_DAYS = 30;
 
 interface BatchRow extends SyncRow {
@@ -75,17 +76,38 @@ export function listBatches(productId: ID, includeEmpty = false): BatchStock[] {
   return rows.map((r) => ({ ...fromRow(r), remaining: r.remaining, expired: r.expiry_date < t }));
 }
 
-/** Lô còn hàng đã hết hạn hoặc hết hạn trong `days` ngày tới (mọi sản phẩm). */
-export function listExpiringBatches(days = EXPIRY_WARN_DAYS): ExpiringBatch[] {
+/** Số ngày cảnh báo mặc định của shop. */
+export function defaultWarnDays(): number {
+  return getSettings().expiryWarnDays || EXPIRY_WARN_DAYS;
+}
+
+/**
+ * Lô còn hàng đã hết hạn hoặc sắp hết hạn (mọi sản phẩm).
+ * `days` bỏ trống = mỗi sản phẩm theo số ngày cảnh báo riêng, không đặt thì theo mặc định của shop.
+ */
+export function listExpiringBatches(days?: number): ExpiringBatch[] {
+  const fallback = days ?? defaultWarnDays();
+  const t = today();
   const rows = getDb()
     .prepare(
-      `SELECT b.id, b.product_id, p.name AS product_name, p.sku, p.unit, b.batch_no, b.expiry_date, ${REMAINING} AS remaining
+      `SELECT b.id, b.product_id, p.name AS product_name, p.sku, p.unit, b.batch_no, b.expiry_date, ${REMAINING} AS remaining,
+              ${days === undefined ? 'COALESCE(p.expiry_warn_days, ?)' : '?'} AS warn_days
        FROM product_batches b JOIN products p ON p.id = b.product_id
-       WHERE b.deleted_at IS NULL AND p.deleted_at IS NULL AND b.expiry_date <= ? AND ${REMAINING} > 0
+       WHERE b.deleted_at IS NULL AND p.deleted_at IS NULL AND ${REMAINING} > 0
+         AND julianday(b.expiry_date) - julianday(?) <= ${days === undefined ? 'COALESCE(p.expiry_warn_days, ?)' : '?'}
        ORDER BY b.expiry_date, p.name`,
     )
-    .all(today(days)) as { id: string; product_id: string; product_name: string; sku: string; unit: string; batch_no: string | null; expiry_date: string; remaining: number }[];
-  const t = today();
+    .all(fallback, t, fallback) as {
+    id: string;
+    product_id: string;
+    product_name: string;
+    sku: string;
+    unit: string;
+    batch_no: string | null;
+    expiry_date: string;
+    remaining: number;
+    warn_days: number;
+  }[];
   return rows.map((r) => ({
     batchId: r.id,
     productId: r.product_id,
@@ -96,6 +118,7 @@ export function listExpiringBatches(days = EXPIRY_WARN_DAYS): ExpiringBatch[] {
     expiryDate: r.expiry_date,
     remaining: r.remaining,
     expired: r.expiry_date < t,
+    warnDays: r.warn_days,
   }));
 }
 
