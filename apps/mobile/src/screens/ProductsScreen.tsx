@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ClipboardCheck, PackagePlus, Plus, Search, X } from 'lucide-react';
+import { ClipboardCheck, PackagePlus, Plus, Search, Tags, X } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import { Badge, formatVnd, Input, useDebouncedValue } from '@pos/ui';
+import { CatalogSetupModal } from '../../../desktop/src/renderer/src/features/products/CatalogSetupModal';
 import { ProductFormModal } from '../../../desktop/src/renderer/src/features/products/ProductFormModal';
 import { StockCountModal } from '../../../desktop/src/renderer/src/features/products/StockCountModal';
 import { StockModal } from '../../../desktop/src/renderer/src/features/products/StockModal';
@@ -23,6 +24,7 @@ export function ProductsScreen() {
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [stockOf, setStockOf] = useState<Product | null>(null);
   const [countOf, setCountOf] = useState<Product | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   const load = useCallback(() => {
     void pos.products
@@ -43,6 +45,9 @@ export function ProductsScreen() {
       <div className="m-toolbar">
         <h2>Sản phẩm</h2>
         <span className="m-muted m-small">{list ? `${list.length} sản phẩm` : ''}</span>
+        <button type="button" className="m-chip m-chip--sm m-toolbar__end" onClick={() => setCatalogOpen(true)}>
+          <Tags size={14} /> Danh mục
+        </button>
       </div>
       <div className="m-sales__search">
         <Input
@@ -126,6 +131,15 @@ export function ProductsScreen() {
         />
       )}
       {stockOf && <StockModal product={stockOf} onClose={() => setStockOf(null)} onChanged={load} />}
+      {catalogOpen && (
+        <CatalogSetupModal
+          onClose={() => setCatalogOpen(false)}
+          onChanged={() => {
+            void pos.categories.list().then(setCategories);
+            load();
+          }}
+        />
+      )}
       {countOf && <StockCountModal product={countOf} onClose={() => setCountOf(null)} onChanged={load} />}
     </div>
   );

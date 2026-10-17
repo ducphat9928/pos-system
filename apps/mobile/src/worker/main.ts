@@ -10,6 +10,8 @@ import { createCustomer, searchCustomers, updateCustomer } from '../../../deskto
 import { adjustPoints, findByMemberCode, listMembers, memberSummary, pointHistory } from '../../../desktop/src/main/repos/loyalty';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
 import { getSettings, updateSettings } from '../../../desktop/src/main/repos/settings';
+import { listOptionGroups, removeOptionGroup, reorderOptionGroups, saveOptionGroup } from '../../../desktop/src/main/repos/option-groups';
+import { checkVoucher, issueVouchers, listVouchers, removeVoucher, saveVoucher } from '../../../desktop/src/main/repos/vouchers';
 import { listBatches, listExpiringBatches } from '../../../desktop/src/main/repos/batches';
 import { dayReport, salesReport } from '../../../desktop/src/main/repos/reports';
 import { createReturn, listReturns, returnableItems } from '../../../desktop/src/main/repos/returns';
@@ -69,6 +71,19 @@ const handlers: Handlers = {
     rename: renameCategory,
     remove: removeCategory,
     reorder: reorderCategories,
+  },
+  options: {
+    list: listOptionGroups,
+    save: saveOptionGroup,
+    remove: removeOptionGroup,
+    reorder: reorderOptionGroups,
+  },
+  vouchers: {
+    list: listVouchers,
+    save: saveVoucher,
+    issue: issueVouchers,
+    remove: removeVoucher,
+    check: (code: string, customerId: string | null, subtotal: number) => checkVoucher(code, customerId, subtotal),
   },
   stock: {
     receive: receiveStock,
