@@ -375,6 +375,16 @@ body {
   flex-wrap: wrap;
   gap: 6px;
 }
+.m-chips--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 8px;
+}
+.m-chips--scroll .m-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .m-chip {
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
