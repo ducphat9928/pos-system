@@ -6,7 +6,7 @@ import { useHotkeys } from '@pos/ui';
 import { presetDays, presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
 import { formatDateTime } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, Button, EmptyState, Field, IconButton, Modal, PageHeader, RangeSelect, Row, Select, TableWrap, Textarea, useToast } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, Field, IconButton, Modal, PageHeader, Pager, RangeSelect, Row, Select, TableWrap, Textarea, usePagination, useToast } from '@pos/ui';
 import { useIsOwner } from '../../hooks/useLicense';
 import { CashEntryModal } from './CashEntryModal';
 import './cashbook.css';
@@ -28,6 +28,7 @@ export function CashbookPage() {
   const [rejecting, setRejecting] = useState<CashEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const { pageItems, pagerProps } = usePagination(entries, `${preset}|${custom.from}|${custom.to}|${type}|${status}`);
 
   const reload = useCallback(async () => {
     const range = presetRange(preset, custom);
@@ -200,7 +201,7 @@ export function CashbookPage() {
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
+              {pageItems.map((e) => (
                 <tr key={e.id} className={e.status === 'rejected' ? 'cash-row--rejected' : undefined}>
                   <td className="nowrap">{formatDateTime(e.occurredAt)}</td>
                   <td>
@@ -247,6 +248,7 @@ export function CashbookPage() {
           </table>
         )}
       </TableWrap>
+      <Pager {...pagerProps} />
 
       {creating && (
         <CashEntryModal

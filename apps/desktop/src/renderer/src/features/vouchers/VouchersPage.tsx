@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Printer, Search, Ticket, TicketPlus } from 'lucide-react';
 import type { Voucher, VoucherStatus } from '@shared/ipc';
 import { VOUCHER_STATUS_LABEL, voucherLabel } from '@shared/vouchers';
-import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, TableWrap, Tabs, useDebouncedValue, useHotkeys, useToast, type Tone } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Pager, Row, TableWrap, Tabs, useDebouncedValue, usePagination, useHotkeys, useToast, type Tone } from '@pos/ui';
 import { IssueVoucherModal, VoucherEditModal } from './VoucherModals';
 import './vouchers.css';
 
@@ -57,6 +57,7 @@ export function VouchersPage({ active }: { active: boolean }) {
     return c;
   }, [list]);
   const shown = filter === 'all' ? list : list.filter((v) => v.status === filter);
+  const { pageItems, pagerProps } = usePagination(shown, `${filter}|${q}`);
 
   const print = async (vouchers: Voucher[]) => {
     setPrinting(true);
@@ -123,7 +124,7 @@ export function VouchersPage({ active }: { active: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((v) => (
+              {pageItems.map((v) => (
                 <tr key={v.id} className="is-clickable" onClick={() => setEditing(v)}>
                   <td>
                     <div className="mono" style={{ fontWeight: 600 }}>
@@ -154,6 +155,7 @@ export function VouchersPage({ active }: { active: boolean }) {
           </table>
         )}
       </TableWrap>
+      <Pager {...pagerProps} />
 
       {issuing && (
         <IssueVoucherModal

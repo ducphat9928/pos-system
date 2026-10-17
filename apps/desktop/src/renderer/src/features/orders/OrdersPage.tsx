@@ -7,7 +7,7 @@ import { useHotkeys } from '@pos/ui';
 import { presetDays, presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Row, RangeSelect, Select, Stat, TableWrap } from '@pos/ui';
+import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Pager, Row, RangeSelect, Select, Stat, TableWrap, usePagination } from '@pos/ui';
 import { OrderDetailModal } from './OrderDetailModal';
 
 interface Props {
@@ -28,6 +28,7 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const q = useDebouncedValue(search.trim());
+  const { pageItems, pagerProps } = usePagination(orders, `${preset}|${custom.from}|${custom.to}|${status}|${q}`);
 
   const reload = useCallback(async () => {
     try {
@@ -120,7 +121,7 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
+              {pageItems.map((o) => (
                 <tr key={o.id} className={o.status === 'cancelled' ? 'is-clickable is-dim' : 'is-clickable'} onClick={() => setOpenId(o.id)}>
                   <td className="mono" style={{ fontWeight: 600 }}>
                     {o.code}
@@ -144,6 +145,7 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
           </table>
         )}
       </TableWrap>
+      <Pager {...pagerProps} />
 
       {openId && (
         <OrderDetailModal
