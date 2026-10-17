@@ -4,9 +4,10 @@ import { BrowserWindow } from 'electron';
 import QRCode from 'qrcode';
 import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
-import { cleanReceiptShow, receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
+import { cleanReceiptShow, memberCardHtml, receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
 import { getDb } from './db/database';
 import { assertCanPrint } from './license';
+import { memberSummary } from './repos/loyalty';
 import { getOrder } from './repos/orders';
 import { getSettings } from './repos/settings';
 
@@ -154,4 +155,22 @@ export async function printTest(): Promise<void> {
     copies: 1,
     page: { roll: settings.paperWidth },
   });
+}
+
+/** In thẻ thành viên (QR = mã thẻ) ra máy in hoá đơn. */
+export async function printMemberCard(customerId: ID): Promise<void> {
+  const m = memberSummary(customerId);
+  const settings = getPrinterSettings();
+  const loyaltyOn = getSettings().loyalty.enabled;
+  const qrDataUrl = await QRCode.toDataURL(m.memberCode, { errorCorrectionLevel: 'M', margin: 1, width: 360 });
+  const card = {
+    shopName: getSettings().shopName,
+    name: m.customer.name,
+    phone: m.customer.phone,
+    tier: loyaltyOn ? (m.tier?.name ?? null) : null,
+    code: m.memberCode,
+    points: loyaltyOn ? m.points : null,
+    qrDataUrl,
+  };
+  await printHtml(memberCardHtml(card, settings.paperWidth), { printerName: settings.printerName, copies: 1, page: { roll: settings.paperWidth } });
 }

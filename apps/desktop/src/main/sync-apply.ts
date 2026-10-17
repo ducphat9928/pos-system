@@ -27,6 +27,7 @@ export const ENTITIES = [
   'reservations',
   'order_items',
   'payments',
+  'loyalty_points',
   'order_returns',
   'order_return_items',
   'stock_movements',
@@ -48,6 +49,7 @@ const FOREIGN_KEYS: Partial<Record<Entity, Record<string, Entity>>> = {
   time_sessions: { order_id: 'orders', table_id: 'dining_tables', rate_id: 'time_rates' },
   reservations: { customer_id: 'customers', table_id: 'dining_tables', order_id: 'orders' },
   cash_entries: { staff_id: 'staff' },
+  loyalty_points: { customer_id: 'customers', order_id: 'orders' },
   order_returns: { order_id: 'orders', staff_id: 'staff' },
   order_return_items: { return_id: 'order_returns', product_id: 'products' },
 };

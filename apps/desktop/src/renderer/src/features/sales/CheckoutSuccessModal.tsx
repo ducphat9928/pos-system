@@ -49,6 +49,11 @@ export function CheckoutSuccessModal({ result, printing, onPrint, onNewOrder }: 
         <h2 className="success__title">{isTransfer ? 'Đã nhận chuyển khoản' : 'Thanh toán thành công'}</h2>
         <div className="success__code mono">{order.code}</div>
         {customer && <div className="muted">Khách: {customer.name}</div>}
+        {result.loyalty && result.loyalty.earned > 0 && (
+          <div className="success__points">
+            +{formatVnd(result.loyalty.earned)} điểm · khách đang có {formatVnd(result.loyalty.balance)} điểm
+          </div>
+        )}
 
         {isTransfer ? (
           <div className="success__change">

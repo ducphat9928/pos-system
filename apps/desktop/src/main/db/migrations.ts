@@ -310,4 +310,23 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE products ADD COLUMN expiry_warn_days INTEGER;
   `,
+
+  // 15 — khách hàng thân thiết: sổ điểm (mỗi lần cộng / trừ một dòng, điểm hiện có = tổng) + mã thẻ thành viên.
+  // member_code tính từ id khách (repos/loyalty.ts) nên máy nào cũng ra cùng một mã.
+  `
+  CREATE TABLE loyalty_points (${SYNC_COLUMNS},
+    customer_id TEXT NOT NULL REFERENCES customers(id),
+    order_id    TEXT REFERENCES orders(id),
+    type        TEXT NOT NULL CHECK (type IN ('earn', 'redeem', 'cancel', 'return', 'adjust')),
+    points      INTEGER NOT NULL,
+    amount      INTEGER NOT NULL DEFAULT 0,
+    note        TEXT,
+    staff_id    TEXT
+  );
+  CREATE INDEX loyalty_points_customer_idx ON loyalty_points(customer_id);
+  CREATE INDEX loyalty_points_order_idx ON loyalty_points(order_id) WHERE order_id IS NOT NULL;
+
+  ALTER TABLE customers ADD COLUMN member_code TEXT;
+  CREATE INDEX customers_member_code_idx ON customers(member_code);
+  `,
 ];

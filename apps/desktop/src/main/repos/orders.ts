@@ -8,6 +8,7 @@ import { getProduct } from './products';
 import { getSettings } from './settings';
 import { getCurrentStaffId } from './staff';
 import { allocateFefo } from './batches';
+import { awardPoints, orderLoyalty, prepareRedeem, recordRedeem, refundRedeemed } from './loyalty';
 import { createStockMovement, getSerial, setSerialStatus } from './stock';
 
 const MAX_LINES = 200;
@@ -154,6 +155,7 @@ export function getOrder(id: ID): OrderDetail | null {
     customer: order.customerId ? getCustomer(order.customerId) : null,
     staffName: staff?.name ?? null,
     tableName: table?.name ?? null,
+    loyalty: orderLoyalty(order.id, order.customerId),
   };
 }
 
@@ -292,9 +294,11 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
   });
 }
 
+const sumLines = (lines: SaleLine[]) => lines.reduce((s, l) => s + l.lineTotal, 0);
+
 /** Tổng tiền + kiểm tiền khách đưa. */
 function settleTotals(lines: SaleLine[], discount: number, payment: CheckoutPayment) {
-  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
+  const subtotal = sumLines(lines);
   if (discount > subtotal) throw new Error('Giảm giá đơn lớn hơn tạm tính');
   const total = subtotal - discount;
   if (payment.method === 'cash' && payment.received < total) throw new Error('Khách đưa chưa đủ tiền');
@@ -354,7 +358,9 @@ export function checkout(input: CheckoutInput): CheckoutResult {
     const db = getDb();
     if (input.customerId && !getCustomer(input.customerId)) throw new Error('Không tìm thấy khách hàng');
     const lines = prepareLines(input.items);
-    const { subtotal, total, paidNow } = settleTotals(lines, input.discount, payment);
+    // Đổi điểm: trừ thêm vào giảm giá đơn
+    const redeem = prepareRedeem(input.customerId, input.redeemPoints, sumLines(lines) - input.discount);
+    const { subtotal, total, paidNow } = settleTotals(lines, input.discount + redeem.amount, payment);
 
     const meta = newSyncMeta();
     const code = nextOrderCode();
@@ -365,9 +371,10 @@ export function checkout(input: CheckoutInput): CheckoutResult {
     ).run(
       meta.id, meta.createdAt, meta.updatedAt, meta.deviceId,
       code, input.customerId, getCurrentStaffId(), paidNow ? 'paid' : 'pending_payment',
-      subtotal, input.discount, total, paidNow ? total : 0,
+      subtotal, input.discount + redeem.amount, total, paidNow ? total : 0,
       input.note?.trim() || null, paidNow ? meta.createdAt : null,
     );
+    if (input.customerId) recordRedeem(input.customerId, meta.id, redeem, code);
 
     const insertItem = db.prepare(
       `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
@@ -384,6 +391,7 @@ export function checkout(input: CheckoutInput): CheckoutResult {
     }
     deductStock(lines, meta.id, code);
     insertPayment(meta.id, payment.method, total, paidNow);
+    if (paidNow) awardPoints(meta.id);
 
     return { ...getOrder(meta.id)!, change: payment.method === 'cash' ? payment.received - total : 0 };
   });
@@ -409,7 +417,8 @@ export function payDraft(input: PayDraftInput): CheckoutResult {
       items.map((i) => ({ productId: i.productId, serialId: i.serialId, qty: i.qty, unitPrice: i.unitPrice, discount: i.discount })),
       { draft: true },
     );
-    const { subtotal, total, paidNow } = settleTotals(lines, input.discount, payment);
+    const redeem = prepareRedeem(input.customerId, input.redeemPoints, sumLines(lines) - input.discount);
+    const { subtotal, total, paidNow } = settleTotals(lines, input.discount + redeem.amount, payment);
     const now = nowIso();
     getDb()
       .prepare(
@@ -417,11 +426,13 @@ export function payDraft(input: PayDraftInput): CheckoutResult {
            note = COALESCE(?, note), paid_at = ?, ${BUMP} WHERE id = ?`,
       )
       .run(
-        paidNow ? 'paid' : 'pending_payment', input.customerId, getCurrentStaffId(), subtotal, input.discount, total,
+        paidNow ? 'paid' : 'pending_payment', input.customerId, getCurrentStaffId(), subtotal, input.discount + redeem.amount, total,
         paidNow ? total : 0, input.note?.trim() || null, paidNow ? now : null, now, getDeviceId(), order.id,
       );
+    if (input.customerId) recordRedeem(input.customerId, order.id, redeem, order.code);
     deductStock(lines, order.id, order.code);
     insertPayment(order.id, payment.method, total, paidNow);
+    if (paidNow) awardPoints(order.id);
     return { ...getOrder(order.id)!, change: payment.method === 'cash' ? payment.received - total : 0 };
   });
 }
@@ -454,6 +465,7 @@ export function confirmPayment(orderId: ID, bankTxnId: string | null = null): Or
         now, bankTxnId?.trim() || null, now, getDeviceId(), p.id,
       );
     }
+    awardPoints(order.id);
     return getOrder(order.id)!;
   });
 }
@@ -537,6 +549,8 @@ export function cancelOrder(orderId: ID, reason: string | null = null): OrderDet
     for (const p of payments.filter((p) => p.status === 'pending')) {
       db.prepare(`UPDATE payments SET status = 'failed', ${BUMP} WHERE id = ?`).run(now, getDeviceId(), p.id);
     }
+    // Điểm đã đổi cho đơn này trả lại khách (đơn bàn thanh toán lại thì đổi lại từ đầu)
+    refundRedeemed(order.id, `Huỷ ${order.code}`);
     return getOrder(order.id)!;
   });
 }

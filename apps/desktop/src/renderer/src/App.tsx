@@ -11,10 +11,12 @@ import {
   Settings,
   ShoppingCart,
   UserRound,
+  Users,
   Wallet,
 } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
 import { CashbookPage } from './features/cashbook/CashbookPage';
+import { CustomersPage } from './features/customers/CustomersPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { ReportsPage } from './features/reports/ReportsPage';
@@ -33,7 +35,7 @@ import { useFeature, useIsOwner, useLicense, useShopType } from './hooks/useLice
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'tables' | 'reservations' | 'orders' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
+type Page = 'sales' | 'tables' | 'reservations' | 'orders' | 'customers' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -94,6 +96,8 @@ export function App() {
     ...(tableMap ? [{ id: 'tables' as const, label: shop.seatLabel, icon: Armchair, shortcut: 'Alt+7' }] : []),
     ...(reservations ? [{ id: 'reservations' as const, label: 'Đặt chỗ', icon: CalendarDays, shortcut: 'Alt+0' }] : []),
     { id: 'orders', label: 'Đơn hàng', icon: ReceiptText, shortcut: 'Alt+2', badge: pendingCount },
+    // Khách hàng thân thiết: thu ngân cũng cần tra điểm, gửi thẻ cho khách
+    { id: 'customers', label: 'Khách hàng', icon: Users, shortcut: 'Alt+k' },
     // Thu ngân chỉ bán hàng: không sửa sản phẩm, không xem báo cáo (lãi, giá vốn), không đổi cài đặt / thiết bị
     ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3', badge: lowStockCount }] : []),
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
@@ -153,6 +157,7 @@ export function App() {
       {page === 'orders' && (
         <OrdersPage key={ordersView.key} initialStatus={ordersView.status} onOrdersChanged={refreshPending} />
       )}
+      {page === 'customers' && <CustomersPage active />}
       {page === 'products' && <ProductsPage />}
       {page === 'cashbook' && <CashbookPage />}
       {page === 'reports' && <ReportsPage />}

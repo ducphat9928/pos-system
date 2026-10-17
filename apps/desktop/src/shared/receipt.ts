@@ -126,7 +126,7 @@ export function escapeHtml(s: string): string {
 }
 
 export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: ReceiptOptions): string {
-  const { order, items, payments, customer, staffName, tableName } = detail;
+  const { order, items, payments, customer, staffName, tableName, loyalty } = detail;
   const e = escapeHtml;
   const width = PRINTABLE_MM[opts.paperWidth];
   const small = opts.paperWidth === 58;
@@ -177,6 +177,11 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
     show.customer && `<tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>`,
     show.customer && customer?.phone && `<tr><td>SĐT</td><td>${e(customer.phone)}</td></tr>`,
   ].filter(Boolean);
+  // Khách thân thiết: điểm cộng của đơn + điểm đang có (đơn chưa thanh toán thì chưa cộng)
+  const pointsBlock =
+    show.customer && loyalty && (loyalty.earned || loyalty.redeemed)
+      ? `<table class="kv">${loyalty.earned ? `<tr><td>Điểm tích luỹ</td><td>+${vnd(loyalty.earned)}</td></tr>` : ''}<tr><td>Điểm hiện có</td><td class="b">${vnd(loyalty.balance)}</td></tr></table>`
+      : '';
   const infoBlock = infoRows.length ? `<hr>\n  <table class="kv">${infoRows.join('')}</table>` : '';
 
   const statusNote =
@@ -212,6 +217,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   .items .name { padding-right: 4px; overflow-wrap: anywhere; }
   .items .meta td { padding-top: 0; font-size: 0.88em; }
   .kv td:last-child { text-align: right; white-space: nowrap; }
+  .kv .sub td { font-size: 0.9em; }
   .total td { font-size: 1.3em; font-weight: 700; padding-top: 3px; }
   .foot { margin-top: 8px; text-align: center; font-style: italic; }
   .qr { margin: 6px 0; }
@@ -239,10 +245,12 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   <table class="kv">
     <tr><td>Tạm tính</td><td>${vnd(order.subtotal)}</td></tr>
     ${order.discount ? `<tr><td>Giảm giá</td><td>-${vnd(order.discount)}</td></tr>` : ''}
+    ${loyalty?.redeemed ? `<tr class="sub"><td>&nbsp;· Đổi ${loyalty.redeemed} điểm</td><td>-${vnd(loyalty.redeemAmount)}</td></tr>` : ''}
     <tr class="total"><td>TỔNG CỘNG</td><td>${vnd(order.total)} đ</td></tr>
     ${confirmed.map((p) => `<tr><td>${PAYMENT_LABEL[p.method] ?? p.method}</td><td>${vnd(p.amount)}</td></tr>`).join('')}
     ${show.cashDetail && opts.cash ? `<tr><td>Khách đưa</td><td>${vnd(opts.cash.received)}</td></tr><tr><td>Tiền thừa</td><td>${vnd(opts.cash.change)}</td></tr>` : ''}
   </table>
+  ${pointsBlock}
   <hr>
   ${hasWarranty ? '<div class="c">Vui lòng giữ hoá đơn để được bảo hành.<br>Bảo hành theo số serial in trên hoá đơn.</div>' : ''}
   ${qrBlock}
@@ -265,4 +273,37 @@ export function testPageHtml(shop: ShopSettings, paperWidth: PaperWidth, printer
   <div class="ruler"></div>
   Khung đen phải nằm trọn trong giấy.
   </div></body></html>`;
+}
+
+/** Thẻ thành viên in ra máy in hoá đơn: tên shop, tên khách, hạng, mã thẻ + QR (quét ở quầy để chọn khách). */
+export function memberCardHtml(card: { shopName: string; name: string; phone: string | null; tier: string | null; code: string; points: number | null; qrDataUrl: string }, paperWidth: PaperWidth): string {
+  const e = escapeHtml;
+  const small = paperWidth === 58;
+  return `<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>The-${e(card.code)}</title>
+<style>
+  @page { margin: 0; }
+  body { margin: 0; padding: 2mm 0 6mm; width: ${PRINTABLE_MM[paperWidth]}mm; font-family: Arial, Tahoma, sans-serif; font-size: ${small ? 11 : 12.5}px; color: #000; text-align: center; }
+  .card { border: 2px solid #000; border-radius: 3mm; padding: 3mm 2mm; }
+  .shop { font-size: ${small ? 14 : 16}px; font-weight: 700; text-transform: uppercase; }
+  .title { margin: 2px 0 6px; letter-spacing: 1px; }
+  .name { font-size: ${small ? 15 : 18}px; font-weight: 700; margin-top: 4px; }
+  .tier { display: inline-block; margin-top: 3px; padding: 1px 8px; border: 1px solid #000; border-radius: 8px; font-weight: 700; }
+  img { display: block; width: ${small ? 30 : 36}mm; height: auto; margin: 6px auto 2px; image-rendering: pixelated; }
+  .code { font-family: 'Courier New', monospace; font-size: ${small ? 13 : 15}px; font-weight: 700; letter-spacing: 1px; }
+  .note { margin-top: 6px; font-size: 0.9em; }
+</style></head>
+<body>
+  <div class="card">
+    ${card.shopName ? `<div class="shop">${e(card.shopName)}</div>` : ''}
+    <div class="title">THẺ THÀNH VIÊN</div>
+    <div class="name">${e(card.name)}</div>
+    ${card.phone ? `<div>${e(card.phone)}</div>` : ''}
+    ${card.tier ? `<div class="tier">${e(card.tier)}</div>` : ''}
+    <img src="${card.qrDataUrl}" alt="QR thẻ thành viên">
+    <div class="code">${e(card.code.replace(/^TV(\d{4})(\d{4})(\d{2})$/, 'TV $1 $2 $3'))}</div>
+    ${card.points !== null ? `<div>Điểm hiện có: <b>${vnd(card.points)}</b></div>` : ''}
+    <div class="note">Đưa mã này khi thanh toán để tích điểm</div>
+  </div>
+</body></html>`;
 }

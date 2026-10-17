@@ -43,6 +43,7 @@ export const SYNC_ENTITIES = [
   'orders',
   'order_items',
   'payments',
+  'loyalty_points',
   'order_returns',
   'order_return_items',
   'cash_entries',
@@ -210,6 +211,8 @@ const shopSettingsSchema = z.object({
     wifiPassword: z.string().max(100).default(''),
     // Máy POS bản cũ không gửi → bỏ trống, máy POS tự lấy mặc định
     expiryWarnDays: z.number().int().min(1).max(365).optional(),
+    // Tích điểm / hạng thẻ: máy POS tự kiểm (shared/loyalty.ts cleanLoyalty), máy chủ chỉ giữ nguyên để chia cho các máy
+    loyalty: z.looseObject({}).optional(),
   }),
   updatedAt: z.iso.datetime(),
 });

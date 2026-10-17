@@ -1,6 +1,7 @@
 import { Banknote, QrCode, Settings } from 'lucide-react';
 import { formatVnd } from '@pos/ui';
-import { Alert, Button, cx, MoneyInput, Segmented } from '@pos/ui';
+import { Alert, Button, cx, MoneyInput, NumberInput, Segmented } from '@pos/ui';
+import type { LoyaltyView } from './useLoyalty';
 
 export type PayMethod = 'cash' | 'vietqr';
 
@@ -23,6 +24,11 @@ interface Props {
   onPay: () => void;
   /** Tiền cọc đặt chỗ — trừ vào số khách phải đưa khi trả tiền mặt. */
   prepaid?: number;
+  /** Khách thân thiết đang chọn (shop bật tích điểm): ưu đãi hạng + đổi điểm. */
+  loyalty?: LoyaltyView | null;
+  /** Số điểm thu ngân gõ để đổi (chưa kẹp giới hạn). */
+  redeemPoints?: number;
+  onRedeemPointsChange?: (v: number) => void;
 }
 
 /** Gợi ý tiền khách đưa: đúng tiền, rồi làm tròn lên 50k / 100k / 500k / 1tr. */
@@ -48,9 +54,15 @@ export function PaymentPanel({
   disabled,
   onPay,
   prepaid = 0,
+  loyalty,
+  redeemPoints = 0,
+  onRedeemPointsChange,
 }: Props) {
-  const discount = Math.min(orderDiscount, subtotal);
-  const total = subtotal - discount;
+  const tierDiscount = loyalty?.quote.tierDiscount ?? 0;
+  const redeemAmount = loyalty?.quote.redeemAmount ?? 0;
+  const discount = Math.min(orderDiscount, subtotal - tierDiscount);
+  const total = subtotal - tierDiscount - discount - redeemAmount;
+  const tier = loyalty?.member.tier;
   // Trả tiền mặt: trừ cọc (cọc lớn hơn tổng đơn → khách đưa 0, phần dư trả lại ở "Tiền thừa")
   const deposit = method === 'cash' ? prepaid : 0;
   const due = Math.max(0, total - deposit);
@@ -64,12 +76,45 @@ export function PaymentPanel({
           <span className="muted">Tạm tính · {itemCount} sản phẩm</span>
           <span>{formatVnd(subtotal)}</span>
         </div>
+        {tierDiscount > 0 && tier && (
+          <div className="pay-row">
+            <span className="muted">
+              Ưu đãi hạng {tier.name} ({tier.discountPercent}%)
+            </span>
+            <span>−{formatVnd(tierDiscount)}</span>
+          </div>
+        )}
         <div className="pay-row">
           <span className="muted">Giảm giá đơn</span>
           <div style={{ width: 150 }}>
-            <MoneyInput size="sm" value={orderDiscount} onChange={onOrderDiscountChange} invalid={orderDiscount > subtotal} />
+            <MoneyInput size="sm" value={orderDiscount} onChange={onOrderDiscountChange} invalid={orderDiscount > subtotal - tierDiscount} />
           </div>
         </div>
+        {loyalty && loyalty.member.points > 0 && (
+          <div className="pay-row">
+            <span className="muted">
+              Dùng điểm <span className="pay-points__have">(có {formatVnd(loyalty.member.points)})</span>
+            </span>
+            {loyalty.quote.maxPoints > 0 ? (
+              <div className="pay-points">
+                <div style={{ width: 84 }}>
+                  <NumberInput size="sm" value={redeemPoints} max={loyalty.quote.maxPoints} onChange={(v) => onRedeemPointsChange?.(v)} aria-label="Số điểm đổi" />
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => onRedeemPointsChange?.(loyalty.quote.maxPoints)}>
+                  Tối đa
+                </Button>
+              </div>
+            ) : (
+              <span className="muted pay-points__have">Đổi từ {loyalty.settings.minRedeem} điểm</span>
+            )}
+          </div>
+        )}
+        {redeemAmount > 0 && loyalty && (
+          <div className="pay-row">
+            <span className="muted">Trừ {formatVnd(loyalty.quote.redeemPoints)} điểm</span>
+            <span>−{formatVnd(redeemAmount)}</span>
+          </div>
+        )}
         {deposit > 0 && (
           <div className="pay-row">
             <span className="muted">Đã đặt cọc</span>
@@ -82,6 +127,7 @@ export function PaymentPanel({
         <span>Khách cần trả</span>
         <strong>{formatVnd(method === 'cash' ? due : total)} ₫</strong>
       </div>
+      {loyalty && loyalty.earnPoints > 0 && <div className="pay-earn">Đơn này được cộng +{formatVnd(loyalty.earnPoints)} điểm cho {loyalty.member.customer.name}</div>}
 
       <Segmented
         value={method}

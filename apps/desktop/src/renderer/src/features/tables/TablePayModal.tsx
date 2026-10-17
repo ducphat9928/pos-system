@@ -4,6 +4,7 @@ import type { CheckoutResult, OrderDetail } from '@shared/ipc';
 import { Alert, formatVnd, Modal, Stack, useToast } from '@pos/ui';
 import { CustomerPicker } from '../sales/CustomerPicker';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
+import { useLoyalty } from '../sales/useLoyalty';
 import { displayPaid } from '../../lib/display';
 
 interface Props {
@@ -26,7 +27,8 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   const [deposit, setDeposit] = useState<{ customerName: string; amount: number } | null>(null);
   useEffect(() => void window.pos.reservations.depositFor(detail.order.id).then(setDeposit), [detail.order.id]);
   const subtotal = detail.order.total;
-  const total = subtotal - Math.min(discount, subtotal);
+  const loyalty = useLoyalty(customer, subtotal, discount);
+  const total = loyalty.total;
   // Tiền cọc chỉ trừ khi trả tiền mặt (mã chuyển khoản luôn theo đủ tổng đơn)
   const cashDue = Math.max(0, total - (deposit?.amount ?? 0));
 
@@ -39,7 +41,8 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
       const res = await window.pos.tables.pay({
         orderId: detail.order.id,
         customerId: customer?.id ?? null,
-        discount: Math.min(discount, subtotal),
+        discount: loyalty.discount,
+        redeemPoints: loyalty.redeemPoints || undefined,
         payment: method === 'cash' ? { method: 'cash', received: received || cashDue } : { method: 'vietqr' },
         applyDeposit: method === 'cash' && !!deposit,
       });
@@ -58,7 +61,7 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   return (
     <Modal title={`Thanh toán · ${detail.tableName ?? detail.order.code}`} size="sm" dismissable={false} onClose={onClose} hotkeys={{ F9: () => void pay() }}>
       <Stack gap={16}>
-        <CustomerPicker customer={customer} onChange={setCustomer} />
+        <CustomerPicker customer={customer} onChange={setCustomer} member={loyalty.member} />
         {deposit && method === 'vietqr' && (
           <Alert tone="warning">
             {deposit.customerName} đã đặt cọc {formatVnd(deposit.amount)} ₫. Mã chuyển khoản theo đủ tổng đơn — chọn Tiền mặt để trừ cọc, hoặc hoàn cọc cho khách
@@ -87,6 +90,9 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
           disabled={detail.items.length === 0}
           onPay={() => void pay()}
           prepaid={deposit?.amount ?? 0}
+          loyalty={loyalty.view}
+          redeemPoints={loyalty.redeemInput}
+          onRedeemPointsChange={loyalty.setRedeemPoints}
         />
       </Stack>
     </Modal>

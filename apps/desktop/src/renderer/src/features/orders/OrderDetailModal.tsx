@@ -40,7 +40,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   }, [load]);
 
   if (!detail) return null;
-  const { order, items, payments, customer, staffName } = detail;
+  const { order, items, payments, customer, staffName, loyalty } = detail;
   const pending = order.status === 'pending_payment';
   const lineDiscount = items.reduce((s, i) => s + i.discount, 0);
 
@@ -184,7 +184,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
             </div>
             {order.discount > 0 && (
               <div>
-                <span>Giảm giá đơn</span>
+                <span>Giảm giá đơn{loyalty?.redeemed ? ` (gồm đổi ${formatVnd(loyalty.redeemed)} điểm = ${formatVnd(loyalty.redeemAmount)} ₫)` : ''}</span>
                 <span>−{formatVnd(order.discount)} ₫</span>
               </div>
             )}
@@ -192,6 +192,12 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
               <span>Tổng cộng</span>
               <span>{formatVnd(order.total)} ₫</span>
             </div>
+            {loyalty && loyalty.earned > 0 && (
+              <div>
+                <span>Điểm tích luỹ</span>
+                <span className="text-success">+{formatVnd(loyalty.earned)} điểm</span>
+              </div>
+            )}
           </div>
 
           {returns.length > 0 && (

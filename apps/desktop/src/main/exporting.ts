@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, shell } from 'electron';
+import { memberCodeOf } from '@shared/loyalty';
 import ExcelJS from 'exceljs';
 import type { ExportResult } from '@shared/ipc';
 import { getDb } from './db/database';
@@ -188,6 +189,8 @@ export async function exportExcel(): Promise<ExportResult> {
     [
       { header: 'Tên khách', key: 'name', width: 26 },
       { header: 'SĐT', key: 'phone', width: 14 },
+      { header: 'Mã thẻ', key: 'member_code', width: 15 },
+      { header: 'Điểm', key: 'points', width: 10 },
       { header: 'Email', key: 'email', width: 24 },
       { header: 'Địa chỉ', key: 'address', width: 32 },
       { header: 'Ghi chú', key: 'note', width: 24 },
@@ -198,9 +201,10 @@ export async function exportExcel(): Promise<ExportResult> {
     all<Record<string, unknown> & { created_at: string }>(
       `SELECT c.*,
          (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status = 'paid' AND o.deleted_at IS NULL) AS order_count,
-         (SELECT COALESCE(SUM(total), 0) FROM orders o WHERE o.customer_id = c.id AND o.status = 'paid' AND o.deleted_at IS NULL) AS total_spent
+         (SELECT COALESCE(SUM(total), 0) FROM orders o WHERE o.customer_id = c.id AND o.status = 'paid' AND o.deleted_at IS NULL) AS total_spent,
+         (SELECT COALESCE(SUM(points), 0) FROM loyalty_points lp WHERE lp.customer_id = c.id AND lp.deleted_at IS NULL) AS points
        FROM customers c WHERE c.deleted_at IS NULL ORDER BY c.name COLLATE NOCASE`,
-    ).map((r) => ({ ...r, created_at: excelDate(r.created_at) })),
+    ).map((r) => ({ ...r, member_code: memberCodeOf(r['id'] as string), created_at: excelDate(r.created_at) })),
   );
 
   counts['Đơn hàng'] = addSheet(
