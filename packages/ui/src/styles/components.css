@@ -221,6 +221,10 @@
   gap: 6px;
   pointer-events: none;
 }
+/* Nút đặt trong ô (xoá, hiện mật khẩu) vẫn bấm được — phần chữ / đơn vị ₫ thì bấm xuyên vào ô */
+.ui-input-right button {
+  pointer-events: auto;
+}
 .ui-input--money {
   text-align: right;
   font-variant-numeric: tabular-nums;
