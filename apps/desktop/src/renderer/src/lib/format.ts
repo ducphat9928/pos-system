@@ -1,4 +1,5 @@
 import type { OrderStatus, PaymentMethod, SerialStatus, StockAdjustReason, StockMovementType } from '@pos/shared-types';
+import type { OrderReturnStatus } from '@shared/ipc';
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   draft: 'Đang phục vụ',
@@ -15,6 +16,16 @@ export const ORDER_STATUS_TONE = {
   cancelled: 'danger',
   refunded: 'neutral',
 } as const satisfies Record<OrderStatus, string>;
+
+export const RETURN_STATUS_LABEL: Record<OrderReturnStatus, string> = {
+  partial: 'Trả hàng một phần',
+  full: 'Đã trả toàn phần',
+};
+
+export const RETURN_STATUS_TONE = {
+  partial: 'warning',
+  full: 'danger',
+} as const satisfies Record<OrderReturnStatus, string>;
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cash: 'Tiền mặt',

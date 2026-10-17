@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { closeDatabase, getDb, newSyncMeta, openDatabase } from '../db/database';
+import { getOrder, listOrders, orderReturnStatus } from './orders';
 import { salesReport } from './reports';
 import { createReturn, listReturns, returnableItems } from './returns';
 import { ensureDefaultStaff, getCurrentStaffId } from './staff';
@@ -58,6 +59,10 @@ describe('Trả hàng', () => {
     insert('payments', { order_id: order, method: 'cash', amount: 7_850_700, status: 'confirmed' });
   });
 
+  test('chưa trả → không có trạng thái trả hàng', () => {
+    assert.equal(orderReturnStatus(order), null);
+  });
+
   test('tiền hoàn gợi ý chia đều giảm giá cả đơn', () => {
     const r = returnableItems(order).find((x) => x.orderItemId === ramLine)!;
     assert.deepEqual([r.soldQty, r.returnedQty, r.unitRefund], [3, 0, 445_500]);
@@ -72,6 +77,8 @@ describe('Trả hàng', () => {
     const cash = one<{ amount: number; category: string; method: string }>("SELECT amount, category, method FROM cash_entries WHERE note LIKE '%HD1%'");
     assert.deepEqual(cash, { amount: 445_500, category: 'Hoàn tiền trả hàng', method: 'cash' });
     assert.equal(returnableItems(order).find((x) => x.orderItemId === ramLine)!.returnedQty, 1);
+    assert.equal(orderReturnStatus(order), 'partial');
+    assert.equal(listOrders({ returnStatus: 'partial' }).find((o) => o.id === order)?.returnStatus, 'partial');
   });
 
   test('trả quá số còn lại → lỗi; không chọn gì → lỗi', () => {
@@ -100,5 +107,14 @@ describe('Trả hàng', () => {
     assert.equal(r.revenue, 7_850_700 - 445_500 - 3_257_100);
     // Giá vốn: bán 3×360k + 2×2,9tr, nhập lại 1 RAM + 1 CPU
     assert.equal(r.cost, 3 * 360_000 + 2 * 2_900_000 - 360_000 - 2_900_000);
+  });
+
+  test('trả hết số còn lại → "đã trả toàn phần", đơn vẫn status paid', () => {
+    createReturn({ orderId: order, items: [{ orderItemId: ramLine, qty: 2 }], refundMethod: 'none', restock: true });
+    const d = getOrder(order)!;
+    assert.equal(d.returnStatus, 'full');
+    assert.equal(d.order.status, 'paid');
+    assert.equal(listOrders({ returnStatus: 'full' }).find((o) => o.id === order)?.returnStatus, 'full');
+    assert.equal(listOrders({ returnStatus: 'partial' }).find((o) => o.id === order), undefined);
   });
 });

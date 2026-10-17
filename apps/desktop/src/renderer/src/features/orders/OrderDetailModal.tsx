@@ -4,7 +4,7 @@ import { optionsLabel } from '@pos/shared-types';
 import type { OrderDetail, OrderReturn } from '@shared/ipc';
 import { ReturnModal } from './ReturnModal';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
-import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
+import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL, RETURN_STATUS_LABEL, RETURN_STATUS_TONE } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
 import { Alert, Badge, Button, Modal, Stack, TableWrap, useToast } from '@pos/ui';
 import { usePrinter } from '../printing/usePrinter';
@@ -40,7 +40,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   }, [load]);
 
   if (!detail) return null;
-  const { order, items, payments, customer, staffName, loyalty, voucher } = detail;
+  const { order, items, payments, customer, staffName, loyalty, voucher, returnStatus } = detail;
   const pending = order.status === 'pending_payment';
   const lineDiscount = items.reduce((s, i) => s + i.discount, 0);
 
@@ -65,7 +65,11 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
         title={
           <span className="row">
             Đơn <span className="mono">{order.code}</span>
-            <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+            {returnStatus ? (
+              <Badge tone={RETURN_STATUS_TONE[returnStatus]}>{RETURN_STATUS_LABEL[returnStatus]}</Badge>
+            ) : (
+              <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+            )}
           </span>
         }
         subtitle={`${formatDateTime(order.createdAt)}${staffName ? ` · Thu ngân: ${staffName}` : ''}`}
@@ -83,7 +87,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                   Huỷ đơn
                 </Button>
               ))}
-            {order.status === 'paid' && (
+            {order.status === 'paid' && returnStatus !== 'full' && (
               <Button icon={Undo2} onClick={() => setReturning(true)}>
                 Trả hàng
               </Button>
