@@ -73,6 +73,8 @@ export type WorkerRequest = { id: number; group: string; fn: string; args: unkno
 
 export type WorkerMessage =
   | { type: 'ready' }
+  /** Vừa đăng nhập cửa hàng khác → đã đổi file dữ liệu, tải lại trang để mở file đó. */
+  | { type: 'reload' }
   | { type: 'fatal'; error: string }
   | { type: 'result'; id: number; ok: true; data: unknown }
   | { type: 'result'; id: number; ok: false; error: string }
