@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, Minus, Plus, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import { Banknote, Minus, Plus, Printer, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
 import { Alert, Button, formatVnd, Input, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
 import type { CheckoutResult, LicenseState, OrderDetail, ShopSettings } from '@shared/ipc';
@@ -315,13 +315,14 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
             <Button
               variant="secondary"
               block
+              icon={Printer}
               onClick={() =>
                 void printReceipt(result, settings, step.received !== undefined ? { cash: { received: step.received, change } } : {}).catch((e: Error) => toast.error(e.message))
               }
             >
               In hoá đơn
             </Button>
-            <Button block onClick={onClose}>
+            <Button block icon={Plus} onClick={onClose}>
               Đơn mới
             </Button>
           </>
