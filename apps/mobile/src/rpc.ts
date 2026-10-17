@@ -10,6 +10,7 @@ export type { PosUser };
 export interface MobileApi {
   products: PosApi['products'];
   categories: PosApi['categories'];
+  options: PosApi['options'];
   stock: PosApi['stock'];
   customers: PosApi['customers'];
   orders: PosApi['orders'];
@@ -19,6 +20,7 @@ export interface MobileApi {
   bank: PosApi['bank'];
   reports: PosApi['reports'];
   returns: PosApi['returns'];
+  vouchers: PosApi['vouchers'];
   license: Omit<PosApi['license'], 'activate'> & {
     /** Đăng nhập email + mật khẩu (chủ shop / thu ngân) — tự kích hoạt máy này. */
     login(email: string, password: string, serverUrl?: string): Promise<LicenseState>;
@@ -43,6 +45,7 @@ export interface MobileApi {
 export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] } = {
   products: ['list', 'get', 'create', 'update', 'remove', 'setImage'],
   categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
+  options: ['list', 'save', 'remove', 'reorder'],
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches', 'lowStock'],
   customers: ['search', 'create', 'update', 'list', 'member', 'findByMemberCode', 'pointHistory', 'adjustPoints'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
@@ -52,6 +55,7 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   bank: ['status', 'poke'],
   reports: ['sales', 'day'],
   returns: ['returnable', 'list', 'create'],
+  vouchers: ['list', 'save', 'issue', 'remove', 'check'],
   license: ['get', 'login', 'logout', 'user', 'zaloLoginUrl', 'zaloRedeem', 'zaloLinkUrl', 'zaloLinkStatus', 'zaloUnlink', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   app: ['info', 'exportDb', 'registerPush'],
 };

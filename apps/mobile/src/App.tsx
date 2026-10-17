@@ -5,7 +5,13 @@ import type { LicenseState, ShopSettings } from '@shared/ipc';
 import { pos, posEvents, workerReady } from './api';
 import type { PosUser } from './rpc';
 import { LicenseProvider } from '../../desktop/src/renderer/src/hooks/useLicense';
-import { HomeScreen } from './screens/HomeScreen';
+import { ShopSettingsProvider } from '../../desktop/src/renderer/src/hooks/useShopSettings';
+import { CashbookPage } from '../../desktop/src/renderer/src/features/cashbook/CashbookPage';
+import { CustomersPage } from '../../desktop/src/renderer/src/features/customers/CustomersPage';
+import { CatalogSetupModal } from '../../desktop/src/renderer/src/features/products/CatalogSetupModal';
+import { VouchersPage } from '../../desktop/src/renderer/src/features/vouchers/VouchersPage';
+import { SubPage } from './components/SubPage';
+import { HomeScreen, type ManagePage } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { OrdersScreen } from './screens/OrdersScreen';
 import { ProductsScreen } from './screens/ProductsScreen';
@@ -88,9 +94,11 @@ export function App() {
       {license.status !== 'active' ? (
         <LoginScreen license={license} onDone={setLicense} initialError={zaloError} />
       ) : (
-        // Form sản phẩm của desktop đọc tính năng gói qua useFeature (LicenseProvider)
+        // Form sản phẩm / trang quản lý của desktop đọc tính năng gói (LicenseProvider) và thông tin cửa hàng (ShopSettingsProvider)
         <LicenseProvider>
-          <Shell license={license} onLicense={setLicense} />
+          <ShopSettingsProvider>
+            <Shell license={license} onLicense={setLicense} />
+          </ShopSettingsProvider>
         </LicenseProvider>
       )}
     </ApkUpdateGate>
@@ -99,6 +107,7 @@ export function App() {
 
 function Shell({ license, onLicense }: { license: Extract<LicenseState, { status: 'active' }>; onLicense: (s: LicenseState) => void }) {
   const [tab, setTab] = useState<Tab>('sell');
+  const [manage, setManage] = useState<ManagePage | null>(null);
   const [settings, setSettings] = useState<ShopSettings | null>(null);
   const [user, setUser] = useState<PosUser | null>(null);
   useBankVoice();
@@ -128,8 +137,24 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
         {tab === 'orders' && <OrdersScreen settings={settings} />}
         {tab === 'products' && isOwner && <ProductsScreen />}
         {tab === 'report' && <ReportScreen isOwner={isOwner} />}
-        {tab === 'more' && <HomeScreen license={license} onChange={onLicense} settings={settings} onSettings={setSettings} />}
+        {tab === 'more' && <HomeScreen license={license} onChange={onLicense} settings={settings} onSettings={setSettings} isOwner={isOwner} onManage={setManage} />}
       </main>
+      {manage === 'catalog' && <CatalogSetupModal onClose={() => setManage(null)} onChanged={() => undefined} />}
+      {manage === 'customers' && (
+        <SubPage title="Khách hàng" onClose={() => setManage(null)}>
+          <CustomersPage active />
+        </SubPage>
+      )}
+      {manage === 'cashbook' && (
+        <SubPage title="Thu chi" onClose={() => setManage(null)}>
+          <CashbookPage />
+        </SubPage>
+      )}
+      {manage === 'vouchers' && (
+        <SubPage title="Voucher" onClose={() => setManage(null)}>
+          <VouchersPage active />
+        </SubPage>
+      )}
       <nav className="m-tabs">
         {TABS.filter((t) => !t.owner || isOwner).map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'm-tabs__item m-tabs__item--on' : 'm-tabs__item'} onClick={() => setTab(t.id)}>

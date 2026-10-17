@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Minus, Plus, Printer, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
-import type { Customer, Product, ProductSerial } from '@pos/shared-types';
+import type { Category, Customer, Product, ProductSerial } from '@pos/shared-types';
 import { Alert, Button, formatVnd, Input, Modal, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
 import type { CheckoutResult, LicenseState, OrderDetail, ShopSettings } from '@shared/ipc';
 import { CustomerPicker } from '../../../desktop/src/renderer/src/features/sales/CustomerPicker';
@@ -44,6 +44,9 @@ export function SalesScreen({
   const [scanning, setScanning] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  /** '' = tất cả, '__none' = chưa phân loại. */
+  const [categoryId, setCategoryId] = useState('');
   const query = useDebouncedValue(text.trim(), 150);
 
   const loadProducts = useCallback(() => {
@@ -52,6 +55,7 @@ export function SalesScreen({
       sellable.sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name, 'vi'));
       setProducts(sellable);
     });
+    void pos.categories.list().then(setCategories);
   }, []);
 
   /** Máy mới đăng nhập: lần đồng bộ đầu chưa xong (lastSyncAt null) → báo đang tải, xong là hiện sản phẩm ngay. */
@@ -129,7 +133,12 @@ export function SalesScreen({
     [add, cart.serialIds, toast],
   );
 
-  const shown = results ?? products.slice(0, GRID_LIMIT);
+  const inCategory = useCallback(
+    (p: Product) => categoryId === '' || (categoryId === '__none' ? p.categoryId === null : p.categoryId === categoryId),
+    [categoryId],
+  );
+  const pool = useMemo(() => (results ?? products).filter(inCategory), [results, products, inCategory]);
+  const shown = results ? pool : pool.slice(0, GRID_LIMIT);
   const qtyInCart = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of cart.lines) m.set(l.product.id, (m.get(l.product.id) ?? 0) + l.qty);
@@ -161,8 +170,18 @@ export function SalesScreen({
 
       <LicenseNotice license={license} onChange={onLicense} />
 
+      {categories.length > 0 && (
+        <div className="m-chips m-chips--scroll">
+          {[{ id: '', name: 'Tất cả' }, ...categories, { id: '__none', name: 'Khác' }].map((c) => (
+            <button key={c.id} type="button" className={categoryId === c.id ? 'm-chip m-chip--on' : 'm-chip'} onClick={() => setCategoryId(c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {shown.length === 0 ? (
-        <div className="m-empty m-muted">{results ? 'Không có sản phẩm khớp' : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm hoặc máy tính tiền.'}</div>
+        <div className="m-empty m-muted">{results || categoryId ? 'Không có sản phẩm khớp' : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm hoặc máy tính tiền.'}</div>
       ) : (
         <div className="m-grid">
           {shown.map((p) => {
@@ -180,7 +199,7 @@ export function SalesScreen({
           })}
         </div>
       )}
-      {!results && products.length > GRID_LIMIT && <p className="m-muted m-small m-center-text">Còn {products.length - GRID_LIMIT} sản phẩm — tìm hoặc quét mã để thêm.</p>}
+      {!results && pool.length > GRID_LIMIT && <p className="m-muted m-small m-center-text">Còn {pool.length - GRID_LIMIT} sản phẩm — tìm hoặc quét mã để thêm.</p>}
 
       {cart.lines.length > 0 && (
         <button type="button" className="m-cartbar" onClick={() => setCartOpen(true)}>

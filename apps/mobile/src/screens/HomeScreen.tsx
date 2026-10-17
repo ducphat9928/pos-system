@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, RefreshCw } from 'lucide-react';
+import { ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
 import { Alert, Badge, Button, Card, formatVnd, Stack, Stat, useToast } from '@pos/ui';
 import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shared/ipc';
 import type { PosUser } from '../rpc';
@@ -20,6 +20,16 @@ function startOfToday(): string {
   return d.toISOString();
 }
 
+export type ManagePage = 'catalog' | 'customers' | 'cashbook' | 'vouchers';
+
+/** Trang quản lý dùng lại của desktop. `owner`: thu ngân không thấy (giống menu desktop). */
+const MANAGE: { id: ManagePage; label: string; hint: string; icon: typeof Users; owner?: boolean }[] = [
+  { id: 'customers', label: 'Khách hàng', hint: 'Thành viên, tích điểm', icon: Users },
+  { id: 'cashbook', label: 'Thu chi', hint: 'Phiếu thu, phiếu chi, sổ quỹ', icon: Wallet },
+  { id: 'catalog', label: 'Danh mục & tuỳ chọn', hint: 'Đổi tên, sắp xếp, xoá danh mục; size, topping', icon: Tags, owner: true },
+  { id: 'vouchers', label: 'Voucher', hint: 'Phát hành, theo dõi mã giảm giá', icon: Ticket, owner: true },
+];
+
 const timeAgo = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : 'chưa');
 
 /** Tab "Thêm": cửa hàng, người dùng, đồng bộ, doanh thu hôm nay, thông tin in bill / tài khoản ngân hàng, đăng xuất. */
@@ -28,11 +38,15 @@ export function HomeScreen({
   onChange,
   settings,
   onSettings,
+  isOwner,
+  onManage,
 }: {
   license: Active;
   onChange: (s: LicenseState) => void;
   settings: ShopSettings;
   onSettings: (s: ShopSettings) => void;
+  isOwner: boolean;
+  onManage: (p: ManagePage) => void;
 }) {
   const toast = useToast();
   const [user, setUser] = useState<PosUser | null>(null);
@@ -97,6 +111,23 @@ export function HomeScreen({
             <Stat label="Doanh thu" value={today ? formatVnd(today.revenue) : '…'} />
             <Stat label="Số đơn" value={today ? today.orderCount : '…'} />
             <Stat label="Sản phẩm" value={products ?? '…'} />
+          </div>
+        </Card>
+
+        <Card title="Quản lý" flush>
+          <div className="m-menu">
+            {MANAGE.filter((m) => !m.owner || isOwner).map((m) => (
+              <button key={m.id} type="button" className="m-menu__row" onClick={() => onManage(m.id)}>
+                <span className="m-menu__icon">
+                  <m.icon size={20} />
+                </span>
+                <span className="m-menu__text">
+                  <b>{m.label}</b>
+                  <span className="m-muted m-small">{m.hint}</span>
+                </span>
+                <ChevronRight size={18} className="m-muted" />
+              </button>
+            ))}
           </div>
         </Card>
 
