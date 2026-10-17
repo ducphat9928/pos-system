@@ -398,3 +398,32 @@
 .cart-options:hover {
   text-decoration: underline;
 }
+
+/* Khách thân thiết: đổi điểm, điểm sẽ cộng, hạng + điểm ở thẻ khách */
+.pay-points {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pay-points__have {
+  font-size: 12.5px;
+}
+.pay-earn {
+  margin-top: -4px;
+  font-size: 12.5px;
+  color: var(--success);
+  text-align: right;
+}
+.customer-card__loyalty {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.success__points {
+  margin-top: 4px;
+  color: var(--success);
+  font-weight: 600;
+  font-size: 13.5px;
+}

@@ -20,6 +20,7 @@ import { SerialPickerModal } from './SerialPickerModal';
 import { lineName, lineTotal, useCart, type CartLine } from './useCart';
 import { OptionPickerModal } from './OptionPickerModal';
 import { useOptionGroups } from './useOptionGroups';
+import { useLoyalty } from './useLoyalty';
 import { displayCart, displayPaid } from '../../lib/display';
 import './sales.css';
 
@@ -70,8 +71,10 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     return printOrder(result.order.id, isCash ? { cash: { received: result.order.total + result.change, change: result.change } } : undefined);
   };
 
-  const discount = Math.min(orderDiscount, cart.subtotal);
-  const total = cart.subtotal - discount;
+  // Khách thân thiết: ưu đãi hạng + đổi điểm (loyalty.discount = giảm tay + ưu đãi hạng)
+  const loyalty = useLoyalty(customer, cart.subtotal, orderDiscount);
+  const total = loyalty.total;
+  const discount = cart.subtotal - total;
 
   const focusSearch = () => setTimeout(() => searchRef.current?.focus(), 0);
 
@@ -147,7 +150,8 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
       const res = await window.pos.orders.checkout({
         items: cart.toCheckoutItems(),
         customerId: customer?.id ?? null,
-        discount,
+        discount: loyalty.discount,
+        redeemPoints: loyalty.redeemPoints || undefined,
         payment: method === 'cash' ? { method: 'cash', received: received || total } : { method: 'vietqr' },
       });
       if (method === 'vietqr') {
@@ -200,7 +204,20 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
             </span>
           </Alert>
         )}
-        <ProductSearch ref={searchRef} serialIdsInCart={cart.serialIds} onAdd={onAdd} onError={(m) => toast.error(m)} />
+        <ProductSearch
+          ref={searchRef}
+          serialIdsInCart={cart.serialIds}
+          onAdd={onAdd}
+          onError={(m) => toast.error(m)}
+          onMemberScan={async (code) => {
+            const c = await window.pos.customers.findByMemberCode(code);
+            if (c) {
+              setCustomer(c);
+              toast.success(`Đã chọn khách ${c.name}`);
+            }
+            return !!c;
+          }}
+        />
         <QuickPick active={active} onAdd={(p) => void onAdd(p)} />
         <CartTable
           cart={cart}
@@ -214,7 +231,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           <div className="side-section__head">
             <span className="side-section__label">Khách hàng</span>
           </div>
-          <CustomerPicker ref={customerRef} customer={customer} onChange={setCustomer} />
+          <CustomerPicker ref={customerRef} customer={customer} onChange={setCustomer} member={loyalty.member} />
         </div>
 
         <div className="side-section side-section--grow">
@@ -247,6 +264,9 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
             paying={paying}
             disabled={cart.lines.length === 0}
             onPay={() => void pay()}
+            loyalty={loyalty.view}
+            redeemPoints={loyalty.redeemInput}
+            onRedeemPointsChange={loyalty.setRedeemPoints}
           />
         </div>
       </aside>

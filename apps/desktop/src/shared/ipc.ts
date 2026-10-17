@@ -30,6 +30,9 @@ import type {
 import type { LicensePhase } from '@pos/shared-types';
 import type { CupLabelSettings } from './cup-label';
 import type { ReceiptShow } from './receipt';
+import type { LoyaltySettings, MemberQuery, MemberSummary, OrderLoyalty, PointEntry } from './loyalty';
+
+export type { LoyaltySettings, LoyaltyTier, MemberQuery, MemberSummary, OrderLoyalty, PointEntry, PointEntryType } from './loyalty';
 
 /** Dữ liệu form tạo/sửa sản phẩm (không gồm các trường SyncMeta và tồn kho). */
 export interface ProductInput {
@@ -172,6 +175,8 @@ export interface CheckoutInput {
   discount: VND;
   note?: string | null;
   payment: CheckoutPayment;
+  /** Đổi điểm của khách để trừ tiền (cần customerId, shop bật tích điểm). */
+  redeemPoints?: number;
 }
 
 /** Người đăng nhập máy này (POST /pos/login); máy kích hoạt bằng mã thì không có — coi như chủ shop. */
@@ -313,6 +318,8 @@ export interface ShopSettings {
   wifiPassword: string;
   /** Mặc định cảnh báo trước hạn dùng bao nhiêu ngày (sản phẩm có thể đặt riêng). */
   expiryWarnDays: number;
+  /** Tích điểm / hạng thẻ thành viên (dùng chung mọi máy của shop). */
+  loyalty: LoyaltySettings;
 }
 
 export interface OrderItemDetail extends OrderItem {
@@ -330,6 +337,8 @@ export interface OrderDetail {
   staffName: string | null;
   /** Tên bàn của đơn gọi tại bàn. */
   tableName: string | null;
+  /** Điểm tích / đổi của đơn (đơn có khách, shop bật tích điểm). */
+  loyalty?: OrderLoyalty | null;
 }
 
 /** Một dòng trong danh sách đơn (đã join sẵn thông tin hiển thị). */
@@ -673,6 +682,8 @@ export interface PayDraftInput {
   payment: CheckoutPayment;
   /** Trừ tiền cọc đặt chỗ (chỉ khi trả tiền mặt): payment.received là tiền khách đưa thêm. */
   applyDeposit?: boolean;
+  /** Đổi điểm của khách để trừ tiền. */
+  redeemPoints?: number;
 }
 
 /** Máy in bếp / bar — theo từng máy POS (không đồng bộ). */
@@ -836,6 +847,15 @@ export interface PosApi {
     /** Tìm theo SĐT (ưu tiên khớp chính xác) hoặc tên. */
     search(query: string): Promise<Customer[]>;
     create(input: CustomerInput): Promise<Customer>;
+    update(id: ID, input: CustomerInput): Promise<Customer>;
+    /** Danh sách khách kèm điểm, hạng, tổng chi tiêu. */
+    list(query?: MemberQuery): Promise<MemberSummary[]>;
+    member(id: ID): Promise<MemberSummary>;
+    /** Quét QR / gõ mã thẻ thành viên (TV + 10 số). */
+    findByMemberCode(code: string): Promise<Customer | null>;
+    pointHistory(id: ID): Promise<PointEntry[]>;
+    /** Chủ shop cộng (+) / trừ (−) điểm tay, bắt buộc ghi lý do. */
+    adjustPoints(id: ID, points: number, note: string): Promise<MemberSummary>;
   };
   orders: {
     checkout(input: CheckoutInput): Promise<CheckoutResult>;
@@ -984,6 +1004,8 @@ export interface PosApi {
     /** In hoá đơn của đơn hàng; `cash` chỉ truyền khi in ngay sau thanh toán tiền mặt. */
     printOrder(orderId: ID, opts?: { cash?: { received: VND; change: VND }; reprint?: boolean }): Promise<void>;
     printTest(): Promise<void>;
+    /** In thẻ thành viên (QR mã thẻ) ra máy in hoá đơn. */
+    printMemberCard(customerId: ID): Promise<void>;
   };
   app: {
     info(): Promise<{ version: string; deviceId: ID; dbPath: string }>;
@@ -1060,7 +1082,7 @@ export const IPC_CHANNELS = {
   categories: ['list', 'create', 'listWithCounts', 'rename', 'remove', 'reorder'],
   options: ['list', 'save', 'remove', 'reorder'],
   stock: ['receive', 'listSerials', 'findSerial', 'history', 'listBatches', 'expiringBatches', 'lowStock'],
-  customers: ['search', 'create'],
+  customers: ['search', 'create', 'update', 'list', 'member', 'findByMemberCode', 'pointHistory', 'adjustPoints'],
   orders: ['checkout', 'get', 'list', 'countPending', 'summary', 'confirmPayment', 'cancel'],
   reservations: ['list', 'save', 'checkIn', 'cancel', 'noShow', 'depositFor'],
   qr: ['state', 'refresh', 'tableQr', 'printTables', 'accept', 'reject'],
@@ -1072,7 +1094,7 @@ export const IPC_CHANNELS = {
   license: ['get', 'activate', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   update: ['state', 'check', 'installNow'],
   data: ['exportExcel', 'backupDatabase', 'showInFolder'],
-  printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest'],
+  printer: ['list', 'getSettings', 'updateSettings', 'printOrder', 'printTest', 'printMemberCard'],
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
   support: ['info', 'report'],

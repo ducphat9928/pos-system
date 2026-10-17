@@ -20,7 +20,8 @@ import { getDeviceId, transaction } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from './repos/categories';
 import { listOptionGroups, removeOptionGroup, reorderOptionGroups, saveOptionGroup } from './repos/option-groups';
-import { createCustomer, searchCustomers } from './repos/customers';
+import { createCustomer, searchCustomers, updateCustomer } from './repos/customers';
+import { adjustPoints, findByMemberCode, listMembers, memberSummary, pointHistory } from './repos/loyalty';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from './repos/orders';
 import {
   addTableItems,
@@ -74,7 +75,7 @@ import { createReturn, listReturns, returnableItems } from './repos/returns';
 import { backupNow, exportLogs, getAutoBackupStatus, openBackupFolder } from './ops';
 import { getBankFeedStatus, pokeBankFeed } from './bank-feed';
 import { getSyncStatus, syncNow } from './sync';
-import { getPrinterSettings, listPrinters, printOrder, printTest, updatePrinterSettings } from './printing';
+import { getPrinterSettings, listPrinters, printMemberCard, printOrder, printTest, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
 import { findSerial, listLowStock, listSerials, listStockHistory } from './repos/stock';
@@ -124,6 +125,12 @@ export function registerIpc(dbPath: string): void {
     customers: {
       search: searchCustomers,
       create: createCustomer,
+      update: updateCustomer,
+      list: listMembers,
+      member: memberSummary,
+      findByMemberCode,
+      pointHistory: (id: string) => pointHistory(id),
+      adjustPoints,
     },
     orders: {
       // Thu tiền mặt xong → tự mở két (nếu bật trong Thiết bị quầy)
@@ -287,6 +294,7 @@ export function registerIpc(dbPath: string): void {
       updateSettings: updatePrinterSettings,
       printOrder,
       printTest,
+      printMemberCard,
     },
     app: {
       info: () => ({ version: app.getVersion(), deviceId: getDeviceId(), dbPath }),

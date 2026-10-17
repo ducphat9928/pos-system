@@ -2,6 +2,7 @@ import type { ShopSettings } from '@shared/ipc';
 import { findBank, normalizePhone, phoneError } from '@pos/shared-types';
 import { sanitizeDescription, validateVietQr } from '@pos/shared-types';
 import { getDb, nowIso } from '../db/database';
+import { cleanLoyalty, LOYALTY_DEFAULTS } from '@shared/loyalty';
 
 const KEY = 'shop_settings';
 /** Mốc sửa thông tin cửa hàng + cờ chờ gửi lên cloud (dùng chung giữa các máy của shop — bước M3b). */
@@ -23,12 +24,15 @@ const DEFAULTS: ShopSettings = {
   wifiName: '',
   wifiPassword: '',
   expiryWarnDays: 30,
+  loyalty: LOYALTY_DEFAULTS,
 };
 
 /** Thông tin cửa hàng lưu dạng JSON trong bảng settings (không cần migration khi thêm trường). */
 export function getSettings(): ShopSettings {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(KEY) as { value: string } | undefined;
-  return { ...DEFAULTS, ...(row ? (JSON.parse(row.value) as Partial<ShopSettings>) : {}) };
+  const s = { ...DEFAULTS, ...(row ? (JSON.parse(row.value) as Partial<ShopSettings>) : {}) };
+  // Bản cũ / máy khác thiếu trường mới → bù mặc định
+  return { ...s, loyalty: { ...LOYALTY_DEFAULTS, ...s.loyalty } };
 }
 
 export function updateSettings(input: ShopSettings): ShopSettings {
@@ -46,6 +50,7 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     wifiName: (input.wifiName ?? '').trim().slice(0, 64),
     wifiPassword: (input.wifiPassword ?? '').trim().slice(0, 64),
     expiryWarnDays: input.expiryWarnDays ?? DEFAULTS.expiryWarnDays,
+    loyalty: cleanLoyalty(input.loyalty),
   };
   if (!Number.isInteger(s.expiryWarnDays) || s.expiryWarnDays < 1 || s.expiryWarnDays > 365) {
     throw new Error('Số ngày cảnh báo hạn dùng phải từ 1 đến 365');

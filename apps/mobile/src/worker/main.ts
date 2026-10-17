@@ -6,7 +6,8 @@ import { initSqlite, exportDatabaseFile } from './shims/sqlite';
 import { getDb, getDeviceId, nowIso, openDatabase } from '../../../desktop/src/main/db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from '../../../desktop/src/main/repos/categories';
-import { createCustomer, searchCustomers } from '../../../desktop/src/main/repos/customers';
+import { createCustomer, searchCustomers, updateCustomer } from '../../../desktop/src/main/repos/customers';
+import { adjustPoints, findByMemberCode, listMembers, memberSummary, pointHistory } from '../../../desktop/src/main/repos/loyalty';
 import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
 import { getSettings, updateSettings } from '../../../desktop/src/main/repos/settings';
 import { listBatches, listExpiringBatches } from '../../../desktop/src/main/repos/batches';
@@ -14,7 +15,7 @@ import { dayReport, salesReport } from '../../../desktop/src/main/repos/reports'
 import { createReturn, listReturns, returnableItems } from '../../../desktop/src/main/repos/returns';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from '../../../desktop/src/main/repos/products';
 import { receiveStock } from '../../../desktop/src/main/repos/receiving';
-import { findSerial, listSerials, listStockHistory } from '../../../desktop/src/main/repos/stock';
+import { findSerial, listLowStock, listSerials, listStockHistory } from '../../../desktop/src/main/repos/stock';
 import { ensureDefaultStaff } from '../../../desktop/src/main/repos/staff';
 import {
   applyUnlock,
@@ -75,8 +76,18 @@ const handlers: Handlers = {
     history: listStockHistory,
     listBatches: (productId: string) => listBatches(productId),
     expiringBatches: (days?: number) => listExpiringBatches(days),
+    lowStock: listLowStock,
   },
-  customers: { search: searchCustomers, create: createCustomer },
+  customers: {
+    search: searchCustomers,
+    create: createCustomer,
+    update: updateCustomer,
+    list: listMembers,
+    member: memberSummary,
+    findByMemberCode,
+    pointHistory: (id: string) => pointHistory(id),
+    adjustPoints,
+  },
   orders: {
     checkout,
     get: getOrder,

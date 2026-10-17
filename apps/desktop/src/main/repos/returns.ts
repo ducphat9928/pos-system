@@ -13,6 +13,7 @@ import type { OrderReturn, ReturnableItem, ReturnInput } from '@shared/ipc';
 import { getDb, newSyncMeta, transaction } from '../db/database';
 import { getLicenseState } from '../license';
 import { createCashEntry } from './cashbook';
+import { revokeForReturn } from './loyalty';
 import { getOrder } from './orders';
 import { getProduct } from './products';
 import { getCurrentStaffId } from './staff';
@@ -182,6 +183,8 @@ export function createReturn(input: ReturnInput): OrderReturn {
         note: `${code} · trả hàng đơn ${detail.order.code}${input.reason?.trim() ? ` · ${input.reason.trim()}` : ''}`,
       });
     }
+    // Khách thân thiết: thu lại điểm đã cộng cho phần tiền được hoàn
+    revokeForReturn(input.orderId, total, code);
     return listReturns(input.orderId).find((r) => r.id === meta.id)!;
   });
 }

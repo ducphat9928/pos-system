@@ -1,0 +1,157 @@
+/* Thẻ thành viên điện tử — tỉ lệ thẻ ATM 85,6 × 54 */
+.member-card {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 85.6 / 54;
+  width: 100%;
+  max-width: 400px;
+  border-radius: 16px;
+  padding: 16px 18px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+}
+.member-card::after {
+  content: '';
+  position: absolute;
+  top: -70px;
+  right: -40px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.07);
+  pointer-events: none;
+}
+.member-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.member-card__shop {
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-card__label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.member-card__body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+}
+.member-card__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.member-card__name {
+  font-size: 20px;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-card__phone {
+  font-size: 13px;
+  opacity: 0.9;
+}
+.member-card__tier {
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.22);
+  font-size: 12px;
+  font-weight: 700;
+}
+.member-card__points {
+  font-size: 13px;
+  margin-top: 2px;
+}
+.member-card__qr {
+  flex: none;
+  width: 30%;
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: 8px;
+  padding: 5px;
+}
+.member-card__qr img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.member-card__code {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.member-modal {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.member-modal__card {
+  display: grid;
+  gap: 12px;
+}
+.member-modal__hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+.member-modal__main {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.member-modal__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.member-modal__stats .ui-stat {
+  padding: 10px 12px;
+}
+.member-adjust {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.loyalty-tier {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 96px auto;
+  gap: 8px;
+  align-items: center;
+}
+.loyalty-tier__pct {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 860px) {
+  .member-modal {
+    grid-template-columns: 1fr;
+  }
+}

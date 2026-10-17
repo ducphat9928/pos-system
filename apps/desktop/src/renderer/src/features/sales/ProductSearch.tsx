@@ -4,19 +4,22 @@ import type { Product, ProductSerial } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
 import { Badge, cx, Input, Kbd } from '@pos/ui';
+import { MEMBER_CODE_RE } from '@shared/loyalty';
 
 interface Props {
   /** Serial đang có trong giỏ (không cho quét lại). */
   serialIdsInCart: Set<string>;
   onAdd: (product: Product, serial?: ProductSerial) => void;
   onError: (message: string) => void;
+  /** Quét QR thẻ thành viên (TV + 10 số) → chọn khách; trả false nếu không có khách đó. */
+  onMemberScan?: (code: string) => Promise<boolean>;
 }
 
 /**
  * Ô quét/tìm sản phẩm. Enter xử lý theo thứ tự:
  * dòng đang chọn bằng phím mũi tên → serial → mã vạch/SKU khớp chính xác → kết quả duy nhất.
  */
-export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError }, ref) {
+export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan }, ref) {
   const [text, setText] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [highlight, setHighlight] = useState(-1);
@@ -46,6 +49,14 @@ export const ProductSearch = forwardRef<HTMLInputElement, Props>(function Produc
     if (highlight >= 0 && results[highlight]) return add(results[highlight]);
     const q = text.trim();
     if (!q) return;
+
+    // Thẻ thành viên: máy quét gõ mã thẻ vào ô này như mã vạch
+    const code = q.replace(/\s/g, '').toUpperCase();
+    if (onMemberScan && MEMBER_CODE_RE.test(code)) {
+      reset();
+      if (!(await onMemberScan(code))) onError(`Không tìm thấy khách có mã thẻ ${code}`);
+      return;
+    }
 
     const serial = await window.pos.stock.findSerial(q);
     if (serial) {

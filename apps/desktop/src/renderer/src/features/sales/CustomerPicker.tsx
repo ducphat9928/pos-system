@@ -1,18 +1,21 @@
 import { forwardRef, useEffect, useState } from 'react';
 import { User, UserPlus, X } from 'lucide-react';
 import type { Customer } from '@pos/shared-types';
-import { useDebouncedValue } from '@pos/ui';
-import { Alert, Button, Field, IconButton, Input, Kbd, Row, Stack } from '@pos/ui';
+import type { MemberSummary } from '@shared/loyalty';
+import { formatVnd, useDebouncedValue } from '@pos/ui';
+import { Alert, Badge, Button, Field, IconButton, Input, Kbd, Row, Stack } from '@pos/ui';
 
 interface Props {
   customer: Customer | null;
   onChange: (c: Customer | null) => void;
+  /** Hạng + điểm của khách đang chọn (shop bật tích điểm). */
+  member?: MemberSummary | null;
 }
 
 const looksLikePhone = (s: string) => /^[\d\s+.-]{9,}$/.test(s.trim());
 
 /** Chọn khách theo SĐT/tên; SĐT chưa có thì tạo khách mới ngay tại chỗ. Bỏ trống = khách lẻ. */
-export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function CustomerPicker({ customer, onChange }, ref) {
+export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function CustomerPicker({ customer, onChange, member }, ref) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Customer[]>([]);
   const [newName, setNewName] = useState('');
@@ -56,6 +59,14 @@ export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function Custo
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600 }}>{customer.name}</div>
           {customer.phone && <div className="muted mono" style={{ fontSize: 12.5 }}>{customer.phone}</div>}
+          {member && (
+            <div className="customer-card__loyalty">
+              {member.tier && <Badge tone={member.tier.discountPercent ? 'primary' : 'neutral'}>{member.tier.name}</Badge>}
+              <span>
+                <b>{formatVnd(member.points)}</b> điểm
+              </span>
+            </div>
+          )}
         </div>
         <IconButton size="sm" icon={X} label="Bỏ chọn khách" onClick={() => onChange(null)} />
       </div>
@@ -71,7 +82,7 @@ export const CustomerPicker = forwardRef<HTMLInputElement, Props>(function Custo
           ref={ref}
           icon={User}
           right={<Kbd>F4</Kbd>}
-          placeholder="Khách lẻ — nhập SĐT hoặc tên"
+          placeholder="Khách lẻ — nhập SĐT, tên hoặc quét thẻ"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
