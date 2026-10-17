@@ -4,7 +4,7 @@
  * - `nail`: tiệm nail mã DEMONAIL (gói fnb_pro) + nail@mohang.test, có dịch vụ và sơ đồ ghế
  * - danh mục, ~20 mặt hàng / dịch vụ, vài khách quen, ~30 đơn đã bán trong 7 ngày qua — ghi vào sync_records
  *   như máy POS đẩy lên, nên đăng nhập app (desktop / điện thoại) là dữ liệu tự kéo về máy.
- * Chạy lại: giữ nguyên dữ liệu, chỉ đặt mật khẩu mới cho tài khoản chủ shop.
+ * Chạy lại: giữ nguyên dữ liệu, chỉ đặt mật khẩu mới cho tài khoản chủ shop (DEMO_PASSWORD=... để tự chọn mật khẩu).
  * Chỉ dùng thử / demo — không chạy trên máy chủ có khách thật trừ khi muốn có shop DEMO.
  */
 import { randomUUID } from 'node:crypto';
@@ -278,7 +278,9 @@ async function seedShopData(db: Db, tenantId: string): Promise<{ products: numbe
   return { products: products.length, orders, revenue };
 }
 
-const password = tempPassword();
+// DEMO_PASSWORD (tuỳ chọn): đặt sẵn mật khẩu thay vì sinh ngẫu nhiên
+const password = process.env['DEMO_PASSWORD'] || tempPassword();
+if (password.length < 8) throw new Error('DEMO_PASSWORD cần ít nhất 8 ký tự');
 const out = await withAdmin(async (db) => {
   let tenant = (await db.query<{ id: string }>('SELECT id FROM tenants WHERE code = $1', [P.code])).rows[0];
   if (!tenant) {
