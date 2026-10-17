@@ -12,6 +12,7 @@ import { CatalogSetupModal } from '../../desktop/src/renderer/src/features/produ
 import { VouchersPage } from '../../desktop/src/renderer/src/features/vouchers/VouchersPage';
 import { ReservationsPage } from '../../desktop/src/renderer/src/features/reservations/ReservationsPage';
 import { TablesPage } from '../../desktop/src/renderer/src/features/tables/TablesPage';
+import { AttendancePage } from '../../desktop/src/renderer/src/features/attendance/AttendancePage';
 import { SubPage } from './components/SubPage';
 import { HomeScreen, type ManagePage } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -174,6 +175,11 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
               setTab('tables');
             }}
           />
+        </SubPage>
+      )}
+      {manage === 'attendance' && (
+        <SubPage title="Chấm công" onClose={() => setManage(null)}>
+          <AttendancePage active />
         </SubPage>
       )}
       {manage === 'vouchers' && (

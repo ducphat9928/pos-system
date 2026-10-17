@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BANKS, phoneError } from '@pos/shared-types';
-import { Button, Card, Field, Input, PhoneInput, Segmented, Select, Stack, useFieldErrors, useToast } from '@pos/ui';
+import { Button, Card, Field, Input, NumberInput, PhoneInput, Segmented, Select, Stack, useFieldErrors, useToast } from '@pos/ui';
+import { useFeature } from '../../../desktop/src/renderer/src/hooks/useLicense';
 import type { ShopSettings } from '@shared/ipc';
 import type { PaperWidth } from '@shared/receipt';
 import { pos } from '../api';
@@ -15,7 +16,8 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
   const [form, setForm] = useState(settings);
   const [paper, setPaper] = useState<PaperWidth>(getPaperWidth);
   const [busy, setBusy] = useState(false);
-  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo'>();
+  const batchAllowed = useFeature('batchExpiry');
+  const fe = useFieldErrors<'phone' | 'bankBin' | 'bankAccountNo' | 'expiryWarnDays'>();
   const set = <K extends keyof ShopSettings>(k: K, v: ShopSettings[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     fe.clear(k as 'phone');
@@ -41,6 +43,7 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
       if (/^Số điện thoại/.test(msg)) fe.setErrors({ phone: msg });
       else if (/ngân hàng|Ngân hàng/.test(msg)) fe.setErrors({ bankBin: msg });
       else if (/^Số tài khoản/.test(msg)) fe.setErrors({ bankAccountNo: msg });
+      else if (/cảnh báo hạn dùng/.test(msg)) fe.setErrors({ expiryWarnDays: msg });
       else toast.error(msg);
     } finally {
       setBusy(false);
@@ -79,6 +82,17 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
         <Field label="Lời cảm ơn cuối bill">
           <Input value={form.receiptFooter} onChange={(e) => set('receiptFooter', e.target.value)} />
         </Field>
+        <Field label="Tên wifi" hint="In cuối hoá đơn cho khách — để trống thì không in">
+          <Input value={form.wifiName} maxLength={64} placeholder="Vd: TraSuaMoHang" onChange={(e) => set('wifiName', e.target.value)} />
+        </Field>
+        <Field label="Mật khẩu wifi" hint="Để trống thì không in dòng mật khẩu">
+          <Input value={form.wifiPassword} maxLength={64} placeholder="Vd: 12345678" onChange={(e) => set('wifiPassword', e.target.value)} />
+        </Field>
+        {batchAllowed && (
+          <Field label="Cảnh báo trước hạn dùng (ngày)" error={fe.errors.expiryWarnDays} hint="Sản phẩm quản lý theo lô: báo trước khi lô hết hạn">
+            <NumberInput value={form.expiryWarnDays} min={1} max={365} onChange={(v) => set('expiryWarnDays', v)} />
+          </Field>
+        )}
         <Field label="Khổ giấy in">
           <Segmented<'58' | '80'>
             value={String(paper) as '58' | '80'}
