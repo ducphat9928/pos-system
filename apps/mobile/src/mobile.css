@@ -47,8 +47,6 @@ body {
   margin: 0 0 20px;
 }
 .m-page {
-  max-width: 640px;
-  margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);
 }
 .m-header {
@@ -707,4 +705,39 @@ button.m-list__row {
   background: none;
   color: var(--muted);
   cursor: pointer;
+}
+
+/* Màn hình rộng (máy tính, tablet ngang, máy POS): ô sản phẩm to dần cho dễ bấm, dễ đọc */
+@media (min-width: 1024px) {
+  .m-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    --tile-thumb: 84px;
+  }
+  .m-tile {
+    gap: 6px;
+    padding: 14px 10px 12px;
+  }
+  .m-tile__name {
+    font-size: 15px;
+  }
+  .m-tile__price {
+    font-size: 17px;
+  }
+  .m-tile__stock {
+    font-size: 12.5px;
+  }
+}
+@media (min-width: 1600px) {
+  .m-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 14px;
+    --tile-thumb: 104px;
+  }
+  .m-tile__name {
+    font-size: 16px;
+  }
+  .m-tile__price {
+    font-size: 19px;
+  }
 }
