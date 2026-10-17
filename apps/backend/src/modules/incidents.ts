@@ -14,6 +14,7 @@ import { optionalPhone } from '../http/validate.js';
 import { pool, withAdmin, withTenant, type Db } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 import { requireOwner } from './portal.js';
 import { authPos } from './pos.js';
 
@@ -230,6 +231,7 @@ adminIncidentsRouter.get(
         tenantId: z.uuid().optional(),
         search: z.string().trim().max(100).optional(),
         limit: z.coerce.number().int().min(1).max(500).default(200),
+        offset: offsetParam,
       })
       .parse(req.query);
     const out = await withAdmin(async (db) => {
@@ -241,21 +243,24 @@ adminIncidentsRouter.get(
         const n = params.push(`%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
         where.push(`(i.code ILIKE $${n} OR i.description ILIKE $${n} OR t.name ILIKE $${n} OR t.code ILIKE $${n} OR i.contact_phone ILIKE $${n})`);
       }
-      params.push(q.limit);
+      const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM incidents i LEFT JOIN tenants t ON t.id = i.tenant_id ${cond}`, params)).rows[0]!.n;
+      params.push(q.limit, q.offset);
       // Khẩn cấp chưa xử lý lên đầu, rồi mới nhất
       const rows = (
         await db.query(
-          `${ADMIN_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-           ORDER BY (i.severity = 'urgent' AND i.status IN ('new', 'in_progress')) DESC, i.created_at DESC LIMIT $${params.length}`,
+          `${ADMIN_SELECT} ${cond}
+           ORDER BY (i.severity = 'urgent' AND i.status IN ('new', 'in_progress')) DESC, i.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
           params,
         )
       ).rows;
       const counts = Object.fromEntries(
         (await db.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM incidents GROUP BY status')).rows.map((r) => [r.status, r.n]),
       );
-      return { rows, counts };
+      return { rows, counts, total };
     });
-    res.json(out);
+    setTotal(res, out.total);
+    res.json({ rows: out.rows, counts: out.counts });
   }),
 );
 

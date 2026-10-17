@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Alert, Badge, PageHeader, TableWrap } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backend, backendList } from '@/lib/backend';
+import { paging } from '@/lib/paging';
+import { Pagination } from '../Pagination';
 import { NotificationFilter, RetryButton } from './NotificationControls';
 
 export const metadata: Metadata = { title: 'Tin nhắn' };
@@ -33,10 +35,11 @@ const STATUS: Record<Status, { label: string; tone: 'neutral' | 'primary' | 'suc
 };
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 
-export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status = '' } = await searchParams;
-  const [rows, cfg] = await Promise.all([
-    backend<Notification[]>(`/admin/notifications${status in STATUS ? `?status=${status}` : ''}`),
+export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+  const { status = '', page } = await searchParams;
+  const pg = await paging(page);
+  const [{ data: rows, total }, cfg] = await Promise.all([
+    backendList<Notification[]>(`/admin/notifications?${status in STATUS ? `status=${status}&` : ''}${pg.query}`),
     backend<{ configured: boolean; sms: boolean; templates: Record<string, boolean> }>('/admin/notifications/config'),
   ]);
   const missing = Object.entries(cfg.templates)
@@ -106,6 +109,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }

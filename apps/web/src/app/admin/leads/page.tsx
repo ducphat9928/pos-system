@@ -2,21 +2,27 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SHOP_TYPES, type ShopType } from '@pos/shared-types';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backendList } from '@/lib/backend';
+import { paging } from '@/lib/paging';
 import { LEAD_NEED, LEAD_STATUS, type Lead, type LeadStatus } from '@/lib/types';
 import { ClickableRow } from '../tenants/ClickableRow';
+import { Pagination } from '../Pagination';
 import { LeadFilters } from './LeadFilters';
 
 export const metadata: Metadata = { title: 'Khách đăng ký' };
 
 const dateTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string }> }) {
-  const { status = '', search = '' } = await searchParams;
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; page?: string }> }) {
+  const { status = '', search = '', page } = await searchParams;
   const qs = new URLSearchParams();
   if (status in LEAD_STATUS) qs.set('status', status);
   if (search.trim()) qs.set('search', search.trim());
-  const { rows, counts } = await backend<{ rows: Lead[]; counts: Partial<Record<LeadStatus, number>> }>(`/admin/leads?${qs}`);
+  const pg = await paging(page);
+  const {
+    data: { rows, counts },
+    total,
+  } = await backendList<{ rows: Lead[]; counts: Partial<Record<LeadStatus, number>> }>(`/admin/leads?${qs}&${pg.query}`);
 
   return (
     <div className="page">
@@ -25,7 +31,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         subtitle={`Từ form "Dùng thử / Nhận báo giá" trên trang giới thiệu — ${counts.new ?? 0} khách mới chưa liên hệ`}
       />
       <LeadFilters status={(status in LEAD_STATUS ? status : '') as LeadStatus | ''} search={search} counts={counts} />
-      <div style={{ height: 16 }} />
       <TableWrap>
         {rows.length === 0 ? (
           <p className="muted" style={{ padding: 32, textAlign: 'center' }}>
@@ -88,6 +93,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }

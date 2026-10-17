@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Boxes, LayoutGrid, List, Search } from 'lucide-react';
 import { Badge, EmptyState, Input, Segmented, Select, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { DEVICE_TYPE, SUPPLY_TYPES, type DeviceModel, type DeviceType } from '@/lib/types';
+import { Pager, savePageSize } from '../../Pagination';
 import { StockDevicesButton } from '../DeviceControls';
 import { EditModelButton, ModelThumb, StockSupplyButton } from './ModelControls';
 
@@ -20,7 +21,7 @@ const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').re
 const stockState = (m: DeviceModel): 'out' | 'low' | 'in' => (m.inStock <= 0 ? 'out' : m.inStock < LOW[m.tracking] ? 'low' : 'in');
 
 /** Danh mục thiết bị & vật tư: lưới ảnh / bảng, lọc ngay trên trình duyệt (danh mục nhỏ, không cần gọi lại máy chủ). */
-export function CatalogView({ models }: { models: DeviceModel[] }) {
+export function CatalogView({ models, pageSize }: { models: DeviceModel[]; pageSize: number }) {
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<Group>('all');
   const [type, setType] = useState<DeviceType | ''>('');
@@ -28,6 +29,8 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
   const [stock, setStock] = useState<Stock>('');
   const [sort, setSort] = useState<Sort>('type');
   const [view, setView] = useState<'grid' | 'table'>('grid');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(pageSize);
 
   const shown = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
@@ -58,6 +61,11 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
   const typesInGroup = (Object.keys(DEVICE_TYPE) as DeviceType[]).filter((k) =>
     group === 'all' ? true : group === 'supply' ? SUPPLY_TYPES.includes(k) : !SUPPLY_TYPES.includes(k),
   );
+  // Đổi bộ lọc → về trang 1
+  useEffect(() => setPage(1), [q, group, type, active, stock, sort]);
+  const cur = Math.min(page, Math.max(1, Math.ceil(shown.length / size)));
+  const pageItems = shown.slice((cur - 1) * size, cur * size);
+
   const stockValue = shown.reduce((s, m) => s + m.inStock * m.costPrice, 0);
   const filtered = q || group !== 'all' || type || active !== '1' || stock;
 
@@ -123,7 +131,7 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
         <EmptyState icon={Boxes} title={models.length ? 'Không có mặt hàng khớp bộ lọc' : 'Chưa có mặt hàng'} description="Thêm máy in, két tiền, giấy in nhiệt… bạn đang bán." />
       ) : view === 'grid' ? (
         <div className="catalog-grid">
-          {shown.map((m) => (
+          {pageItems.map((m) => (
             <article key={m.id} className={`catalog-card${m.isActive ? '' : ' catalog-card--off'}`}>
               <div className="catalog-card__media">
                 <ModelThumb model={m} size={132} />
@@ -169,7 +177,7 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((m) => (
+              {pageItems.map((m) => (
                 <tr key={m.id} className={m.isActive ? undefined : 'muted'}>
                   <td>
                     <span className="row" style={{ gap: 10 }}>
@@ -211,6 +219,17 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
           </table>
         </TableWrap>
       )}
+      <Pager
+        page={cur}
+        size={size}
+        total={shown.length}
+        onPage={setPage}
+        onSize={(n) => {
+          savePageSize(n);
+          setSize(n);
+          setPage(1);
+        }}
+      />
     </>
   );
 }

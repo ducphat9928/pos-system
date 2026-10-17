@@ -20,6 +20,7 @@ import { createInvoice } from '../billing/service.js';
 import { withAdmin, type Db } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 import { audit } from './audit.js';
 
 export const devicesRouter = Router();
@@ -187,6 +188,7 @@ const listQuery = z.object({
   modelId: z.uuid().optional(),
   search: z.string().trim().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(200),
+  offset: offsetParam,
 });
 
 export async function listDevices(db: Db, q: z.infer<typeof listQuery>) {
@@ -200,15 +202,20 @@ export async function listDevices(db: Db, q: z.infer<typeof listQuery>) {
   if (q.tenantId) add('d.tenant_id = ?', q.tenantId);
   if (q.modelId) add('d.model_id = ?', q.modelId);
   if (q.search) add(`(d.serial ILIKE ? OR m.model ILIKE $${params.length + 1} OR m.brand ILIKE $${params.length + 1})`, `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-  params.push(q.limit);
-  return (await db.query(`${DEVICE_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY d.updated_at DESC LIMIT $${params.length}`, params)).rows;
+  const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM devices d JOIN device_models m ON m.id = d.model_id ${cond}`, params)).rows[0]!.n;
+  params.push(q.limit, q.offset);
+  const rows = (await db.query(`${DEVICE_SELECT} ${cond} ORDER BY d.updated_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params)).rows;
+  return { rows, total };
 }
 
 devicesRouter.get(
   '/devices',
   route(async (req, res) => {
     const q = listQuery.parse(req.query);
-    res.json(await withAdmin((db) => listDevices(db, q)));
+    const { rows, total } = await withAdmin((db) => listDevices(db, q));
+    setTotal(res, total);
+    res.json(rows);
   }),
 );
 

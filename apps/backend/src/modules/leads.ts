@@ -11,6 +11,7 @@ import { SHOP_TYPE_KEYS, type ShopType } from '@pos/shared-types';
 import { pool, withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
 import { HttpError, notFound, route } from '../http/errors.js';
+import { offsetParam, setTotal } from '../http/paging.js';
 
 export const publicLeadsRouter = Router();
 export const adminLeadsRouter = Router();
@@ -98,6 +99,7 @@ adminLeadsRouter.get(
         status: z.enum(LEAD_STATUSES).optional(),
         search: z.string().trim().max(100).optional(),
         limit: z.coerce.number().int().min(1).max(500).default(200),
+        offset: offsetParam,
       })
       .parse(req.query);
     const out = await withAdmin(async (db) => {
@@ -108,14 +110,17 @@ adminLeadsRouter.get(
         const n = params.push(`%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
         where.push(`(l.name ILIKE $${n} OR l.phone ILIKE $${n} OR l.shop_name ILIKE $${n} OR l.address ILIKE $${n})`);
       }
-      params.push(q.limit);
-      const rows = (await db.query(`${LEAD_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY l.created_at DESC LIMIT $${params.length}`, params)).rows;
+      const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM leads l ${cond}`, params)).rows[0]!.n;
+      params.push(q.limit, q.offset);
+      const rows = (await db.query(`${LEAD_SELECT} ${cond} ORDER BY l.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params)).rows;
       const counts = Object.fromEntries(
         (await db.query<{ status: string; n: number }>('SELECT status, count(*)::int AS n FROM leads GROUP BY status')).rows.map((r) => [r.status, r.n]),
       );
-      return { rows, counts };
+      return { rows, counts, total };
     });
-    res.json(out);
+    setTotal(res, out.total);
+    res.json({ rows: out.rows, counts: out.counts });
   }),
 );
 

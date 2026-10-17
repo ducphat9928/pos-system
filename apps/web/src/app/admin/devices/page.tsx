@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Alert, Badge, PageHeader, TableWrap } from '@pos/ui';
-import { backend } from '@/lib/backend';
+import { backend, backendList } from '@/lib/backend';
+import { paging } from '@/lib/paging';
 import { DEVICE_STATUS, DEVICE_TYPE, type Device, type DeviceModel, type DeviceStatus, type Tenant } from '@/lib/types';
+import { Pagination } from '../Pagination';
 import { ClickableRow } from '../tenants/ClickableRow';
 import { DeviceFilters, SellDevicesButton, StockDevicesButton } from './DeviceControls';
 import { ModelsLink } from './ModelsLink';
@@ -20,13 +22,14 @@ function warrantyCell(d: Device) {
   return <span className={days <= 30 ? 'text-danger' : undefined}>{fmt(d.warrantyUntil)}</span>;
 }
 
-export default async function DevicesPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string }> }) {
-  const { status = '', search = '' } = await searchParams;
+export default async function DevicesPage({ searchParams }: { searchParams: Promise<{ status?: string; search?: string; page?: string }> }) {
+  const { status = '', search = '', page } = await searchParams;
   const qs = new URLSearchParams();
   if (status in DEVICE_STATUS) qs.set('status', status);
   if (search) qs.set('search', search);
-  const [devices, models, stock, alerts, tenants] = await Promise.all([
-    backend<Device[]>(`/admin/devices${qs.size ? `?${qs}` : ''}`),
+  const pg = await paging(page);
+  const [{ data: devices, total }, models, stock, alerts, tenants] = await Promise.all([
+    backendList<Device[]>(`/admin/devices?${qs}&${pg.query}`),
     backend<DeviceModel[]>('/admin/device-models'),
     backend<Device[]>('/admin/devices?status=in_stock&limit=500'),
     backend<{ longRepairs: Device[]; warrantyEnding: Device[] }>('/admin/devices/alerts'),
@@ -131,6 +134,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }

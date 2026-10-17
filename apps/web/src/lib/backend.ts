@@ -24,10 +24,19 @@ export async function getToken(): Promise<string | undefined> {
   return (await cookies()).get(TOKEN_COOKIE)?.value;
 }
 
-export async function backend<T>(
-  path: string,
-  init: { method?: string; body?: unknown; auth?: boolean; headers?: Record<string, string> } = {},
-): Promise<T> {
+type BackendInit = { method?: string; body?: unknown; auth?: boolean; headers?: Record<string, string> };
+
+export async function backend<T>(path: string, init: BackendInit = {}): Promise<T> {
+  return (await request<T>(path, init)).data;
+}
+
+/** API danh sách có phân trang: kèm tổng số dòng khớp bộ lọc (header X-Total-Count). */
+export async function backendList<T>(path: string, init: BackendInit = {}): Promise<{ data: T; total: number }> {
+  const { data, res } = await request<T>(path, init);
+  return { data, total: Number(res.headers.get('x-total-count')) || 0 };
+}
+
+async function request<T>(path: string, init: BackendInit): Promise<{ data: T; res: Response }> {
   const token = init.auth === false ? undefined : await getToken();
   let res: Response;
   try {
@@ -50,7 +59,7 @@ export async function backend<T>(
     if (res.status === 401 && init.auth !== false) redirect('/login?expired=1');
     throw new BackendError(res.status, data.error ?? `Lỗi ${res.status}`, data.issues);
   }
-  return data as T;
+  return { data: data as T, res };
 }
 
 /** Kết quả trả về cho form (useActionState). */

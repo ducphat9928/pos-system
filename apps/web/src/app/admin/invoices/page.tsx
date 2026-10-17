@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Badge, PageHeader, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
-import { backend } from '@/lib/backend';
+import { backend, backendList } from '@/lib/backend';
+import { paging } from '@/lib/paging';
 import { vnMonthStart } from '@/lib/month';
 import { INVOICE_SOURCE, INVOICE_STATUS, type Invoice, type InvoiceStatus } from '@/lib/types';
+import { Pagination } from '../Pagination';
 import { ClickableRow } from '../tenants/ClickableRow';
 import { StatusFilter } from './StatusFilter';
 
@@ -12,14 +14,19 @@ export const metadata: Metadata = { title: 'Hoá đơn' };
 
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short' });
 
-export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string; month?: string }> }) {
-  const { status = '', month = '' } = await searchParams;
-  const qs = status in INVOICE_STATUS ? `?status=${status}` : '';
-  const all = await backend<Invoice[]>(`/admin/invoices${qs}`);
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string; month?: string; page?: string }> }) {
+  const { status = '', month = '', page } = await searchParams;
+  const qs = new URLSearchParams();
+  if (status in INVOICE_STATUS) qs.set('status', status);
   // ?month=this (từ ô “Đã thu tháng này” ở Tổng quan): chỉ hoá đơn thanh toán xong trong tháng
   const thisMonth = month === 'this';
-  const invoices = thisMonth ? all.filter((i) => i.paidAt && Date.parse(i.paidAt) >= vnMonthStart()) : all;
-  const open = invoices.filter((i) => i.status === 'open');
+  if (thisMonth) qs.set('paidFrom', new Date(vnMonthStart()).toISOString());
+  const pg = await paging(page);
+  const [{ data: invoices, total }, open] = await Promise.all([
+    backendList<Invoice[]>(`/admin/invoices?${qs}&${pg.query}`),
+    // Số liệu ở tiêu đề tính trên mọi hoá đơn chờ thu, không riêng trang đang xem
+    backend<Invoice[]>('/admin/invoices?status=open&limit=500'),
+  ]);
   const outstanding = open.reduce((s, i) => s + i.total - i.paidAmount, 0);
 
   return (
@@ -82,6 +89,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           </table>
         )}
       </TableWrap>
+      <Pagination page={pg.page} size={pg.size} total={total} />
     </div>
   );
 }
