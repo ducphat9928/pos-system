@@ -97,6 +97,7 @@ Lý do sắp xếp: phần mềm đã đủ tính năng để bán cho shop bán
 | 9g3 | **I2 / I3** Định lượng nguyên liệu, KDS, hoa hồng thợ / KTV | nhiều nhánh | lớn |
 | 9h | **P** POS trên điện thoại / máy POS Android + đăng nhập Zalo — đã chốt, kế hoạch chi tiết [MOBILE_ZALO_PLAN.md](MOBILE_ZALO_PLAN.md) (M1 ✅, M2 ✅, M3 ✅, Z1 ✅, Z2 ✅, M3b ✅, M4 ✅ (APK: `pnpm --filter @pos/mobile apk`) — xong kế hoạch; app ở `apps/mobile`, chạy thử `pnpm --filter @pos/mobile dev` → http://localhost:5180/app/) | nhiều nhánh | lớn |
 | 10 | **J** ~~Lô / hạn dùng~~ ✅, Zalo OA | `feat/desktop-batch-expiry`, … | Zalo OA còn lại |
+| 11 | **HĐ** Sổ sách kế toán hộ kinh doanh + số liệu kê khai thuế (HĐ1), hoá đơn điện tử qua nhà cung cấp được cấp phép (HĐ2) — **chưa làm**, chờ chủ dự án quyết (mục 3 → HĐ, mục 4 câu 6–9) | `feat/desktop-hkd-ledger`, `feat/einvoice-misa` | lớn |
 
 Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, có thể nhờ viết kịch bản).
 
@@ -199,6 +200,28 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 - `batchExpiry`: bảng lô trên desktop, nhập kho theo lô + hạn, xuất FEFO, cảnh báo sắp hết hạn.
 - `zaloOa`: shop gửi tin cho **khách của shop** (khác ZNS tới chủ shop) — cần thiết kế riêng.
 
+### HĐ — Hoá đơn điện tử & kế toán hộ kinh doanh (chưa làm — ghi 2026-10-17)
+
+Bối cảnh (nguồn thứ cấp, **chưa đối chiếu văn bản gốc**): từ 01/01/2026 bỏ thuế khoán, hộ kinh doanh tự khai theo doanh thu thực tế; chế độ kế toán hộ theo **Thông tư 152/2025/TT-BTC** (thay TT 88/2021), sổ S2b–S2e-HKD. Hộ vượt ngưỡng doanh thu phải dùng **hoá đơn điện tử khởi tạo từ máy tính tiền** kết nối cơ quan thuế. Các nguồn ghi ngưỡng **không thống nhất** (200 triệu / 500 triệu / 1 tỷ) → ngưỡng và tỷ lệ thuế phải **chỉnh được ở Admin**, không ghi cứng; nhờ kế toán đối chiếu trước khi mở cho khách.
+
+**HĐ1 — Sổ sách + số liệu kê khai** (tự làm được, không phụ thuộc bên ngoài):
+- Hồ sơ thuế của shop: mã số thuế, ngành nghề chính, kỳ kê khai (tháng / quý), nhóm doanh thu.
+- Ngành nghề / tỷ lệ thuế trên từng sản phẩm hoặc danh mục (ăn uống tại quán ≠ bán lẻ hàng hoá — vd quán cafe bán thêm hạt đóng gói).
+- Màn "Thuế & sổ sách" trên desktop (+ `/portal`): tự lập sổ theo TT 152 từ dữ liệu có sẵn (đơn bán, trả hàng, sổ thu chi, nhập / xuất kho), bảng doanh thu + thuế ước tính theo kỳ, xuất Excel / PDF để nộp hoặc gửi kế toán. Lưu chứng từ ≥ 5 năm (dữ liệu cloud).
+- Nhắc khi doanh thu luỹ kế năm sắp vượt ngưỡng phải dùng hoá đơn điện tử.
+- **Không** nộp tờ khai thẳng lên cơ quan thuế (không có cổng kết nối công khai) — chủ shop nộp qua eTax với số liệu đã chuẩn bị. Sau có thể xuất XML theo định dạng HTKK.
+
+**HĐ2 — Hoá đơn điện tử** (phải qua nhà cung cấp HĐĐT được cấp phép, POS không tự phát hành):
+- Shop đăng ký dịch vụ với nhà cung cấp, nhập thông tin kết nối vào Mở Hàng; đơn đã thanh toán → gửi dữ liệu hoá đơn → nhận mã cơ quan thuế / số hoá đơn → in mã tra cứu + QR trên bill.
+- Mất mạng: xếp hàng chờ, có mạng gửi bù (cùng kiểu đồng bộ hiện có); kiểm quy định thời hạn gửi dữ liệu hoá đơn máy tính tiền.
+- Trả hàng / huỷ đơn → hoá đơn điều chỉnh / thay thế theo API nhà cung cấp.
+- Đề xuất làm trước: **MISA meInvoice** (có tài liệu API công khai doc.meinvoice.vn, hỗ trợ HĐ máy tính tiền). Viettel S-Invoice, VNPT, EasyInvoice: chưa xác nhận API. Cần tài khoản thử nghiệm (sandbox) của nhà cung cấp.
+- Có thể thương lượng hoa hồng giới thiệu với nhà cung cấp.
+
+Truyền thông: nói "kê khai đúng, đỡ mất công" — **không** dùng "tối ưu thuế" (dễ hiểu là lách thuế).
+
+Nguồn tham khảo: [Tuổi Trẻ](https://tuoitre.vn/plo/bo-thue-khoan-tu-nam-2026-ho-kinh-doanh-can-lam-gi-109885846.htm) · [TVPL — TT 152/2025](https://thuvienphapluat.vn/phap-luat-doanh-nghiep/bai-viet/thong-tu-huong-dan-che-do-ke-toan-cho-ho-kinh-doanh-tu-01-01-2026-17924.html) · [minvoice — TT 152](https://minvoice.vn/thong-tu-152-2025-tt-btc-huong-dan-ke-toan-cho-ho-kinh-doanh-tu-nam-2026/) · [MISA meInvoice API](https://doc.meinvoice.vn/about)
+
 ---
 
 ## 4. Câu hỏi cần chủ dự án quyết trước khi làm
@@ -208,3 +231,7 @@ Video hướng dẫn cài 3 phút: quay sau khi K1 xong (chủ dự án làm, c�
 3. ~~N: nhà cung cấp SMS nào?~~ → eSMS.vn (đã chốt 2026-10-03)
 4. ~~G+: lưu ảnh ở đâu?~~ → ổ đĩa VPS (đã chốt 2026-10-03)
 5. Bước tiếp theo bắt đầu từ đâu — K, L, M, N, G+, J (lô / hạn dùng) đã xong. Còn: I (F&B — đợi chủ dự án quyết thời điểm), Zalo OA tới khách của shop (cần thiết kế).
+6. HĐ1: bắt đầu làm sổ sách + số liệu kê khai khi nào?
+7. HĐ2: chọn nhà cung cấp hoá đơn điện tử nào (đề xuất MISA meInvoice) — chủ dự án xin tài khoản thử nghiệm / bàn hợp tác.
+8. HĐ: thu phí thế nào — dịch vụ thêm (như kết nối ngân hàng) hay gộp vào gói cao?
+9. HĐ: nhờ kế toán đối chiếu văn bản gốc (ngưỡng doanh thu, tỷ lệ thuế theo ngành, mẫu sổ TT 152) trước khi mở cho khách.
