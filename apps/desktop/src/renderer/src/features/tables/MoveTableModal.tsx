@@ -1,5 +1,6 @@
 import type { TableView } from '@shared/ipc';
 import { cx, formatVnd, Modal } from '@pos/ui';
+import { useShopType } from '../../hooks/useLicense';
 
 interface Props {
   from: TableView;
@@ -11,8 +12,13 @@ interface Props {
 /** Chọn bàn đích: bàn trống = chuyển, bàn đang phục vụ = gộp món. */
 export function MoveTableModal({ from, tables, onClose, onMove }: Props) {
   const targets = tables.filter((t) => t.id !== from.id);
+  const seat = useShopType().seatLabel; // "Bàn" / "Ghế" / "Phòng"
   return (
-    <Modal title={`Gộp bill ${from.name}`} subtitle="Bàn trống: chuyển cả đơn sang · Bàn đang có khách: gộp món vào đơn của bàn đó" onClose={onClose}>
+    <Modal
+      title={`Gộp bill ${from.name}`}
+      subtitle={`${seat} trống: chuyển cả đơn sang · ${seat} đang có khách: gộp món vào đơn của ${seat.toLowerCase()} đó`}
+      onClose={onClose}
+    >
       <div className="table-grid table-grid--compact">
         {targets.map((t) => {
           const locked = t.order?.status === 'pending_payment';
