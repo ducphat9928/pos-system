@@ -41,6 +41,8 @@ export interface ShopTypePreset {
   startPage: 'sales' | 'tables';
   /** Tên gọi chỗ ngồi trên app: quán ăn "Bàn", tiệm nail / spa "Ghế". */
   seatLabel: string;
+  /** Có bếp / bar nhận phiếu gọi món — nail / spa thì không, dù dùng gói F&B. */
+  kitchen: boolean;
 }
 
 export const SHOP_SCALES: Record<ShopScale, { label: string; hint: string }> = {
@@ -63,6 +65,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'tables',
     seatLabel: 'Bàn',
+    kitchen: true,
   },
   restaurant: {
     label: 'Quán ăn',
@@ -77,6 +80,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'tables',
     seatLabel: 'Bàn',
+    kitchen: true,
   },
   beauty: {
     label: 'Nail / spa / tóc',
@@ -91,6 +95,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'tables',
     seatLabel: 'Ghế',
+    kitchen: false,
   },
   karaoke: {
     label: 'Karaoke / bida / game',
@@ -106,6 +111,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'tables',
     seatLabel: 'Phòng',
+    kitchen: true,
   },
   phone: {
     label: 'Điện thoại / linh kiện',
@@ -121,6 +127,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'sales',
     seatLabel: 'Bàn',
+    kitchen: false,
   },
   petshop: {
     label: 'Petshop',
@@ -136,6 +143,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'sales',
     seatLabel: 'Bàn',
+    kitchen: false,
   },
   grocery: {
     label: 'Tạp hoá / mỹ phẩm',
@@ -150,6 +158,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'sales',
     seatLabel: 'Bàn',
+    kitchen: false,
   },
   fashion: {
     label: 'Thời trang',
@@ -164,6 +173,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'sales',
     seatLabel: 'Bàn',
+    kitchen: false,
   },
   other: {
     label: 'Khác',
@@ -178,6 +188,7 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     },
     startPage: 'sales',
     seatLabel: 'Bàn',
+    kitchen: true,
   },
 };
 

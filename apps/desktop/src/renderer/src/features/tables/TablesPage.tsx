@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Armchair, CalendarClock, Clock, Pause, Settings2, Timer } from 'lucide-react';
 import { formatMinutes } from '@pos/shared-types';
 import type { TableView } from '@shared/ipc';
-import { Button, cx, EmptyState, formatVnd, PageHeader, Row, Stat } from '@pos/ui';
+import { Button, cx, EmptyState, formatVnd, PageHeader, Row } from '@pos/ui';
 import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
@@ -30,6 +30,7 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
   const [managing, setManaging] = useState(false);
   const [rating, setRating] = useState(false);
   const timeBilling = useFeature('timeBilling');
+  const kitchen = useFeature('kitchenPrint');
   const [, setTick] = useState(0);
   const qr = useQrRequests(useFeature('qrOrder'));
   const qrByTable = useMemo(() => new Set(qr.requests.map((r) => r.tableId)), [qr.requests]);
@@ -85,7 +86,15 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
         title={`Sơ đồ ${seat}`}
         actions={
           <Row gap={8}>
-            {tables && tables.length > 0 && <Stat label="Đang phục vụ" value={`${busy}/${tables.length}`} />}
+            {tables && tables.length > 0 && (
+              <span className="tables-occupancy">
+                <span className="tables-occupancy__dot" />
+                Đang phục vụ
+                <b>
+                  {busy}/{tables.length}
+                </b>
+              </span>
+            )}
             {timeBilling && (
               <Button icon={Timer} onClick={() => setRating(true)}>
                 Giá theo giờ
@@ -125,10 +134,12 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
               <button
                 key={t.id}
                 type="button"
-                className={cx('table-card', t.order && 'table-card--busy', t.order?.status === 'pending_payment' && 'table-card--pending')}
+                className={cx('table-card', t.order && 'table-card--busy', qrByTable.has(t.id) && 'table-card--qr', t.order?.status === 'pending_payment' && 'table-card--pending')}
                 onClick={() => setOpenId(t.id)}
               >
-                <span className="table-card__name">{t.name}</span>
+                <span className="table-card__name" title={t.name}>
+                  {t.name}
+                </span>
                 {qrByTable.has(t.id) && <span className="table-card__qr">Gọi món QR</span>}
                 {t.reservation && (
                   <span className={cx('table-card__resv', t.reservation.late && 'table-card__resv--late')}>
@@ -154,7 +165,7 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
                     {t.order.status === 'pending_payment' ? (
                       <span className="table-card__tag table-card__tag--warn">Chờ chuyển khoản</span>
                     ) : (
-                      t.order.unsentCount > 0 && <span className="table-card__tag">{t.order.unsentCount} món chưa gửi bếp</span>
+                      kitchen && t.order.unsentCount > 0 && <span className="table-card__tag">{t.order.unsentCount} món chưa gửi bếp</span>
                     )}
                   </>
                 ) : (
