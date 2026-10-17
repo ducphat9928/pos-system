@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, shell } from 'electron';
-import { openDatabase } from './db/database';
+import { openShopDatabase, bindShop, boundTenant } from './shop-db';
 import { registerIpc } from './ipc';
 import { startBankFeed } from './bank-feed';
 import { startQrFeed } from './qr-orders';
@@ -11,7 +11,7 @@ import { startAutoUpdate } from './updater';
 import { initLogging } from './logging';
 import { handleImageScheme, registerImageScheme } from './product-images';
 import { startAutoBackup } from './ops';
-import { startLicenseAutoRefresh } from './license';
+import { getLicenseState, startLicenseAutoRefresh } from './license';
 import { ensureDefaultStaff } from './repos/staff';
 import { BRAND } from '@pos/shared-types';
 
@@ -74,8 +74,10 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     handleImageScheme();
-    const dbPath = join(app.getPath('userData'), 'pos.sqlite');
-    openDatabase(dbPath);
+    const { dbPath, backupDir } = openShopDatabase(app.getPath('userData'));
+    // pos.sqlite từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có
+    const lic = getLicenseState();
+    if (lic.status === 'active' && !boundTenant()) bindShop(lic.claims.tenant.id);
     ensureDefaultStaff();
     registerIpc(dbPath);
     createWindow();
@@ -86,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
     startCustomerScreen();
     startQrFeed();
     startAutoUpdate();
-    startAutoBackup();
+    startAutoBackup(backupDir);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

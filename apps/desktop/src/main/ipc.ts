@@ -65,6 +65,7 @@ import {
   useSoftLockToday,
 } from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
+import { bindShop } from './shop-db';
 import { listBatches, listExpiringBatches } from './repos/batches';
 import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
@@ -90,6 +91,18 @@ type Handlers = {
       : never;
   };
 };
+
+/** Vừa đăng nhập cửa hàng khác với file dữ liệu đang mở → chuyển sang file của cửa hàng đó (shop-db.ts) và mở lại app. */
+function switchShopIfNeeded(s: ReturnType<typeof getLicenseState>): ReturnType<typeof getLicenseState> {
+  if (s.status === 'active' && bindShop(s.claims.tenant.id)) {
+    // Trả kết quả cho màn đăng nhập trước; khởi động lại để đồng bộ, realtime, bộ đệm chạy lại với dữ liệu mới.
+    setTimeout(() => {
+      app.relaunch();
+      app.exit(0);
+    }, 300);
+  }
+  return s;
+}
 
 export function registerIpc(dbPath: string): void {
   const handlers: Handlers = {
@@ -269,8 +282,8 @@ export function registerIpc(dbPath: string): void {
     },
     license: {
       get: getLicenseState,
-      activate,
-      login,
+      activate: async (code: string, url?: string) => switchShopIfNeeded(await activate(code, url)),
+      login: async (email: string, password: string, url?: string) => switchShopIfNeeded(await login(email, password, url)),
       logout,
       user: currentUser,
       refresh: refreshLicense,

@@ -6,12 +6,14 @@ import { MIGRATIONS } from './migrations';
 let db: DatabaseSync | null = null;
 let deviceId: ID | null = null;
 
-export function openDatabase(path: string): DatabaseSync {
+/** `seed`: chạy sau migrate, trước khi đọc mã máy — vd chép mã máy + license sang file của cửa hàng khác (shop-db.ts). */
+export function openDatabase(path: string, seed?: (db: DatabaseSync) => void): DatabaseSync {
   closeDatabase();
   db = new DatabaseSync(path);
   // WAL: an toàn hơn khi mất điện giữa chừng, đọc không chặn ghi.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   migrate(db);
+  seed?.(db);
   deviceId = loadOrCreateDeviceId(db);
   return db;
 }

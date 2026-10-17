@@ -1,6 +1,6 @@
 /**
  * Vận hành máy POS (bước K4):
- * - Tự sao lưu pos.sqlite mỗi ngày một bản vào %APPDATA%/<app>/backups (VACUUM INTO), giữ 7 bản mới nhất.
+ * - Tự sao lưu file dữ liệu của cửa hàng đang mở mỗi ngày một bản vào %APPDATA%/<app>/backups (VACUUM INTO), giữ 7 bản mới nhất.
  * - Xuất log lỗi (src/main/logging.ts) ra một file .txt để gửi hỗ trợ.
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -108,8 +108,9 @@ export async function exportLogs(): Promise<ExportResult> {
   return { path };
 }
 
-export function startAutoBackup(): void {
-  dir = join(app.getPath('userData'), 'backups');
+/** `backupDir`: thư mục sao lưu của cửa hàng đang mở (shop-db.ts). */
+export function startAutoBackup(backupDir: string): void {
+  dir = backupDir;
   setTimeout(backupIfDue, FIRST_RUN_DELAY_MS);
   // Kiểm mỗi giờ: app để chạy qua đêm vẫn có bản của ngày mới.
   setInterval(backupIfDue, CHECK_INTERVAL_MS);
