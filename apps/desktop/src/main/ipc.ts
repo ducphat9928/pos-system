@@ -15,7 +15,7 @@ import {
   renameDisplayDevice,
   updateDeviceSettings,
 } from './devices';
-import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput, type ReservationInput } from '@shared/ipc';
+import { IPC_CHANNELS, type CheckoutInput, type IpcResult, type PayDraftInput, type PosApi, type ReportFilter, type TableInput, type TableItemInput, type TableItemUpdate, type TimeRateInput, type ReservationInput } from '@shared/ipc';
 import { getDeviceId, transaction } from './db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from './repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from './repos/categories';
@@ -335,8 +335,8 @@ export function registerIpc(dbPath: string): void {
       check: (code: string, customerId: string | null, subtotal: number) => checkVoucher(code, customerId, subtotal),
     },
     reports: {
-      sales: (from: string, to: string) => salesReport(from, to),
-      day: (date: string) => dayReport(date),
+      sales: (from: string, to: string, filter?: ReportFilter) => salesReport(from, to, filter),
+      day: (date: string, filter?: ReportFilter) => dayReport(date, filter),
     },
     ops: {
       backupStatus: getAutoBackupStatus,

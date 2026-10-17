@@ -529,11 +529,23 @@ export interface AutoBackupStatus {
 
 // ---------- Báo cáo doanh thu (bước R) ----------
 
+/** Lọc báo cáo: khung giờ [hourFrom, hourTo) theo giờ máy (hourFrom > hourTo = qua đêm), theo món hoặc danh mục. */
+export interface ReportFilter {
+  hourFrom?: number;
+  hourTo?: number;
+  productId?: ID | null;
+  categoryId?: ID | null;
+}
+
 /** Doanh thu theo khoảng ngày (YYYY-MM-DD, giờ máy), chỉ đơn đã thanh toán. */
 export interface SalesReport {
   from: string;
   to: string;
+  /** Bộ lọc đã áp (đã chuẩn hoá). Lọc món / danh mục: doanh thu tính theo dòng hàng, chưa chia giảm giá cả đơn. */
+  filter: { hourFrom: number; hourTo: number; productId: ID | null; categoryId: ID | null };
   orders: number;
+  /** Tổng số lượng món đã bán. */
+  qty: number;
   /** Doanh thu thuần = tiền đơn đã thanh toán − tiền hoàn trả hàng (theo ngày trả). */
   revenue: VND;
   /** Tiền hoàn trả hàng trong khoảng. */
@@ -542,7 +554,12 @@ export interface SalesReport {
   cost: VND;
   profit: VND;
   days: { day: string; orders: number; revenue: VND; refunds: VND; cost: VND; profit: VND }[];
+  /** Theo giờ trong ngày (0–23), chỉ giờ có bán. */
+  hours: { hour: number; orders: number; revenue: VND; qty: number }[];
+  /** Theo món (tối đa 500), doanh thu cao trước. */
+  items: { productId: ID; name: string; qty: number; revenue: VND; cost: VND; profit: VND }[];
   topProducts: { name: string; qty: number; revenue: VND }[];
+  /** Theo phương thức thanh toán (trống khi lọc theo món). */
   methods: { method: string; amount: VND }[];
 }
 
@@ -1068,8 +1085,8 @@ export interface PosApi {
     check(code: string, customerId: ID | null, subtotal: VND): Promise<Voucher>;
   };
   reports: {
-    sales(from: string, to: string): Promise<SalesReport>;
-    day(date: string): Promise<DayReport>;
+    sales(from: string, to: string, filter?: ReportFilter): Promise<SalesReport>;
+    day(date: string, filter?: ReportFilter): Promise<DayReport>;
   };
   ops: {
     backupStatus(): Promise<AutoBackupStatus>;
