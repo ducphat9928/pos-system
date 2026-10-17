@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
+import { CalendarDays, ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
+import type { PlanFeatures } from '@pos/shared-types';
 import { Alert, Badge, Button, Card, formatVnd, Stack, Stat, useToast } from '@pos/ui';
 import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shared/ipc';
 import type { PosUser } from '../rpc';
@@ -20,10 +21,11 @@ function startOfToday(): string {
   return d.toISOString();
 }
 
-export type ManagePage = 'catalog' | 'customers' | 'cashbook' | 'vouchers';
+export type ManagePage = 'catalog' | 'customers' | 'cashbook' | 'vouchers' | 'reservations';
 
-/** Trang quản lý dùng lại của desktop. `owner`: thu ngân không thấy (giống menu desktop). */
-const MANAGE: { id: ManagePage; label: string; hint: string; icon: typeof Users; owner?: boolean }[] = [
+/** Trang quản lý dùng lại của desktop. `owner`: thu ngân không thấy (giống menu desktop); `feature`: chỉ gói có tính năng đó. */
+const MANAGE: { id: ManagePage; label: string; hint: string; icon: typeof Users; owner?: boolean; feature?: keyof PlanFeatures }[] = [
+  { id: 'reservations', label: 'Đặt chỗ', hint: 'Lịch hẹn, cọc, khách tới', icon: CalendarDays, feature: 'reservations' },
   { id: 'customers', label: 'Khách hàng', hint: 'Thành viên, tích điểm', icon: Users },
   { id: 'cashbook', label: 'Thu chi', hint: 'Phiếu thu, phiếu chi, sổ quỹ', icon: Wallet },
   { id: 'catalog', label: 'Danh mục & tuỳ chọn', hint: 'Đổi tên, sắp xếp, xoá danh mục; size, topping', icon: Tags, owner: true },
@@ -116,7 +118,7 @@ export function HomeScreen({
 
         <Card title="Quản lý" flush>
           <div className="m-menu">
-            {MANAGE.filter((m) => !m.owner || isOwner).map((m) => (
+            {MANAGE.filter((m) => (!m.owner || isOwner) && (!m.feature || c.features[m.feature])).map((m) => (
               <button key={m.id} type="button" className="m-menu__row" onClick={() => onManage(m.id)}>
                 <span className="m-menu__icon">
                   <m.icon size={20} />

@@ -3,12 +3,34 @@
  * Giao diện gọi qua postMessage (src/api.ts); kết quả / lỗi trả về theo id.
  */
 import { initSqlite, exportDatabaseFile } from './shims/sqlite';
-import { getDb, getDeviceId, nowIso, openDatabase } from '../../../desktop/src/main/db/database';
+import { getDb, getDeviceId, nowIso, openDatabase, transaction } from '../../../desktop/src/main/db/database';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers, updateCustomer } from '../../../desktop/src/main/repos/customers';
 import { adjustPoints, findByMemberCode, listMembers, memberSummary, pointHistory } from '../../../desktop/src/main/repos/loyalty';
-import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, salesSummary } from '../../../desktop/src/main/repos/orders';
+import { cancelOrder, checkout, confirmPayment, countPendingOrders, getOrder, listOrders, payDraft, salesSummary } from '../../../desktop/src/main/repos/orders';
+import {
+  addTableItems,
+  cancelTableOrder,
+  createTables,
+  getTableOrder,
+  hasOpenOrder,
+  listTables,
+  markSent,
+  moveTable,
+  pauseTimer,
+  removeTable,
+  resumeTimer,
+  saveTable,
+  startTimer,
+  stopTimer,
+  tableTimer,
+  unsentLines,
+  updateTableItem,
+} from '../../../desktop/src/main/repos/tables';
+import { listRates, removeRate, saveRate } from '../../../desktop/src/main/repos/timing';
+import { cancelReservation, checkInReservation, depositForOrder, listReservations, markNoShow, saveReservation, settleDeposit } from '../../../desktop/src/main/repos/reservations';
+import type { PayDraftInput, ReservationInput, TableInput, TableItemInput, TableItemUpdate, TimeRateInput } from '@shared/ipc';
 import { getSettings, updateSettings } from '../../../desktop/src/main/repos/settings';
 import { listOptionGroups, removeOptionGroup, reorderOptionGroups, saveOptionGroup } from '../../../desktop/src/main/repos/option-groups';
 import { checkVoucher, issueVouchers, listVouchers, removeVoucher, saveVoucher } from '../../../desktop/src/main/repos/vouchers';
@@ -22,6 +44,7 @@ import { findSerial, listLowStock, listSerials, listStockHistory } from '../../.
 import { ensureDefaultStaff } from '../../../desktop/src/main/repos/staff';
 import {
   applyUnlock,
+  assertCanSell,
   beginSale,
   currentUser,
   endSale,
@@ -32,6 +55,7 @@ import {
   posRequest,
   refreshLicense,
   renew,
+  requireFeature,
   startLicenseAutoRefresh,
   useSoftLockToday,
   zaloLinkStatus,
@@ -84,6 +108,75 @@ const handlers: Handlers = {
     issue: issueVouchers,
     remove: removeVoucher,
     check: (code: string, customerId: string | null, subtotal: number) => checkVoucher(code, customerId, subtotal),
+  },
+  // Giống ipc.ts của desktop, bỏ phần máy in bếp / ngăn kéo tiền (điện thoại không có)
+  tables: {
+    list: listTables,
+    save: (id: string | null, input: TableInput) => {
+      requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+      return saveTable(id, input);
+    },
+    createMany: (names: string[], area: string | null) => {
+      requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+      return createTables(names, area);
+    },
+    remove: removeTable,
+    order: getTableOrder,
+    addItems: (tableId: string, items: TableItemInput[]) => {
+      if (!hasOpenOrder(tableId)) {
+        requireFeature('tableMap', 'Gói hiện tại không có sơ đồ bàn');
+        assertCanSell();
+      }
+      return addTableItems(tableId, items);
+    },
+    updateItem: (itemId: string, patch: TableItemUpdate) => updateTableItem(itemId, patch).detail,
+    sendToKitchen: (orderId: string) => {
+      const { ids } = unsentLines(orderId);
+      markSent(ids);
+      return { sent: ids.length, printed: false };
+    },
+    move: moveTable,
+    cancel: (tableId: string, reason?: string | null) => void cancelTableOrder(tableId, reason ?? null),
+    pay: (input: PayDraftInput) => {
+      // Trừ cọc đặt chỗ (tiền mặt): khách đưa thêm phần còn lại; ghi phiếu chi để sổ quỹ không tính cọc hai lần
+      const dep = input.applyDeposit && input.payment.method === 'cash' ? depositForOrder(input.orderId) : null;
+      if (!dep) return payDraft(input);
+      return transaction(() => {
+        const res = payDraft({ ...input, payment: { method: 'cash', received: (input.payment.method === 'cash' ? input.payment.received : 0) + dep.amount } });
+        settleDeposit(dep.reservationId, res.order.code);
+        return res;
+      });
+    },
+    rates: listRates,
+    saveRate: (id: string | null, input: TimeRateInput) => {
+      requireFeature('timeBilling', 'Gói hiện tại chưa có tính tiền theo giờ');
+      return saveRate(id, input);
+    },
+    removeRate,
+    timer: tableTimer,
+    startTimer: (tableId: string) => {
+      requireFeature('timeBilling', 'Gói hiện tại chưa có tính tiền theo giờ');
+      if (!hasOpenOrder(tableId)) assertCanSell();
+      return startTimer(tableId);
+    },
+    pauseTimer,
+    resumeTimer,
+    stopTimer,
+  },
+  reservations: {
+    list: listReservations,
+    save: (id: string | null, input: ReservationInput) => {
+      requireFeature('reservations', 'Gói hiện tại chưa có đặt chỗ / lịch hẹn');
+      return saveReservation(id, input);
+    },
+    checkIn: (id: string) => {
+      assertCanSell();
+      const s = getLicenseState();
+      return checkInReservation(id, s.status === 'active' && s.claims.features.timeBilling === true);
+    },
+    cancel: (id: string, refund: boolean) => cancelReservation(id, refund === true),
+    noShow: markNoShow,
+    depositFor: depositForOrder,
   },
   stock: {
     receive: receiveStock,

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Menu, Package, ReceiptText, ShoppingCart } from 'lucide-react';
+import { Armchair, BarChart3, Menu, Package, ReceiptText, ShoppingCart } from 'lucide-react';
 import { Alert, Button, useToast } from '@pos/ui';
 import type { LicenseState, ShopSettings } from '@shared/ipc';
 import { pos, posEvents, workerReady } from './api';
 import type { PosUser } from './rpc';
-import { LicenseProvider } from '../../desktop/src/renderer/src/hooks/useLicense';
+import { LicenseProvider, useFeature, useShopType } from '../../desktop/src/renderer/src/hooks/useLicense';
 import { ShopSettingsProvider } from '../../desktop/src/renderer/src/hooks/useShopSettings';
 import { CashbookPage } from '../../desktop/src/renderer/src/features/cashbook/CashbookPage';
 import { CustomersPage } from '../../desktop/src/renderer/src/features/customers/CustomersPage';
 import { CatalogSetupModal } from '../../desktop/src/renderer/src/features/products/CatalogSetupModal';
 import { VouchersPage } from '../../desktop/src/renderer/src/features/vouchers/VouchersPage';
+import { ReservationsPage } from '../../desktop/src/renderer/src/features/reservations/ReservationsPage';
+import { TablesPage } from '../../desktop/src/renderer/src/features/tables/TablesPage';
 import { SubPage } from './components/SubPage';
 import { HomeScreen, type ManagePage } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -33,11 +35,12 @@ function unsupportedReason(): string | null {
   return null;
 }
 
-type Tab = 'sell' | 'orders' | 'products' | 'report' | 'more';
+type Tab = 'sell' | 'tables' | 'orders' | 'products' | 'report' | 'more';
 
-/** `owner`: chỉ chủ shop thấy (thu ngân không sửa sản phẩm / giá). */
+/** `owner`: chỉ chủ shop thấy (thu ngân không sửa sản phẩm / giá). `tables`: chỉ gói có sơ đồ bàn, tên theo loại hình (Bàn / Ghế / Phòng). */
 const TABS: { id: Tab; label: string; icon: typeof ShoppingCart; owner?: boolean }[] = [
   { id: 'sell', label: 'Bán hàng', icon: ShoppingCart },
+  { id: 'tables', label: 'Bàn', icon: Armchair },
   { id: 'orders', label: 'Đơn hàng', icon: ReceiptText },
   { id: 'products', label: 'Sản phẩm', icon: Package, owner: true },
   { id: 'report', label: 'Báo cáo', icon: BarChart3 },
@@ -106,8 +109,13 @@ export function App() {
 }
 
 function Shell({ license, onLicense }: { license: Extract<LicenseState, { status: 'active' }>; onLicense: (s: LicenseState) => void }) {
-  const [tab, setTab] = useState<Tab>('sell');
+  const tableMap = useFeature('tableMap');
+  const shop = useShopType();
+  // Quán cafe / quán ăn / nail (gói có sơ đồ bàn): mở app là vào thẳng sơ đồ bàn
+  const [tab, setTab] = useState<Tab>(() => (tableMap && shop.startPage === 'tables' ? 'tables' : 'sell'));
   const [manage, setManage] = useState<ManagePage | null>(null);
+  /** Khách đặt chỗ vừa tới → mở thẳng bàn đó (đổi key để mở lại cùng bàn). */
+  const [tableFocus, setTableFocus] = useState<{ key: number; tableId: string } | null>(null);
   const [settings, setSettings] = useState<ShopSettings | null>(null);
   const [user, setUser] = useState<PosUser | null>(null);
   useBankVoice();
@@ -134,6 +142,11 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
     <div className="m-shell">
       <main className="m-shell__main">
         {tab === 'sell' && <SalesScreen settings={settings} license={license} onLicense={onLicense} />}
+        {tab === 'tables' && tableMap && (
+          <div className="m-desktop-page m-tables">
+            <TablesPage active focus={tableFocus} onOrdersChanged={() => undefined} onOpenSettings={() => setTab('more')} />
+          </div>
+        )}
         {tab === 'orders' && <OrdersScreen settings={settings} />}
         {tab === 'products' && isOwner && <ProductsScreen />}
         {tab === 'report' && <ReportScreen isOwner={isOwner} />}
@@ -150,16 +163,29 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
           <CashbookPage />
         </SubPage>
       )}
+      {manage === 'reservations' && (
+        <SubPage title="Đặt chỗ" onClose={() => setManage(null)}>
+          <ReservationsPage
+            active
+            onOpenTable={(tableId) => {
+              if (!tableMap) return;
+              setManage(null);
+              setTableFocus((f) => ({ key: (f?.key ?? 0) + 1, tableId }));
+              setTab('tables');
+            }}
+          />
+        </SubPage>
+      )}
       {manage === 'vouchers' && (
         <SubPage title="Voucher" onClose={() => setManage(null)}>
           <VouchersPage active />
         </SubPage>
       )}
       <nav className="m-tabs">
-        {TABS.filter((t) => !t.owner || isOwner).map((t) => (
+        {TABS.filter((t) => (!t.owner || isOwner) && (t.id !== 'tables' || tableMap)).map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'm-tabs__item m-tabs__item--on' : 'm-tabs__item'} onClick={() => setTab(t.id)}>
             <t.icon size={22} />
-            <span>{t.label}</span>
+            <span>{t.id === 'tables' ? shop.seatLabel : t.label}</span>
           </button>
         ))}
       </nav>
