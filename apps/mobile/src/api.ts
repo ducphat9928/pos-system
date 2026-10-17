@@ -22,6 +22,7 @@ export const workerReady = new Promise<void>((res, rej) => {
 worker.onmessage = (ev: MessageEvent<WorkerMessage>) => {
   const m = ev.data;
   if (m.type === 'ready') readyResolve();
+  else if (m.type === 'reload') location.reload();
   else if (m.type === 'fatal') readyReject(new Error(m.error));
   else if (m.type === 'event') listeners.get(m.channel)?.forEach((cb) => cb(m.payload));
   else {

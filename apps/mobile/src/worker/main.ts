@@ -2,8 +2,9 @@
  * Worker = "main process" của app mobile: mở SQLite (OPFS) và chạy nguyên các hàm main của desktop.
  * Giao diện gọi qua postMessage (src/api.ts); kết quả / lỗi trả về theo id.
  */
-import { initSqlite, exportDatabaseFile } from './shims/sqlite';
-import { getDb, getDeviceId, nowIso, openDatabase, transaction } from '../../../desktop/src/main/db/database';
+import { DatabaseSync, initSqlite, exportDatabaseFile } from './shims/sqlite';
+import { getDb, getDeviceId, nowIso, transaction } from '../../../desktop/src/main/db/database';
+import { bindShop, boundTenant, openShopFile, safeTenant } from '../../../desktop/src/main/shop-switch';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers, updateCustomer } from '../../../desktop/src/main/repos/customers';
@@ -73,7 +74,37 @@ import { listAttendanceEmployees, myAttendance, punch } from '../../../desktop/s
 import type { MobileApi, WorkerMessage, WorkerRequest } from '../rpc';
 
 
-const DB_PATH = '/pos.sqlite3';
+/** Sổ ghi file dữ liệu của từng cửa hàng (shop-switch.ts) — database nhỏ riêng vì Worker không có hệ thống file. */
+const REGISTRY_DB = '/shops.sqlite3';
+/** File dữ liệu của cửa hàng đang mở; '/pos.sqlite3' = file từ bản cũ (trước khi tách theo cửa hàng). */
+let dbPath = '/pos.sqlite3';
+
+function openShopDatabase(): void {
+  const reg = new DatabaseSync(REGISTRY_DB);
+  reg.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  const active = openShopFile({
+    read: () => (reg.prepare("SELECT value FROM kv WHERE key = 'registry'").get()?.value as string | undefined) ?? null,
+    write: (json) => void reg.prepare("INSERT INTO kv (key, value) VALUES ('registry', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(json),
+    legacy: 'pos.sqlite3',
+    fileFor: (tenantId) => `pos-${safeTenant(tenantId)}.sqlite3`,
+    path: (file) => `/${file}`,
+  });
+  dbPath = `/${active}`;
+  // File từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có
+  const lic = getLicenseState();
+  if (lic.status === 'active' && !boundTenant()) bindShop(lic.claims.tenant.id);
+}
+
+/**
+ * Sau đăng nhập: cửa hàng khác với file đang mở → đổi file rồi tải lại trang (đồng bộ, realtime chạy lại với dữ liệu mới).
+ * Trả `true` khi sắp tải lại — đừng đồng bộ nữa (file cũ không được đẩy lên cửa hàng mới).
+ */
+function switchShopIfNeeded(s: ReturnType<typeof getLicenseState>): boolean {
+  if (s.status !== 'active' || !bindShop(s.claims.tenant.id)) return false;
+  // Trả kết quả cho màn đăng nhập trước, rồi mới tải lại
+  setTimeout(() => post({ type: 'reload' }), 300);
+  return true;
+}
 
 type Handlers = {
   [G in keyof MobileApi]: {
@@ -229,6 +260,7 @@ const handlers: Handlers = {
     get: getLicenseState,
     login: async (email: string, password: string, serverUrl?: string) => {
       const s = await login(email, password, serverUrl);
+      if (switchShopIfNeeded(s)) return s;
       applyUserToStaff();
       pokeSync(); // đăng nhập xong → kéo dữ liệu của shop về ngay
       return s;
@@ -238,6 +270,7 @@ const handlers: Handlers = {
     zaloLoginUrl,
     zaloRedeem: async (ticket: string, serverUrl?: string) => {
       const s = await zaloRedeem(ticket, serverUrl);
+      if (switchShopIfNeeded(s)) return s;
       applyUserToStaff();
       pokeSync();
       return s;
@@ -255,7 +288,7 @@ const handlers: Handlers = {
   },
   app: {
     info: () => ({ version: __APP_VERSION__, deviceId: getDeviceId() }),
-    exportDb: () => exportDatabaseFile(DB_PATH),
+    exportDb: () => exportDatabaseFile(dbPath),
     registerPush: async (token: string | null) => {
       await posRequest('POST', '/pos/push-token', { token });
     },
@@ -279,7 +312,7 @@ const post = (m: WorkerMessage) => (self as unknown as { postMessage(m: unknown)
 
 const ready = (async () => {
   await initSqlite();
-  openDatabase(DB_PATH);
+  openShopDatabase();
   ensureDefaultStaff();
   applyUserToStaff();
   startLicenseAutoRefresh();

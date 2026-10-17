@@ -36,6 +36,8 @@ export async function initSqlite(): Promise<void> {
   sqlite3 = await sqlite3InitModule();
   try {
     pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'pos-pool', initialCapacity: 6 });
+    // Mỗi cửa hàng một file (+ journal) và sổ shops.sqlite3 — chừa sẵn chỗ cho file của cửa hàng sắp chuyển sang
+    await pool.reserveMinimumCapacity(Math.max(12, Number(pool.getFileCount()) + 6));
   } catch (err) {
     throw new Error(`Không mở được bộ nhớ của app (${(err as Error).message}). Tải lại trang; nếu vẫn lỗi, khởi động lại trình duyệt.`);
   }
