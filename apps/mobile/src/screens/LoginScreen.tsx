@@ -24,6 +24,7 @@ export function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [server, setServer] = useState(license.serverUrl);
   const [showServer, setShowServer] = useState(false);
+  const [logoTaps, setLogoTaps] = useState(0);
   const [busy, setBusy] = useState<'password' | 'zalo' | null>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [zalo, setZalo] = useState(false);
@@ -91,7 +92,18 @@ export function LoginScreen({
   return (
     <div className="m-login">
       <div className="m-login__brand">
-        <img className="m-login__logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={72} height={72} />
+        {/* Chủ shop / thu ngân không thấy ô máy chủ; kỹ thuật chạm logo 5 lần để mở */}
+        <img
+          className="m-login__logo"
+          src={`${import.meta.env.BASE_URL}icon.svg`}
+          alt=""
+          width={72}
+          height={72}
+          onClick={() => {
+            if (logoTaps + 1 >= 5) setShowServer(true);
+            setLogoTaps(logoTaps + 1);
+          }}
+        />
         <h1>Đăng nhập bán hàng</h1>
         <p className="m-muted">Dùng email chủ shop (Cổng chủ shop) hoặc tài khoản thu ngân chủ shop đã tạo.</p>
       </div>
@@ -143,7 +155,7 @@ export function LoginScreen({
             <Button type="submit" variant="primary" size="lg" block loading={busy === 'password'} disabled={!!busy}>
               Đăng nhập
             </Button>
-            {showServer ? (
+            {showServer && (
               <Field label="Địa chỉ máy chủ" htmlFor="server" error={fe.errors.server} hint="Chỉ đổi khi được kỹ thuật hướng dẫn">
                 <Input
                   id="server"
@@ -157,10 +169,6 @@ export function LoginScreen({
                   }}
                 />
               </Field>
-            ) : (
-              <button type="button" className="m-link m-login__server" onClick={() => setShowServer(true)}>
-                <Server size={14} /> Đổi địa chỉ máy chủ
-              </button>
             )}
           </Stack>
         </form>
