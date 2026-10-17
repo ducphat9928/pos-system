@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReceiptText, Search } from 'lucide-react';
 import type { OrderStatus } from '@pos/shared-types';
-import type { OrderListItem } from '@shared/ipc';
+import type { OrderListItem, OrderReturnStatus } from '@shared/ipc';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
 import { presetDays, presetRange, RANGE_PRESETS, type RangePreset } from '../../lib/dates';
-import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL } from '../../lib/format';
+import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL, RETURN_STATUS_LABEL, RETURN_STATUS_TONE } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
 import { Alert, Badge, EmptyState, Input, Kbd, PageHeader, Pager, Row, RangeSelect, Select, Stat, TableWrap, usePagination } from '@pos/ui';
 import { OrderDetailModal } from './OrderDetailModal';
@@ -20,7 +20,8 @@ interface Props {
 export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
   const [preset, setPreset] = useState<RangePreset>(initialStatus === 'pending_payment' ? 'all' : 'today');
   const [custom, setCustom] = useState(presetDays('today'));
-  const [status, setStatus] = useState<OrderStatus | ''>(initialStatus);
+  // 'return:partial' / 'return:full' = lọc theo trạng thái trả hàng
+  const [status, setStatus] = useState<OrderStatus | `return:${OrderReturnStatus}` | ''>(initialStatus);
   const [search, setSearch] = useState('');
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -32,7 +33,15 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
 
   const reload = useCallback(async () => {
     try {
-      setOrders(await window.pos.orders.list({ ...presetRange(preset, custom), status: status || undefined, search: q || undefined }));
+      const returnStatus = status.startsWith('return:') ? (status.slice(7) as OrderReturnStatus) : undefined;
+      setOrders(
+        await window.pos.orders.list({
+          ...presetRange(preset, custom),
+          status: returnStatus ? 'paid' : (status as OrderStatus) || undefined,
+          returnStatus,
+          search: q || undefined,
+        }),
+      );
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -91,11 +100,16 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
           />
         </div>
         <div style={{ width: 200 }}>
-          <Select value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | '')}>
+          <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             <option value="">Mọi trạng thái</option>
             {(['paid', 'pending_payment', 'cancelled'] as const).map((s) => (
               <option key={s} value={s}>
                 {ORDER_STATUS_LABEL[s]}
+              </option>
+            ))}
+            {(['partial', 'full'] as const).map((s) => (
+              <option key={s} value={`return:${s}`}>
+                {RETURN_STATUS_LABEL[s]}
               </option>
             ))}
           </Select>
@@ -137,7 +151,11 @@ export function OrdersPage({ initialStatus = '', onOrdersChanged }: Props) {
                   </td>
                   <td className="muted">{o.paymentMethod ? PAYMENT_METHOD_LABEL[o.paymentMethod] : '—'}</td>
                   <td>
-                    <Badge tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge>
+                    {o.returnStatus ? (
+                      <Badge tone={RETURN_STATUS_TONE[o.returnStatus]}>{RETURN_STATUS_LABEL[o.returnStatus]}</Badge>
+                    ) : (
+                      <Badge tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge>
+                    )}
                   </td>
                 </tr>
               ))}

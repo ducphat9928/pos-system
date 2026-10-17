@@ -1,6 +1,6 @@
 import { cleanItemOptions, parseItemOptions, type ID, type Order, type OrderItem, type OrderStatus, type Payment, type PaymentMethod, type PaymentStatus } from '@pos/shared-types';
 import type { SQLInputValue } from 'node:sqlite';
-import type { CheckoutInput, CheckoutItemInput, CheckoutPayment, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, PayDraftInput, SalesSummary } from '@shared/ipc';
+import type { CheckoutInput, CheckoutItemInput, CheckoutPayment, CheckoutResult, OrderDetail, OrderListItem, OrderQuery, OrderReturnStatus, PayDraftInput, SalesSummary } from '@shared/ipc';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
 import { assertCanCheckout, getLicenseState } from '../license';
 import { getCustomer, normalizePhone } from './customers';
@@ -127,6 +127,7 @@ export function getOrder(id: ID): OrderDetail | null {
   const order = orderFromRow(row);
   return {
     order,
+    returnStatus: order.status === 'paid' ? orderReturnStatus(order.id) : null,
     items: items.map((r) => ({
       ...syncMetaFromRow(r),
       orderId: r.order_id,
@@ -172,6 +173,22 @@ function prefixed(alias: string, cols: string): string {
 const ORDER_COLS = `${SYNC_SELECT}, code, customer_id, staff_id, status, subtotal, discount, total, paid_amount, note, paid_at, table_id`;
 const ORDER_STATUSES: OrderStatus[] = ['draft', 'pending_payment', 'paid', 'cancelled', 'refunded'];
 
+/**
+ * Trạng thái trả hàng của đơn `o`: NULL = chưa trả, 'full' = đã trả hết số lượng đã bán, 'partial' = trả một ít.
+ * Không đổi orders.status (vẫn 'paid') vì báo cáo đã trừ tiền hoàn theo ngày trả.
+ */
+const RETURN_STATUS_SQL = `(SELECT CASE
+    WHEN COALESCE(SUM(ri.qty), 0) = 0 THEN NULL
+    WHEN SUM(ri.qty) >= (SELECT COALESCE(SUM(qty), 0) FROM order_items WHERE order_id = o.id AND deleted_at IS NULL) THEN 'full'
+    ELSE 'partial' END
+  FROM order_return_items ri JOIN order_returns r ON r.id = ri.return_id
+  WHERE r.order_id = o.id AND r.deleted_at IS NULL AND ri.deleted_at IS NULL)`;
+
+export function orderReturnStatus(orderId: ID): OrderReturnStatus | null {
+  const row = getDb().prepare(`SELECT ${RETURN_STATUS_SQL} AS s FROM orders o WHERE o.id = ?`).get(orderId) as { s: OrderReturnStatus | null } | undefined;
+  return row?.s ?? null;
+}
+
 export function listOrders(query: OrderQuery = {}): OrderListItem[] {
   const where = ['o.deleted_at IS NULL', 'o.created_at >= ?', 'o.created_at < ?'];
   const params: SQLInputValue[] = [query.from ?? '0000', query.to ?? '9999'];
@@ -179,6 +196,11 @@ export function listOrders(query: OrderQuery = {}): OrderListItem[] {
     if (!ORDER_STATUSES.includes(query.status)) throw new Error('Trạng thái đơn không hợp lệ');
     where.push('o.status = ?');
     params.push(query.status);
+  }
+  if (query.returnStatus) {
+    if (query.returnStatus !== 'partial' && query.returnStatus !== 'full') throw new Error('Trạng thái trả hàng không hợp lệ');
+    where.push(`${RETURN_STATUS_SQL} = ?`);
+    params.push(query.returnStatus);
   }
   const search = query.search?.trim();
   if (search) {
@@ -194,7 +216,8 @@ export function listOrders(query: OrderQuery = {}): OrderListItem[] {
       `SELECT ${prefixed('o', ORDER_COLS)},
          c.name AS customer_name, c.phone AS customer_phone,
          (SELECT COALESCE(SUM(qty), 0) FROM order_items WHERE order_id = o.id AND deleted_at IS NULL) AS item_count,
-         (SELECT method FROM payments WHERE order_id = o.id AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1) AS payment_method
+         (SELECT method FROM payments WHERE order_id = o.id AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1) AS payment_method,
+         ${RETURN_STATUS_SQL} AS return_status
        FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
        WHERE ${where.join(' AND ')}
        ORDER BY o.created_at DESC LIMIT ?`,
@@ -204,6 +227,7 @@ export function listOrders(query: OrderQuery = {}): OrderListItem[] {
     customer_phone: string | null;
     item_count: number;
     payment_method: PaymentMethod | null;
+    return_status: OrderReturnStatus | null;
   })[];
   return rows.map((r) => ({
     ...orderFromRow(r),
@@ -211,6 +235,7 @@ export function listOrders(query: OrderQuery = {}): OrderListItem[] {
     customerPhone: r.customer_phone,
     itemCount: r.item_count,
     paymentMethod: r.payment_method,
+    returnStatus: r.return_status,
   }));
 }
 

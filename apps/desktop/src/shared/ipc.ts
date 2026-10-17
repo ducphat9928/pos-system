@@ -361,8 +361,13 @@ export interface OrderItemDetail extends OrderItem {
   timeSessionId: ID | null;
 }
 
+/** Trạng thái trả hàng của đơn đã thanh toán (tính từ số lượng đã trả / đã bán). */
+export type OrderReturnStatus = 'partial' | 'full';
+
 export interface OrderDetail {
   order: Order;
+  /** null = chưa trả món nào. */
+  returnStatus?: OrderReturnStatus | null;
   items: OrderItemDetail[];
   payments: Payment[];
   customer: Customer | null;
@@ -381,6 +386,7 @@ export interface OrderListItem extends Order {
   customerPhone: string | null;
   itemCount: number;
   paymentMethod: PaymentMethod | null;
+  returnStatus: OrderReturnStatus | null;
 }
 
 export interface CheckoutResult extends OrderDetail {
@@ -394,6 +400,8 @@ export interface OrderQuery {
   from?: ISODateString;
   to?: ISODateString;
   status?: OrderStatus;
+  /** Lọc đơn đã trả một phần / toàn phần. */
+  returnStatus?: OrderReturnStatus;
   /** Mã đơn, tên hoặc SĐT khách. */
   search?: string;
   limit?: number;
