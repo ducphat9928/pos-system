@@ -64,7 +64,4 @@ export const posEvents = {
   onLicenseChanged: (cb: () => void) => on(LICENSE_CHANGED_CHANNEL, cb),
 };
 
-// Component dùng lại từ desktop (form sản phẩm, nhập kho, chọn khách, trả hàng) gọi window.pos / window.posEvents
-// như trong Electron — trỏ về Worker. Chỉ các nhóm có trong MOBILE_CHANNELS mới gọi được.
-window.pos = pos as unknown as Window['pos'];
-window.posEvents = { ...posEvents, onUpdateState: () => () => undefined, onQrRequests: () => () => undefined } as unknown as Window['posEvents'];
+// window.pos / window.posEvents cho component dùng lại từ desktop: xem desktop-bridge.ts

@@ -21,6 +21,9 @@ export interface MobileApi {
   reports: PosApi['reports'];
   returns: PosApi['returns'];
   vouchers: PosApi['vouchers'];
+  /** Sơ đồ bàn / ghế + tính giờ — trên điện thoại "Gửi bếp" chỉ đánh dấu đã gửi (không có máy in bếp). */
+  tables: Omit<PosApi['tables'], 'getKitchenPrinter' | 'updateKitchenPrinter' | 'printKitchenTest'>;
+  reservations: PosApi['reservations'];
   license: Omit<PosApi['license'], 'activate'> & {
     /** Đăng nhập email + mật khẩu (chủ shop / thu ngân) — tự kích hoạt máy này. */
     login(email: string, password: string, serverUrl?: string): Promise<LicenseState>;
@@ -56,6 +59,8 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   reports: ['sales', 'day'],
   returns: ['returnable', 'list', 'create'],
   vouchers: ['list', 'save', 'issue', 'remove', 'check'],
+  tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'rates', 'saveRate', 'removeRate', 'timer', 'startTimer', 'pauseTimer', 'resumeTimer', 'stopTimer'],
+  reservations: ['list', 'save', 'checkIn', 'cancel', 'noShow', 'depositFor'],
   license: ['get', 'login', 'logout', 'user', 'zaloLoginUrl', 'zaloRedeem', 'zaloLinkUrl', 'zaloLinkStatus', 'zaloUnlink', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   app: ['info', 'exportDb', 'registerPush'],
 };

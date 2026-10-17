@@ -460,6 +460,45 @@ body {
 .m-toolbar__end {
   margin-left: auto;
 }
+/* Sơ đồ bàn của desktop trong tab: một cột, khung gọi món xếp dưới danh sách món */
+.m-desktop-page .page {
+  padding: 12px;
+}
+.m-desktop-page .ui-page-header__title {
+  font-size: 18px;
+}
+.m-desktop-page .ui-kbd {
+  display: none;
+}
+.m-tables .table-grid {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+.m-tables .table-areas {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.m-tables .table-order {
+  flex-direction: column;
+  height: auto;
+}
+.m-tables .table-order__main {
+  padding: 12px;
+  overflow: visible;
+}
+.m-tables .table-order__side {
+  width: auto;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+}
+.m-tables .table-order__items {
+  overflow: visible;
+}
+.m-tables .table-order__foot {
+  position: sticky;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
 /* Màn con toàn màn hình chứa trang quản lý của desktop */
 .m-subpage {
   position: fixed;

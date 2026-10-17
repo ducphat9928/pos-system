@@ -4,6 +4,7 @@ import '@fontsource-variable/inter';
 import '@pos/ui/styles.css';
 import './mobile.css';
 import { ToastProvider } from '@pos/ui';
+import './desktop-bridge';
 import { App } from './App';
 import { isNative } from './native';
 
