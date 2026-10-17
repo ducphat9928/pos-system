@@ -6,6 +6,7 @@ import { Badge, Card, PageHeader } from '@pos/ui';
 import { backend, BackendError } from '@/lib/backend';
 import { INCIDENT_SOURCE, type AdminIncidentDetail } from '@/lib/types';
 import { IncidentActions } from './IncidentActions';
+import { BackLink } from '../../BackLink';
 
 export const metadata: Metadata = { title: 'Sự cố' };
 
@@ -26,9 +27,7 @@ export default async function IncidentDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="page">
-      <Link href="/admin/incidents" className="row muted" style={{ marginBottom: 12, textDecoration: 'none', fontSize: 13 }}>
-        ← Sự cố
-      </Link>
+      <BackLink href="/admin/incidents">Sự cố</BackLink>
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>
