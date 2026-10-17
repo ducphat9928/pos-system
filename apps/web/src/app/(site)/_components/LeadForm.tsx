@@ -3,7 +3,11 @@
 import { useEffect, useState, useTransition } from 'react';
 import { usePathname } from 'next/navigation';
 import { CheckCircle2, Send } from 'lucide-react';
-import { SHOP_TYPE_KEYS, SHOP_TYPES } from '@pos/shared-types';
+import { SHOP_TYPE_KEYS, SHOP_TYPES, type ShopType } from '@pos/shared-types';
+
+/** Nhóm khách chính của trang giới thiệu lên đầu danh sách. */
+const FIRST: ShopType[] = ['cafe', 'grocery', 'petshop'];
+const TYPE_ORDER = [...FIRST, ...SHOP_TYPE_KEYS.filter((k) => !FIRST.includes(k))];
 import { cleanDigits } from '@pos/ui';
 import { submitLead, type LeadInput } from '../actions';
 
@@ -93,7 +97,7 @@ export function LeadForm({ support, initial }: { support: { phone: string | null
           <span>Loại cửa hàng</span>
           <select value={v.shopType} onChange={(e) => set({ shopType: e.target.value })}>
             <option value="">— Chọn —</option>
-            {SHOP_TYPE_KEYS.map((k) => (
+            {TYPE_ORDER.map((k) => (
               <option key={k} value={k}>
                 {SHOP_TYPES[k].label}
               </option>

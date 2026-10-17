@@ -49,7 +49,7 @@ export function SiteFooter({ support }: { support: SupportInfo }) {
                 Mở<b>Hàng</b>
               </span>
             </span>
-            <p>Phần mềm bán hàng giá tốt cho shop nhỏ: bán lẻ, linh kiện, điện thoại, F&B, spa, nail.</p>
+            <p>Phần mềm bán hàng cho quán cà phê, tiệm bán lẻ, pet shop. Tính tiền, in bill, QR đúng số tiền, mất mạng vẫn bán.</p>
           </div>
           <div className="site-footer__col">
             <h4>Giới thiệu</h4>
