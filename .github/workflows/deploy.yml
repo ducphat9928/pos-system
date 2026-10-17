@@ -1,0 +1,41 @@
+# Merge vào master → gửi mã lên VPS và build lại (scripts/deploy-vps.sh → deploy/remote-deploy.sh). Hướng dẫn: docs/DEPLOY.md mục 7.
+# Secrets (Settings → Secrets and variables → Actions): VPS_HOST, VPS_SSH_KEY, VPS_KNOWN_HOSTS.
+name: Deploy VPS
+
+on:
+  push:
+    branches: [master]
+    # App desktop phát hành riêng (bản cài .exe), tài liệu không chạy trên máy chủ
+    paths-ignore:
+      - 'apps/desktop/**'
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+# Hai lần merge sát nhau → chạy lần lượt, không huỷ lần đang build dở
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Khoá SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Triển khai
+        env:
+          DEPLOY_HOST: root@${{ secrets.VPS_HOST }}
+          DEPLOY_WAIT: '1'
+        run: sh scripts/deploy-vps.sh
