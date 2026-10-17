@@ -1,15 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Delete, LogIn, LogOut, RefreshCw } from 'lucide-react';
-import type { AttendanceEmployee, PunchResult } from '@shared/ipc';
-import { Alert, Button, EmptyState, IconButton, Modal, PageHeader, useToast } from '@pos/ui';
+import { CalendarClock, ClipboardList, Delete, LogIn, LogOut, RefreshCw, X } from 'lucide-react';
+import type { AttendanceEmployee, LateStatus, MyAttendance, PunchResult } from '@shared/ipc';
+import { Alert, Badge, Button, EmptyState, IconButton, Modal, PageHeader, TableWrap, Textarea, type Tone, useToast } from '@pos/ui';
 import './attendance.css';
 
 const REFRESH_MS = 60_000;
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const hm = (min: number) => `${Math.floor(min / 60)} giờ ${String(min % 60).padStart(2, '0')} phút`;
+const hmShort = (min: number) => `${Math.floor(min / 60)}g${String(min % 60).padStart(2, '0')}`;
+const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const dayLabel = (day: string) => `${DOW[new Date(`${day}T00:00:00Z`).getUTCDay()]} ${day.slice(8, 10)}/${day.slice(5, 7)}`;
+
+const LATE: Record<Exclude<LateStatus, 'excused'>, { label: string; tone: Tone }> = {
+  pending: { label: 'Chờ duyệt', tone: 'warning' },
+  approved: { label: 'Đã duyệt', tone: 'success' },
+  rejected: { label: 'Không duyệt', tone: 'danger' },
+};
 
 /**
  * Chấm công tại quầy: nhân viên bấm tên mình → nhập PIN → vào ca / ra ca (tự biết đang ở trạng thái nào).
+ * Vào ca trễ quá mức cho phép → nhập lý do, chủ shop duyệt ở Cổng chủ cửa hàng; nhân viên bấm “Xem công của tôi” để xem kết quả.
  * Dữ liệu trên máy chủ — chủ shop xem công, tính lương ở Cổng chủ cửa hàng.
  */
 export function AttendancePage({ active }: { active: boolean }) {
@@ -17,6 +27,9 @@ export function AttendancePage({ active }: { active: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<AttendanceEmployee | null>(null);
   const [done, setDone] = useState<PunchResult | null>(null);
+  // Chế độ xem công: bấm tên → PIN → bảng công (không vào / ra ca)
+  const [viewing, setViewing] = useState(false);
+  const [mine, setMine] = useState<MyAttendance | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -40,8 +53,21 @@ export function AttendancePage({ active }: { active: boolean }) {
     <div className="page attendance-page">
       <PageHeader
         title="Chấm công"
-        subtitle={list ? `${working}/${list.length} nhân viên đang trong ca · bấm tên mình rồi nhập PIN để vào ca / ra ca` : 'Đang tải…'}
-        actions={<IconButton icon={RefreshCw} label="Tải lại" onClick={() => void load()} />}
+        subtitle={
+          !list
+            ? 'Đang tải…'
+            : viewing
+              ? 'Bấm tên mình rồi nhập PIN để xem công và kết quả duyệt đi trễ'
+              : `${working}/${list.length} nhân viên đang trong ca · bấm tên mình rồi nhập PIN để vào ca / ra ca`
+        }
+        actions={
+          <>
+            <Button icon={viewing ? X : ClipboardList} variant={viewing ? 'primary' : undefined} onClick={() => setViewing((v) => !v)}>
+              {viewing ? 'Thoát xem công' : 'Xem công của tôi'}
+            </Button>
+            <IconButton icon={RefreshCw} label="Tải lại" onClick={() => void load()} />
+          </>
+        }
       />
       {error && <Alert className="mb">{error}</Alert>}
       {list && list.length === 0 ? (
@@ -54,7 +80,13 @@ export function AttendancePage({ active }: { active: boolean }) {
               <span className="attendance-card__name">{e.name}</span>
               <span className="attendance-card__pos">{e.position ?? ' '}</span>
               <span className="attendance-card__state">
-                {!e.hasPin ? 'Chưa có PIN — báo chủ shop' : e.openSince ? `Trong ca từ ${time.format(new Date(e.openSince))}` : 'Chưa vào ca'}
+                {!e.hasPin
+                  ? 'Chưa có PIN — báo chủ shop'
+                  : e.openSince
+                    ? `Trong ca từ ${time.format(new Date(e.openSince))}`
+                    : e.lateMinutes
+                      ? `Chưa vào ca · đang trễ ${e.lateMinutes} phút`
+                      : 'Chưa vào ca'}
               </span>
             </button>
           ))}
@@ -63,42 +95,80 @@ export function AttendancePage({ active }: { active: boolean }) {
       {picked && (
         <PinModal
           employee={picked}
+          viewing={viewing}
           onClose={() => setPicked(null)}
           onDone={(r) => {
             setPicked(null);
             setDone(r);
             void load();
           }}
+          onViewed={(m) => {
+            setPicked(null);
+            setMine(m);
+          }}
         />
       )}
       {done && <DoneModal result={done} onClose={() => setDone(null)} />}
+      {mine && (
+        <MyAttendanceModal
+          data={mine}
+          onClose={() => {
+            setMine(null);
+            setViewing(false);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function PinModal({ employee, onClose, onDone }: { employee: AttendanceEmployee; onClose: () => void; onDone: (r: PunchResult) => void }) {
+function PinModal({
+  employee,
+  viewing,
+  onClose,
+  onDone,
+  onViewed,
+}: {
+  employee: AttendanceEmployee;
+  viewing: boolean;
+  onClose: () => void;
+  onDone: (r: PunchResult) => void;
+  onViewed: (m: MyAttendance) => void;
+}) {
   const toast = useToast();
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const goingOut = !!employee.openSince;
+  // Vào ca trễ: máy biết trước (danh sách) hoặc máy chủ báo khi bấm (đồng hồ đã qua giờ cho phép)
+  const [askReason, setAskReason] = useState(!viewing && !goingOut && !!employee.lateMinutes);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
 
   const submit = async (value = pin) => {
     if (busy) return;
     setError(null);
+    if (askReason && !reason.trim()) return setReasonError('Nhập lý do đi trễ để chủ shop duyệt');
     if (!/^\d{4,6}$/.test(value)) return setPinError(value ? 'PIN gồm 4–6 chữ số' : 'Nhập PIN chấm công');
     setBusy(true);
     try {
-      onDone(await window.pos.attendance.punch(employee.id, value));
+      if (viewing) onViewed(await window.pos.attendance.mine(employee.id, value));
+      else onDone(await window.pos.attendance.punch(employee.id, value, askReason ? reason : undefined));
     } catch (e) {
       const msg = (e as Error).message;
+      // Máy chủ báo đi trễ → hỏi lý do, giữ PIN đã nhập
+      if (/lý do/.test(msg)) {
+        setAskReason(true);
+        setReasonError(msg);
+        return;
+      }
       setPin('');
       // Sai PIN → báo dưới ô PIN; lỗi khác (mạng, máy chủ) → báo trên cùng
       if (/PIN/.test(msg)) setPinError(msg);
       else {
         setError(msg);
-        toast.error('Không chấm công được', msg);
+        toast.error(viewing ? 'Không xem được công' : 'Không chấm công được', msg);
       }
     } finally {
       setBusy(false);
@@ -113,21 +183,43 @@ function PinModal({ employee, onClose, onDone }: { employee: AttendanceEmployee;
 
   return (
     <Modal
-      title={goingOut ? 'Ra ca' : 'Vào ca'}
+      title={viewing ? 'Xem công' : goingOut ? 'Ra ca' : 'Vào ca'}
       subtitle={`${employee.name} — nhập PIN chấm công`}
       size="sm"
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
-        <Button type="submit" variant="primary" block icon={goingOut ? LogOut : LogIn} loading={busy}>
-          {goingOut ? 'Ra ca' : 'Vào ca'}
+        <Button type="submit" variant="primary" block icon={viewing ? ClipboardList : goingOut ? LogOut : LogIn} loading={busy}>
+          {viewing ? 'Xem công' : goingOut ? 'Ra ca' : 'Vào ca'}
         </Button>
       }
     >
       {error && <Alert className="mb">{error}</Alert>}
+      {askReason && (
+        <div className="late-reason">
+          <label htmlFor="late-reason">
+            Lý do đi trễ{employee.lateMinutes ? ` (trễ ${employee.lateMinutes} phút)` : ''} <span className="text-danger">*</span>
+          </label>
+          <Textarea
+            id="late-reason"
+            rows={2}
+            maxLength={300}
+            autoFocus
+            value={reason}
+            placeholder="Kẹt xe, ốm, việc gia đình…"
+            aria-invalid={!!reasonError}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setReasonError(null);
+            }}
+          />
+          {reasonError && <p className="ui-field__error">{reasonError}</p>}
+          <p className="late-reason__hint">Chủ shop duyệt thì ngày này tính đủ công như đúng giờ; không duyệt thì tính từ giờ vào ca thực tế.</p>
+        </div>
+      )}
       <input
         className="pin-display"
-        autoFocus
+        autoFocus={!askReason}
         inputMode="numeric"
         type="password"
         value={pin}
@@ -177,6 +269,12 @@ function DoneModal({ result, onClose }: { result: PunchResult; onClose: () => vo
         </h2>
         <p>
           {isIn ? 'Vào ca' : 'Ra ca'} lúc <b>{time.format(new Date(result.at))}</b>
+          {isIn && result.lateStatus === 'pending' && (
+            <>
+              <br />
+              Trễ {result.lateMinutes} phút — đã gửi lý do, chờ chủ shop duyệt
+            </>
+          )}
           {!isIn && (
             <>
               <br />
@@ -185,6 +283,63 @@ function DoneModal({ result, onClose }: { result: PunchResult; onClose: () => vo
           )}
         </p>
       </div>
+    </Modal>
+  );
+}
+
+/** Công ~35 ngày gần đây của nhân viên + trạng thái duyệt đi trễ. */
+function MyAttendanceModal({ data, onClose }: { data: MyAttendance; onClose: () => void }) {
+  const pending = data.shifts.filter((x) => x.lateStatus === 'pending').length;
+  return (
+    <Modal title={`Công của ${data.name}`} subtitle="35 ngày gần đây" size="lg" onClose={onClose}>
+      {pending > 0 && <Alert tone="warning" className="mb">{`${pending} ngày đi trễ đang chờ chủ shop duyệt`}</Alert>}
+      {data.shifts.length === 0 ? (
+        <p className="muted">Chưa có ca làm nào.</p>
+      ) : (
+        <TableWrap>
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th>Vào – Ra</th>
+                <th className="num">Tính công</th>
+                <th>Đi trễ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.shifts.map((x) => (
+                <tr key={x.id}>
+                  <td className="nowrap">
+                    <b>{dayLabel(x.day)}</b>
+                    {x.kind === 'overtime' && (
+                      <>
+                        {' '}
+                        <Badge tone="primary">Tăng ca</Badge>
+                      </>
+                    )}
+                  </td>
+                  <td className="nowrap">
+                    {time.format(new Date(x.checkIn))} – {x.checkOut ? time.format(new Date(x.checkOut)) : 'đang trong ca'}
+                  </td>
+                  <td className="num">{x.minutes !== null ? hmShort(x.minutes) : '—'}</td>
+                  <td>
+                    {x.lateStatus && x.lateStatus !== 'excused' ? (
+                      <>
+                        <Badge tone={LATE[x.lateStatus].tone}>{`Trễ ${x.lateMinutes} phút · ${LATE[x.lateStatus].label}`}</Badge>
+                        {x.lateReason && <div className="cell-sub">{x.lateReason}</div>}
+                      </>
+                    ) : x.lateStatus === 'excused' ? (
+                      <span className="cell-sub">{`Trễ ${x.lateMinutes} phút (cho phép)`}</span>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
     </Modal>
   );
 }

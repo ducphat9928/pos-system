@@ -2324,6 +2324,80 @@ describe('Chấm công & tính lương (gói Pro)', () => {
     assert.equal(re.pay.basePay, Math.round((9_000_000 * 3.5) / 26));
   });
 
+  test('giờ làm của shop: ca thường chỉ tính trong khung giờ, tăng ca (OT) tính đủ và trả theo %', async () => {
+    const M2 = '2026-08';
+    assert.deepEqual((await call(owner, 'GET', '/portal/payroll/settings')).body, { hours: null, workDays: [0, 1, 2, 3, 4, 5, 6], lateGraceMinutes: 5, otPercent: 100 });
+    assert.equal((await call(owner, 'PUT', '/portal/payroll/settings', { hours: { start: '08:00', end: '08:00' } })).status, 400);
+    assert.equal((await call(owner, 'PUT', '/portal/payroll/settings', { hours: { start: '8h', end: '17:00' } })).status, 400);
+    const set = await call(owner, 'PUT', '/portal/payroll/settings', { hours: { start: '08:00', end: '17:00' }, otPercent: 150 });
+    assert.deepEqual([set.body.hours, set.body.otPercent], [{ start: '08:00', end: '17:00' }, 150]);
+
+    const shift = (employeeId: string, day: string, from: string, to: string | null, kind?: string) =>
+      call(owner, 'POST', '/portal/attendance', {
+        employeeId, kind, checkIn: `${M2}-${day}T${from}:00+07:00`, checkOut: to && `${M2}-${day}T${to}:00+07:00`,
+      });
+    // Đến sớm 30 phút, về muộn 45 phút → chỉ tính 08:00–17:00
+    const early = await shift(monthly, '03', '07:30', '17:45');
+    assert.deepEqual([early.body.minutes, early.body.actualMinutes, early.body.kind], [540, 615, 'regular']);
+    assert.equal((await shift(monthly, '04', '08:30', '12:00')).body.minutes, 210); // nửa công
+    assert.equal((await shift(monthly, '04', '18:00', null, 'overtime')).status, 400); // tăng ca phải có giờ kết thúc
+    const ot = await shift(monthly, '04', '18:00', '21:00', 'overtime');
+    assert.deepEqual([ot.status, ot.body.minutes], [201, 180]);
+    await shift(hourly, '05', '20:00', '22:00', 'overtime');
+
+    const pr = (await call(owner, 'GET', `/portal/payroll?month=${M2}`)).body;
+    const a = pr.rows.find((r: any) => r.employeeId === monthly).pay;
+    // 1,5 công × 9tr / 26; OT 3 giờ = (9tr / 26 / 9 giờ) × 3 × 150%
+    assert.deepEqual([a.daysWorked, a.workUnits, a.otHours, a.basePay, a.otPay, a.total], [2, 1.5, 3, 519_231, 173_077, 1_192_308]);
+    const b = pr.rows.find((r: any) => r.employeeId === hourly).pay;
+    assert.deepEqual([b.hours, b.otHours, b.basePay, b.otPay, b.total], [0, 2, 0, 75_000, 75_000]);
+
+    // Bỏ giờ làm → ca thường tính đủ thời gian
+    await call(owner, 'PUT', '/portal/payroll/settings', { hours: null, otPercent: 150 });
+    const all = (await call(owner, 'GET', `/portal/attendance?month=${M2}`)).body.find((s: any) => s.id === early.body.id);
+    assert.equal(all.minutes, 615);
+
+    // Ngày làm T3–T7: ca thường ngày 03/08 (Thứ 2) tự thành tăng ca
+    await call(owner, 'PUT', '/portal/payroll/settings', { hours: { start: '08:00', end: '17:00' }, workDays: [6, 2, 3, 4, 5, 5], otPercent: 150 });
+    assert.deepEqual((await call(owner, 'GET', '/portal/payroll/settings')).body.workDays, [2, 3, 4, 5, 6]);
+    assert.equal((await call(owner, 'PUT', '/portal/payroll/settings', { hours: null, workDays: [] })).status, 400);
+    const off = (await call(owner, 'GET', `/portal/attendance?month=${M2}`)).body.find((s: any) => s.id === early.body.id);
+    assert.deepEqual([off.kind, off.countedAs, off.offDay, off.minutes], ['regular', 'overtime', true, 615]);
+  });
+
+  test('đi trễ: quá số phút cho phép → bắt buộc lý do, chủ shop duyệt thì tính từ giờ bắt đầu; nhân viên xem kết quả bằng PIN', async () => {
+    // Giờ bắt đầu = 30 phút trước, theo giờ Việt Nam
+    const vn = (ms: number) => new Date(Date.now() + 7 * 3_600_000 + ms).toISOString().slice(11, 16);
+    await call(owner, 'PUT', '/portal/payroll/settings', { hours: { start: vn(-30 * 60_000), end: vn(6 * 3_600_000) }, lateGraceMinutes: 5 });
+    const list = (await pos('GET', '/pos/attendance/employees')).body as any[];
+    assert.ok(list.find((e) => e.id === monthly).lateMinutes >= 29);
+    const noReason = await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' });
+    assert.equal(noReason.status, 400);
+    assert.match(noReason.body.error, /lý do/);
+    const inn = (await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468', lateReason: 'Kẹt xe' })).body;
+    assert.deepEqual([inn.action, inn.lateStatus], ['in', 'pending']);
+    await pos('POST', '/pos/attendance/punch', { employeeId: monthly, pin: '2468' }); // ra ca ngay
+
+    const month = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 7);
+    const find = async () => (await call(owner, 'GET', `/portal/attendance?month=${month}`)).body.find((s: any) => s.lateReason === 'Kẹt xe');
+    const late = await find();
+    assert.ok(late.minutes <= 1); // chờ duyệt → tính từ giờ vào thực tế
+    assert.equal((await call(owner, 'POST', `/portal/attendance/${late.id}/late`, { approve: true })).status, 200);
+    assert.ok((await find()).minutes >= 29); // duyệt → tính từ giờ bắt đầu
+
+    // Nhân viên xem công: sai PIN 401, đúng PIN thấy trạng thái duyệt
+    assert.equal((await pos('POST', '/pos/attendance/mine', { employeeId: monthly, pin: '0000' })).status, 401);
+    const mine = (await pos('POST', '/pos/attendance/mine', { employeeId: monthly, pin: '2468' })).body;
+    assert.equal(mine.shifts.find((s: any) => s.id === late.id).lateStatus, 'approved');
+
+    await call(owner, 'POST', `/portal/attendance/${late.id}/late`, { approve: false });
+    assert.ok((await find()).minutes <= 1);
+    // Ca không trễ → không duyệt được
+    const ok = (await pos('POST', '/pos/attendance/mine', { employeeId: monthly, pin: '2468' })).body.shifts.find((s: any) => !s.lateStatus);
+    if (ok) assert.equal((await call(owner, 'POST', `/portal/attendance/${ok.id}/late`, { approve: true })).status, 409);
+    await call(owner, 'PUT', '/portal/payroll/settings', { hours: null });
+  });
+
   test('vượt số nhân viên của gói → 409 (cả nhân viên lẫn tài khoản thu ngân)', async () => {
     for (let i = 0; i < 8; i++) assert.equal((await call(owner, 'POST', '/portal/employees', { name: `NV ${i}` })).status, 201);
     const over = await call(owner, 'POST', '/portal/employees', { name: 'NV thừa' });

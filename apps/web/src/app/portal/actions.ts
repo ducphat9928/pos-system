@@ -115,7 +115,24 @@ export async function setEmployeePin(id: string, pin: string | null) {
   return payrollCall(`/portal/employees/${encodeURIComponent(id)}/pin`, 'POST', { pin });
 }
 
-export async function saveShift(id: string | null, input: { employeeId: string; checkIn: string; checkOut: string | null; note: string | null }) {
+export async function savePayrollSettings(input: {
+  hours: { start: string; end: string } | null;
+  workDays: number[];
+  lateGraceMinutes: number;
+  otPercent: number;
+}) {
+  return payrollCall('/portal/payroll/settings', 'PUT', input);
+}
+
+/** Duyệt / không duyệt đi trễ. */
+export async function reviewLate(id: string, approve: boolean) {
+  return payrollCall(`/portal/attendance/${encodeURIComponent(id)}/late`, 'POST', { approve });
+}
+
+export async function saveShift(
+  id: string | null,
+  input: { employeeId: string; checkIn: string; checkOut: string | null; kind: 'regular' | 'overtime'; note: string | null },
+) {
   return payrollCall<{ id: string }>(id ? `/portal/attendance/${encodeURIComponent(id)}` : '/portal/attendance', id ? 'PATCH' : 'POST', input);
 }
 

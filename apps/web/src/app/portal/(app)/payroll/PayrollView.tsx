@@ -164,8 +164,12 @@ export function PayrollView({
                           ? `${units(p.hours)} giờ`
                           : `${units(p.workUnits)} công`}
                         <div className="cell-sub">{p.daysWorked} ngày</div>
+                        {!!p.otHours && <div className="cell-sub">+{units(p.otHours)} giờ tăng ca</div>}
                       </td>
-                      <td className="num">{vnd(p.basePay)}</td>
+                      <td className="num">
+                        {vnd(p.basePay + (p.otPay ?? 0))}
+                        {!!p.otPay && <div className="cell-sub">Tăng ca {vnd(p.otPay)}</div>}
+                      </td>
                       <td className="num">
                         {p.allowance ? vnd(p.allowance) : "—"}
                       </td>
@@ -450,6 +454,7 @@ function printPayslip(r: PayrollRow, month: string, shopName: string) {
       ${line("Số ngày làm / công", `${p.daysWorked} ngày · ${units(p.workUnits)} công`)}
       ${line("Tổng giờ làm", hm(Math.round(p.hours * 60)))}
       ${line("Lương theo công / giờ", vnd(p.basePay))}
+      ${p.otPay ? line(`Tăng ca (${units(p.otHours ?? 0)} giờ)`, vnd(p.otPay)) : ""}
       ${line("Phụ cấp", vnd(p.allowance))}
       ${line("Thưởng", vnd(p.bonus))}
       ${line("Phạt / khấu trừ", `−${vnd(p.deduction)}`)}

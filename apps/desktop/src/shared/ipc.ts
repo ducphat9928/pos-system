@@ -764,7 +764,12 @@ export interface AttendanceEmployee {
   hasPin: boolean;
   /** Đang trong ca từ lúc này; null = chưa vào ca. */
   openSince: ISODateString | null;
+  /** Vào ca lúc này bị trễ quá mức cho phép (phút) → phải nhập lý do; null = không trễ. */
+  lateMinutes: number | null;
 }
+
+/** excused: trễ trong mức cho phép; pending / approved / rejected: chờ / đã / không được chủ shop duyệt. */
+export type LateStatus = 'excused' | 'pending' | 'approved' | 'rejected';
 
 export interface PunchResult {
   action: 'in' | 'out';
@@ -772,6 +777,27 @@ export interface PunchResult {
   at: ISODateString;
   /** Số phút của ca vừa ra (action = out). */
   minutes: number;
+  lateMinutes: number | null;
+  lateStatus: LateStatus | null;
+}
+
+/** Công của nhân viên ~35 ngày gần đây (xem bằng PIN). */
+export interface MyAttendance {
+  name: string;
+  shifts: {
+    id: ID;
+    /** Ngày làm YYYY-MM-DD (giờ Việt Nam). */
+    day: string;
+    checkIn: ISODateString;
+    checkOut: ISODateString | null;
+    /** Loại thực tính — ca ngày nghỉ = tăng ca. */
+    kind: 'regular' | 'overtime';
+    /** Số phút được tính công; null = chưa ra ca. */
+    minutes: number | null;
+    lateMinutes: number | null;
+    lateReason: string | null;
+    lateStatus: LateStatus | null;
+  }[];
 }
 
 /** Kết quả tự in tem dán ly sau thanh toán / gửi bếp — lỗi máy in tem không làm hỏng thao tác chính. */
@@ -1052,7 +1078,9 @@ export interface PosApi {
   /** Chấm công bằng PIN (gói có payroll) — gọi thẳng máy chủ, cần mạng. */
   attendance: {
     employees(): Promise<AttendanceEmployee[]>;
-    punch(employeeId: ID, pin: string): Promise<PunchResult>;
+    /** lateReason: bắt buộc khi vào ca trễ quá mức cho phép. */
+    punch(employeeId: ID, pin: string, lateReason?: string): Promise<PunchResult>;
+    mine(employeeId: ID, pin: string): Promise<MyAttendance>;
   };
   /** Tem dán ly / món (cafe, trà sữa) — in bằng máy in tem. */
   cupLabels: {
@@ -1138,7 +1166,7 @@ export const IPC_CHANNELS = {
   app: ['info'],
   returns: ['returnable', 'list', 'create'],
   support: ['info', 'report'],
-  attendance: ['employees', 'punch'],
+  attendance: ['employees', 'punch', 'mine'],
   cupLabels: ['getSettings', 'updateSettings', 'preview', 'printTest', 'printOrder'],
   labels: ['getSettings', 'updateSettings', 'preview', 'print'],
   vouchers: ['list', 'save', 'issue', 'remove', 'check'],

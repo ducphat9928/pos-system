@@ -3,9 +3,11 @@
  *
  * Cổng chủ shop (token chủ shop):
  * - GET  /portal/payroll/status                     gói có tính năng không, giới hạn số nhân viên
+ * - GET/PUT /portal/payroll/settings                giờ làm, ngày làm cố định trong tuần, phút cho phép trễ, % lương tăng ca
  * - GET/POST /portal/employees, PATCH /portal/employees/:id, POST /portal/employees/:id/pin
  * - GET  /portal/attendance?month=YYYY-MM           ca làm trong tháng
- * - POST /portal/attendance, PATCH/DELETE /portal/attendance/:id   chủ shop thêm / sửa công
+ * - POST /portal/attendance, PATCH/DELETE /portal/attendance/:id   chủ shop thêm / sửa công (bù công quên chấm, tăng ca)
+ * - POST /portal/attendance/:id/late { approve }   duyệt / không duyệt đi trễ
  * - GET  /portal/payroll?month=YYYY-MM              bảng lương (tính trực tiếp, hoặc phiếu đã chốt)
  * - POST /portal/payroll/adjustments, DELETE /portal/payroll/adjustments/:id   thưởng / phạt / ứng lương
  * - POST /portal/payroll/close { month, employeeIds? }   chốt lương → phiếu lương (khoá sửa công tháng đó)
@@ -14,12 +16,24 @@
  *
  * Máy bán hàng (license): chấm công bằng PIN
  * - GET  /pos/attendance/employees                  nhân viên đang làm + ca đang mở
- * - POST /pos/attendance/punch { employeeId, pin }  vào ca nếu chưa vào, ra ca nếu đang trong ca
+ * - POST /pos/attendance/punch { employeeId, pin, lateReason? }  vào ca nếu chưa vào (trễ → bắt buộc lý do), ra ca nếu đang trong ca
+ * - POST /pos/attendance/mine { employeeId, pin }   nhân viên xem công ~35 ngày gần đây + kết quả duyệt đi trễ
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { optionalPhone } from '../http/validate.js';
-import { computePay, type PayResult } from '@pos/shared-types';
+import {
+  ALL_WEEKDAYS,
+  computePay,
+  isHm,
+  lateMinutesAt,
+  shiftWork,
+  workDayMinutes,
+  type LateStatus,
+  type PayResult,
+  type ShiftKind,
+  type WorkSchedule,
+} from '@pos/shared-types';
 import { hashPassword, verifyPassword } from '../auth/password.js';
 import { withTenant, type Db } from '../db/pool.js';
 import { HttpError, notFound, route } from '../http/errors.js';
@@ -102,6 +116,78 @@ portalPayrollRouter.get(
       const p = await planOf(db, tenantOf(req));
       const n = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM employees WHERE tenant_id = $1 AND is_active', [tenantOf(req)]);
       return { enabled: p.payroll, maxStaff: p.maxStaff, activeEmployees: n.rows[0]!.n };
+    });
+    res.json(out);
+  }),
+);
+
+// ---------- Giờ làm của shop ----------
+
+/** hours null = chưa đặt → ca thường tính đủ thời gian. */
+interface PayrollSettings extends WorkSchedule {
+  /** Vào ca trễ trong số phút này vẫn tính đúng giờ, không cần lý do. */
+  lateGraceMinutes: number;
+  otPercent: number;
+}
+
+async function settingsOf(db: Db, tenantId: string): Promise<PayrollSettings> {
+  const r = (
+    await db.query<{ work_start: string | null; work_end: string | null; work_days: number[]; late_grace_minutes: number; ot_percent: number }>(
+      'SELECT work_start::text, work_end::text, work_days, late_grace_minutes, ot_percent FROM payroll_settings WHERE tenant_id = $1',
+      [tenantId],
+    )
+  ).rows[0];
+  return {
+    hours: r?.work_start && r.work_end ? { start: r.work_start.slice(0, 5), end: r.work_end.slice(0, 5) } : null,
+    workDays: r?.work_days.map(Number).sort() ?? ALL_WEEKDAYS,
+    lateGraceMinutes: r?.late_grace_minutes ?? 5,
+    otPercent: r?.ot_percent ?? 100,
+  };
+}
+
+portalPayrollRouter.get(
+  '/payroll/settings',
+  route(async (req, res) => {
+    const t = tenantOf(req);
+    res.json(
+      await withTenant(t, async (db) => {
+        await requirePayroll(db, t);
+        return settingsOf(db, t);
+      }),
+    );
+  }),
+);
+
+const hmInput = z.string().refine(isHm, 'Giờ dạng HH:mm');
+
+portalPayrollRouter.put(
+  '/payroll/settings',
+  route(async (req, res) => {
+    const b = z
+      .object({
+        hours: z
+          .object({ start: hmInput, end: hmInput })
+          .refine((h) => h.start !== h.end, { message: 'Giờ kết thúc phải khác giờ bắt đầu', path: ['end'] })
+          .nullable(),
+        workDays: z
+          .array(z.number().int().min(0).max(6))
+          .min(1, 'Chọn ít nhất 1 ngày làm')
+          .transform((d) => [...new Set(d)].sort())
+          .default(ALL_WEEKDAYS),
+        lateGraceMinutes: z.number().int().min(0, 'Từ 0 phút').max(120, 'Tối đa 120 phút').default(5),
+        otPercent: z.number().int().min(100, 'Tối thiểu 100%').max(400, 'Tối đa 400%').default(100),
+      })
+      .parse(req.body);
+    const t = tenantOf(req);
+    const out = await withTenant(t, async (db) => {
+      await requirePayroll(db, t);
+      await db.query(
+        `INSERT INTO payroll_settings (tenant_id, work_start, work_end, work_days, late_grace_minutes, ot_percent) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (tenant_id) DO UPDATE SET work_start = EXCLUDED.work_start, work_end = EXCLUDED.work_end, work_days = EXCLUDED.work_days,
+           late_grace_minutes = EXCLUDED.late_grace_minutes, ot_percent = EXCLUDED.ot_percent`,
+        [t, b.hours?.start ?? null, b.hours?.end ?? null, b.workDays, b.lateGraceMinutes, b.otPercent],
+      );
+      return settingsOf(db, t);
     });
     res.json(out);
   }),
@@ -230,10 +316,33 @@ portalPayrollRouter.post(
 // ---------- Chấm công (chủ shop) ----------
 
 const ATTENDANCE_SELECT = `SELECT a.id, a.employee_id AS "employeeId", e.name AS "employeeName", a.check_in AS "checkIn", a.check_out AS "checkOut",
-  (a.check_in AT TIME ZONE '${TZ}')::date::text AS day,
-  CASE WHEN a.check_out IS NULL THEN NULL ELSE round(extract(epoch FROM a.check_out - a.check_in) / 60)::int END AS minutes,
-  a.source, a.device_name AS "deviceName", a.note
+  (a.check_in AT TIME ZONE '${TZ}')::date::text AS day, a.kind, a.source, a.device_name AS "deviceName", a.note,
+  a.late_minutes AS "lateMinutes", a.late_reason AS "lateReason", a.late_status AS "lateStatus", a.late_reviewed_at AS "lateReviewedAt"
   FROM attendance a JOIN employees e ON e.id = a.employee_id`;
+
+/**
+ * Ca làm kèm số phút: minutes = được tính công (giờ làm, ngày làm, duyệt đi trễ), actualMinutes = thực tế vào → ra;
+ * countedAs = loại thực tính (ca thường vào ngày nghỉ → tăng ca).
+ */
+async function loadShifts(db: Db, tenantId: string, where: string, params: unknown[]) {
+  const schedule = await settingsOf(db, tenantId);
+  const rows = (
+    await db.query<{ id: string; day: string; checkIn: Date; checkOut: Date | null; kind: ShiftKind; lateMinutes: number | null; lateReason: string | null; lateStatus: LateStatus | null }>(
+      `${ATTENDANCE_SELECT} WHERE ${where}`,
+      params,
+    )
+  ).rows;
+  return rows.map((r) => {
+    const w = shiftWork(r, schedule);
+    return {
+      ...r,
+      countedAs: w.kind,
+      offDay: w.offDay,
+      minutes: w.minutes,
+      actualMinutes: r.checkOut ? Math.round((r.checkOut.getTime() - r.checkIn.getTime()) / 60_000) : null,
+    };
+  });
+}
 
 /** Ca trong tháng (theo ngày vào ca, giờ Việt Nam). */
 const IN_MONTH = `a.check_in >= ($2::date::timestamp AT TIME ZONE '${TZ}') AND a.check_in < (($2::date + interval '1 month')::timestamp AT TIME ZONE '${TZ}')`;
@@ -254,7 +363,7 @@ portalPayrollRouter.get(
     const t = tenantOf(req);
     const rows = await withTenant(t, async (db) => {
       await requirePayroll(db, t);
-      return (await db.query(`${ATTENDANCE_SELECT} WHERE a.tenant_id = $1 AND ${IN_MONTH} ORDER BY a.check_in DESC`, [t, monthStart(month)])).rows;
+      return loadShifts(db, t, `a.tenant_id = $1 AND ${IN_MONTH} ORDER BY a.check_in DESC`, [t, monthStart(month)]);
     });
     res.json(rows);
   }),
@@ -265,10 +374,12 @@ const shiftInput = z
     employeeId: z.uuid(),
     checkIn: z.iso.datetime({ offset: true }),
     checkOut: z.iso.datetime({ offset: true }).nullish(),
+    kind: z.enum(['regular', 'overtime']).default('regular'),
     note: text(300),
   })
   .refine((b) => !b.checkOut || Date.parse(b.checkOut) > Date.parse(b.checkIn), { message: 'Giờ ra ca phải sau giờ vào ca', path: ['checkOut'] })
-  .refine((b) => !b.checkOut || Date.parse(b.checkOut) - Date.parse(b.checkIn) <= 24 * 3_600_000, { message: 'Một ca tối đa 24 giờ', path: ['checkOut'] });
+  .refine((b) => !b.checkOut || Date.parse(b.checkOut) - Date.parse(b.checkIn) <= 24 * 3_600_000, { message: 'Một ca tối đa 24 giờ', path: ['checkOut'] })
+  .refine((b) => b.kind !== 'overtime' || b.checkOut, { message: 'Ca tăng ca cần có giờ kết thúc', path: ['checkOut'] });
 
 async function ownEmployee(db: Db, tenantId: string, id: string) {
   const r = await db.query('SELECT 1 FROM employees WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
@@ -291,10 +402,10 @@ portalPayrollRouter.post(
       await ownEmployee(db, t, b.employeeId);
       await assertNotClosed(db, b.employeeId, b.checkIn);
       const r = await db.query<{ id: string }>(
-        "INSERT INTO attendance (tenant_id, employee_id, check_in, check_out, source, note) VALUES ($1, $2, $3, $4, 'manual', $5) RETURNING id",
-        [t, b.employeeId, b.checkIn, b.checkOut ?? null, b.note ?? null],
+        "INSERT INTO attendance (tenant_id, employee_id, check_in, check_out, kind, source, note) VALUES ($1, $2, $3, $4, $5, 'manual', $6) RETURNING id",
+        [t, b.employeeId, b.checkIn, b.checkOut ?? null, b.kind, b.note ?? null],
       );
-      return (await db.query(`${ATTENDANCE_SELECT} WHERE a.id = $1`, [r.rows[0]!.id])).rows[0];
+      return (await loadShifts(db, t, 'a.id = $1', [r.rows[0]!.id]))[0];
     }).catch(openShiftDup);
     res.status(201).json(row);
   }),
@@ -307,8 +418,8 @@ portalPayrollRouter.patch(
     const t = tenantOf(req);
     const row = await withTenant(t, async (db) => {
       await requirePayroll(db, t);
-      const cur = (await db.query<{ employee_id: string; check_in: Date; check_out: Date | null; note: string | null }>(
-        'SELECT employee_id, check_in, check_out, note FROM attendance WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+      const cur = (await db.query<{ employee_id: string; check_in: Date; check_out: Date | null; kind: ShiftKind; note: string | null }>(
+        'SELECT employee_id, check_in, check_out, kind, note FROM attendance WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
         [id, t],
       )).rows[0];
       if (!cur) throw notFound('Không tìm thấy ca làm');
@@ -316,13 +427,43 @@ portalPayrollRouter.patch(
         employeeId: cur.employee_id,
         checkIn: req.body?.checkIn ?? cur.check_in.toISOString(),
         checkOut: req.body && 'checkOut' in req.body ? req.body.checkOut : cur.check_out?.toISOString() ?? null,
+        kind: req.body?.kind ?? cur.kind,
         note: req.body && 'note' in req.body ? req.body.note : cur.note,
       });
       await assertNotClosed(db, cur.employee_id, cur.check_in);
       await assertNotClosed(db, cur.employee_id, b.checkIn);
-      await db.query('UPDATE attendance SET check_in = $2, check_out = $3, note = $4 WHERE id = $1', [id, b.checkIn, b.checkOut ?? null, b.note ?? null]);
-      return (await db.query(`${ATTENDANCE_SELECT} WHERE a.id = $1`, [id])).rows[0];
+      // Chủ shop sửa giờ vào ca → bỏ thông tin đi trễ (giờ mới do chủ shop xác nhận)
+      const moved = Date.parse(b.checkIn) !== cur.check_in.getTime();
+      await db.query(
+        `UPDATE attendance SET check_in = $2, check_out = $3, kind = $4, note = $5${moved ? ', late_minutes = NULL, late_reason = NULL, late_status = NULL, late_reviewed_at = NULL' : ''} WHERE id = $1`,
+        [id, b.checkIn, b.checkOut ?? null, b.kind, b.note ?? null],
+      );
+      return (await loadShifts(db, t, 'a.id = $1', [id]))[0];
     }).catch(openShiftDup);
+    res.json(row);
+  }),
+);
+
+portalPayrollRouter.post(
+  '/attendance/:id/late',
+  route(async (req, res) => {
+    const id = z.uuid().parse(req.params['id']);
+    const { approve } = z.object({ approve: z.boolean() }).parse(req.body);
+    const t = tenantOf(req);
+    const row = await withTenant(t, async (db) => {
+      await requirePayroll(db, t);
+      const cur = (
+        await db.query<{ employee_id: string; check_in: Date; late_status: LateStatus | null }>(
+          'SELECT employee_id, check_in, late_status FROM attendance WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
+          [id, t],
+        )
+      ).rows[0];
+      if (!cur) throw notFound('Không tìm thấy ca làm');
+      if (!cur.late_status || cur.late_status === 'excused') throw new HttpError(409, 'Ca này không có yêu cầu đi trễ cần duyệt');
+      await assertNotClosed(db, cur.employee_id, cur.check_in);
+      await db.query('UPDATE attendance SET late_status = $2, late_reviewed_at = now() WHERE id = $1', [id, approve ? 'approved' : 'rejected']);
+      return (await loadShifts(db, t, 'a.id = $1', [id]))[0];
+    });
     res.json(row);
   }),
 );
@@ -381,14 +522,17 @@ async function payrollFor(db: Db, tenantId: string, month: string, onlyIds?: str
       [tenantId, start],
     )
   ).rows.filter((e) => !onlyIds || onlyIds.includes(e.id));
+  const settings = await settingsOf(db, tenantId);
   const shifts = (
-    await db.query<{ employee_id: string; day: string; minutes: number | null }>(
-      `SELECT a.employee_id, (a.check_in AT TIME ZONE '${TZ}')::date::text AS day,
-              CASE WHEN a.check_out IS NULL THEN NULL ELSE round(extract(epoch FROM a.check_out - a.check_in) / 60)::int END AS minutes
+    await db.query<{ employee_id: string; day: string; check_in: Date; check_out: Date | null; kind: ShiftKind; late_minutes: number | null; late_status: LateStatus | null }>(
+      `SELECT a.employee_id, (a.check_in AT TIME ZONE '${TZ}')::date::text AS day, a.check_in, a.check_out, a.kind, a.late_minutes, a.late_status
        FROM attendance a WHERE a.tenant_id = $1 AND ${IN_MONTH}`,
       [tenantId, start],
     )
-  ).rows;
+  ).rows.map((s) => {
+    const w = shiftWork({ checkIn: s.check_in, checkOut: s.check_out, kind: s.kind, lateMinutes: s.late_minutes, lateStatus: s.late_status }, settings);
+    return { employee_id: s.employee_id, day: s.day, kind: w.kind, minutes: w.minutes };
+  });
   const adjs = (
     await db.query<{ id: string; employee_id: string; kind: 'bonus' | 'deduction' | 'advance'; amount: string; note: string | null; created_at: Date }>(
       'SELECT id, employee_id, kind, amount, note, created_at FROM payroll_adjustments WHERE tenant_id = $1 AND month = $2::date ORDER BY created_at',
@@ -411,8 +555,9 @@ async function payrollFor(db: Db, tenantId: string, month: string, onlyIds?: str
       slip?.data ??
       computePay(
         { payType: e.pay_type, baseSalary: Number(e.base_salary), rate: Number(e.rate), allowance: Number(e.allowance), standardDays: Number(e.standard_days) },
-        mine.filter((s) => s.minutes !== null).map((s) => ({ day: s.day, minutes: s.minutes! })),
+        mine.filter((s) => s.minutes !== null).map((s) => ({ day: s.day, minutes: s.minutes!, kind: s.kind })),
         { bonus: sum('bonus'), deduction: sum('deduction'), advance: sum('advance') },
+        { dayMinutes: workDayMinutes(settings.hours), percent: settings.otPercent },
       );
     return {
       employeeId: e.id,
@@ -563,6 +708,26 @@ const pinFails = new Map<string, { count: number; until: number }>();
 const MAX_PIN_FAILS = 5;
 const PIN_LOCK_MS = 5 * 60_000;
 
+/** Kiểm PIN chấm công của nhân viên đang làm (sai nhiều lần → khoá tạm). */
+async function checkPin(db: Db, tenantId: string, employeeId: string, pin: string): Promise<{ name: string }> {
+  const f = pinFails.get(employeeId);
+  if (f && f.count >= MAX_PIN_FAILS && f.until > Date.now()) throw new HttpError(429, 'Nhập sai PIN quá nhiều lần — thử lại sau 5 phút');
+  const e = (
+    await db.query<{ name: string; pin_hash: string | null }>('SELECT name, pin_hash FROM employees WHERE id = $1 AND tenant_id = $2 AND is_active', [employeeId, tenantId])
+  ).rows[0];
+  if (!e) throw notFound('Không tìm thấy nhân viên');
+  if (!e.pin_hash) throw new HttpError(409, 'Nhân viên chưa có PIN — chủ shop đặt PIN ở Cổng chủ cửa hàng');
+  if (!(await verifyPassword(pin, e.pin_hash))) {
+    const cur = f && f.until > Date.now() ? f.count : 0;
+    pinFails.set(employeeId, { count: cur + 1, until: Date.now() + PIN_LOCK_MS });
+    throw new HttpError(401, 'PIN không đúng');
+  }
+  pinFails.delete(employeeId);
+  return { name: e.name };
+}
+
+const pinInput = z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số');
+
 async function posClaims(req: Request) {
   const header = req.headers.authorization ?? '';
   return authPos(header.startsWith('Bearer ') ? header.slice(7) : '', req.headers['x-device-id']);
@@ -574,14 +739,16 @@ posAttendanceRouter.get(
     const c = await posClaims(req);
     const rows = await withTenant(c.tenant.id, async (db) => {
       await requirePayroll(db, c.tenant.id);
-      return (
-        await db.query(
-          `SELECT e.id, e.name, e.position, (e.pin_hash IS NOT NULL) AS "hasPin", a.check_in AS "openSince"
-           FROM employees e LEFT JOIN attendance a ON a.employee_id = e.id AND a.check_out IS NULL
-           WHERE e.tenant_id = $1 AND e.is_active ORDER BY e.name`,
-          [c.tenant.id],
-        )
-      ).rows;
+      // Vào ca lúc này có bị tính trễ không (quá số phút cho phép → máy hỏi lý do)
+      const s = await settingsOf(db, c.tenant.id);
+      const late = lateMinutesAt(new Date(), s);
+      const list = await db.query<{ openSince: Date | null }>(
+        `SELECT e.id, e.name, e.position, (e.pin_hash IS NOT NULL) AS "hasPin", a.check_in AS "openSince"
+         FROM employees e LEFT JOIN attendance a ON a.employee_id = e.id AND a.check_out IS NULL
+         WHERE e.tenant_id = $1 AND e.is_active ORDER BY e.name`,
+        [c.tenant.id],
+      );
+      return list.rows.map((e) => ({ ...e, lateMinutes: !e.openSince && late > s.lateGraceMinutes ? late : null }));
     });
     res.json(rows);
   }),
@@ -591,25 +758,17 @@ posAttendanceRouter.post(
   '/attendance/punch',
   route(async (req, res) => {
     const c = await posClaims(req);
-    const b = z.object({ employeeId: z.uuid(), pin: z.string().regex(/^\d{4,6}$/, 'PIN gồm 4–6 chữ số'), deviceName: z.string().trim().max(60).optional() }).parse(req.body);
-    const f = pinFails.get(b.employeeId);
-    if (f && f.count >= MAX_PIN_FAILS && f.until > Date.now()) throw new HttpError(429, 'Nhập sai PIN quá nhiều lần — thử lại sau 5 phút');
+    const b = z
+      .object({
+        employeeId: z.uuid(),
+        pin: pinInput,
+        deviceName: z.string().trim().max(60).optional(),
+        lateReason: z.string().trim().max(300).optional(),
+      })
+      .parse(req.body);
     const out = await withTenant(c.tenant.id, async (db) => {
       await requirePayroll(db, c.tenant.id);
-      const e = (
-        await db.query<{ name: string; pin_hash: string | null }>('SELECT name, pin_hash FROM employees WHERE id = $1 AND tenant_id = $2 AND is_active', [
-          b.employeeId,
-          c.tenant.id,
-        ])
-      ).rows[0];
-      if (!e) throw notFound('Không tìm thấy nhân viên');
-      if (!e.pin_hash) throw new HttpError(409, 'Nhân viên chưa có PIN — chủ shop đặt PIN ở Cổng chủ cửa hàng');
-      if (!(await verifyPassword(b.pin, e.pin_hash))) {
-        const cur = f && f.until > Date.now() ? f.count : 0;
-        pinFails.set(b.employeeId, { count: cur + 1, until: Date.now() + PIN_LOCK_MS });
-        throw new HttpError(401, 'PIN không đúng');
-      }
-      pinFails.delete(b.employeeId);
+      const e = await checkPin(db, c.tenant.id, b.employeeId, b.pin);
       const open = (await db.query<{ id: string; check_in: Date }>('SELECT id, check_in FROM attendance WHERE employee_id = $1 AND check_out IS NULL FOR UPDATE', [b.employeeId])).rows[0];
       if (open) {
         // Quên ra ca > 24 giờ: đóng ca ở mốc 24 giờ, rồi mở ca mới
@@ -617,15 +776,48 @@ posAttendanceRouter.post(
         await db.query(`UPDATE attendance SET check_out = ${tooLong ? "check_in + interval '24 hours'" : 'now()'}${tooLong ? ", note = coalesce(note || ' · ', '') || 'Quên ra ca — tự đóng sau 24 giờ'" : ''} WHERE id = $1`, [open.id]);
         if (!tooLong) {
           const r = (await db.query<{ minutes: number }>('SELECT round(extract(epoch FROM check_out - check_in) / 60)::int AS minutes FROM attendance WHERE id = $1', [open.id])).rows[0]!;
-          return { action: 'out' as const, name: e.name, at: new Date().toISOString(), minutes: r.minutes };
+          return { action: 'out' as const, name: e.name, at: new Date().toISOString(), minutes: r.minutes, lateMinutes: null, lateStatus: null };
         }
       }
-      await db.query("INSERT INTO attendance (tenant_id, employee_id, check_in, source, device_name) VALUES ($1, $2, now(), 'pos', $3)", [
-        c.tenant.id,
-        b.employeeId,
-        b.deviceName ?? null,
-      ]);
-      return { action: 'in' as const, name: e.name, at: new Date().toISOString(), minutes: 0 };
+      // Đi trễ: trong số phút cho phép → tính đúng giờ; quá → bắt buộc lý do, chờ chủ shop duyệt
+      const s = await settingsOf(db, c.tenant.id);
+      const late = lateMinutesAt(new Date(), s);
+      const lateStatus: LateStatus | null = late <= 0 ? null : late <= s.lateGraceMinutes ? 'excused' : 'pending';
+      if (lateStatus === 'pending' && !b.lateReason) throw new HttpError(400, `Vào ca trễ ${late} phút — nhập lý do đi trễ để chủ shop duyệt`);
+      await db.query(
+        `INSERT INTO attendance (tenant_id, employee_id, check_in, source, device_name, late_minutes, late_reason, late_status)
+         VALUES ($1, $2, now(), 'pos', $3, $4, $5, $6)`,
+        [c.tenant.id, b.employeeId, b.deviceName ?? null, late > 0 ? late : null, lateStatus === 'pending' ? b.lateReason : null, lateStatus],
+      );
+      return { action: 'in' as const, name: e.name, at: new Date().toISOString(), minutes: 0, lateMinutes: late > 0 ? late : null, lateStatus };
+    });
+    res.json(out);
+  }),
+);
+
+posAttendanceRouter.post(
+  '/attendance/mine',
+  route(async (req, res) => {
+    const c = await posClaims(req);
+    const b = z.object({ employeeId: z.uuid(), pin: pinInput }).parse(req.body);
+    const out = await withTenant(c.tenant.id, async (db) => {
+      await requirePayroll(db, c.tenant.id);
+      const e = await checkPin(db, c.tenant.id, b.employeeId, b.pin);
+      const shifts = await loadShifts(db, c.tenant.id, "a.employee_id = $1 AND a.check_in >= now() - interval '35 days' ORDER BY a.check_in DESC", [b.employeeId]);
+      return {
+        name: e.name,
+        shifts: shifts.map((x) => ({
+          id: x.id,
+          day: x.day,
+          checkIn: x.checkIn,
+          checkOut: x.checkOut,
+          kind: x.countedAs,
+          minutes: x.minutes,
+          lateMinutes: x.lateMinutes,
+          lateReason: x.lateReason,
+          lateStatus: x.lateStatus,
+        })),
+      };
     });
     res.json(out);
   }),
