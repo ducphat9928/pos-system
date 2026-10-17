@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Boxes, LayoutGrid, List, Search } from 'lucide-react';
-import { Badge, EmptyState, Input, Segmented, Select, TableWrap } from '@pos/ui';
+import { Badge, EmptyState, Input, Pager, Segmented, Select, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { DEVICE_TYPE, SUPPLY_TYPES, type DeviceModel, type DeviceType } from '@/lib/types';
-import { Pager, savePageSize } from '../../Pagination';
+import { PAGE_SIZES } from '@/lib/page-size';
+import { savePageSize } from '../../Pagination';
 import { StockDevicesButton } from '../DeviceControls';
 import { EditModelButton, ModelThumb, StockSupplyButton } from './ModelControls';
 
@@ -223,6 +224,7 @@ export function CatalogView({ models, pageSize }: { models: DeviceModel[]; pageS
         page={cur}
         size={size}
         total={shown.length}
+        sizes={PAGE_SIZES}
         onPage={setPage}
         onSize={(n) => {
           savePageSize(n);

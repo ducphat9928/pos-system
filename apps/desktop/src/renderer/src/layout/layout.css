@@ -1,6 +1,7 @@
 .shell {
   display: flex;
   height: 100%;
+  overflow: hidden;
 }
 .shell__main {
   display: flex;
@@ -16,6 +17,7 @@
 .page {
   padding: 24px 28px;
   max-width: 1400px;
+  margin: 0 auto;
 }
 
 .sidebar {
@@ -23,6 +25,8 @@
   flex-direction: column;
   width: 220px;
   flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
   padding: 16px 12px;
   background: var(--sidebar);
   color: var(--sidebar-text);
@@ -48,9 +52,19 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Nhiều mục hơn chiều cao cửa sổ (laptop thu phóng 125–150%) → chỉ menu cuộn, chân thanh bên luôn thấy */
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.sidebar__nav::-webkit-scrollbar {
+  display: none;
 }
 .sidebar__item {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
   height: 42px;
@@ -104,7 +118,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: auto;
+  flex-shrink: 0;
+  margin-top: 8px;
   padding-top: 12px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
@@ -164,5 +179,30 @@
   }
   .page {
     padding: 20px;
+  }
+}
+
+/* Cửa sổ thấp (laptop 768–900px, thu phóng 125–150%): thu gọn thanh bên & lề trang cho vừa một màn hình. */
+@media (max-height: 820px) {
+  .sidebar {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+  .sidebar__brand {
+    padding-bottom: 12px;
+  }
+  .sidebar__item {
+    height: 36px;
+  }
+  .sidebar__footer {
+    padding-top: 8px;
+  }
+  .sidebar__user {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .page {
+    padding-top: 18px;
+    padding-bottom: 18px;
   }
 }

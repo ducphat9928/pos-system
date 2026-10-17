@@ -4,7 +4,7 @@ import type { Category, Product } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
-import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Row, Select, TableWrap } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Pager, Row, Select, TableWrap, usePagination } from '@pos/ui';
 import { CatalogSetupModal } from './CatalogSetupModal';
 import { ProductFormModal } from './ProductFormModal';
 import { expiryBadge, formatExpiry, StockModal } from './StockModal';
@@ -79,6 +79,8 @@ export function ProductsPage() {
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name;
   const lowStock = products.filter((p) => p.isActive && !p.isService && p.stockQty <= p.minStockQty).length;
   const filtered = search !== '' || categoryId !== '';
+
+  const { pageItems, pagerProps } = usePagination(products, `${debouncedSearch}|${categoryId}`);
 
   const openStock = (id: string) => void window.pos.products.get(id).then((p) => p && setStockFor(p));
 
@@ -173,7 +175,7 @@ export function ProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => {
+              {pageItems.map((p) => {
                 const low = !p.isService && p.stockQty <= p.minStockQty;
                 return (
                   <tr
@@ -248,6 +250,7 @@ export function ProductsPage() {
           </table>
         )}
       </TableWrap>
+      <Pager {...pagerProps} />
 
       {editing && (
         <ProductFormModal

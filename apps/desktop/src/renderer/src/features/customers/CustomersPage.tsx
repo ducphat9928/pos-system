@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, Search, Settings2, UserPlus, Users } from 'lucide-react';
 import type { MemberQuery, MemberSummary } from '@shared/ipc';
 import { formatMemberCode } from '@shared/loyalty';
-import { Alert, Badge, Button, EmptyState, Field, Input, Kbd, Modal, PageHeader, PhoneInput, Row, Select, Stack, TableWrap, formatVnd, useDebouncedValue, useHotkeys } from '@pos/ui';
+import { Alert, Badge, Button, EmptyState, Field, Input, Kbd, Modal, PageHeader, Pager, PhoneInput, Row, Select, Stack, TableWrap, formatVnd, useDebouncedValue, useHotkeys, usePagination } from '@pos/ui';
 import { useIsOwner } from '../../hooks/useLicense';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime } from '../../lib/format';
@@ -31,6 +31,7 @@ export function CustomersPage({ active }: { active: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const q = useDebouncedValue(search.trim());
+  const { pageItems, pagerProps } = usePagination(list, `${q}|${sort}`);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -127,7 +128,7 @@ export function CustomersPage({ active }: { active: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {list.map((m) => (
+              {pageItems.map((m) => (
                 <tr key={m.customer.id} className="is-clickable" onClick={() => setOpenId(m.customer.id)} title="Bấm để xem thẻ, điểm">
                   <td>
                     <div style={{ fontWeight: 500 }}>{m.customer.name}</div>
@@ -150,6 +151,7 @@ export function CustomersPage({ active }: { active: boolean }) {
           </table>
         )}
       </TableWrap>
+      <Pager {...pagerProps} />
 
       {openId && <MemberModal customerId={openId} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
       {creating && (
