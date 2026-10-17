@@ -12,6 +12,10 @@ on:
       - '**/*.md'
   workflow_dispatch:
 
+# Token của workflow chỉ cần đọc mã
+permissions:
+  contents: read
+
 # Hai lần merge sát nhau → chạy lần lượt, không huỷ lần đang build dở
 concurrency:
   group: deploy-vps
