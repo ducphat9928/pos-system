@@ -3,10 +3,10 @@
 import { useEffect, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
-import { Input, Tabs, useDebouncedValue } from '@pos/ui';
+import { Input, Select, useDebouncedValue } from '@pos/ui';
 import { LEAD_STATUS, type LeadStatus } from '@/lib/types';
 
-/** Tab trạng thái + ô tìm, ghi vào URL (?status=&search=) để trang server tải lại. */
+/** Chọn trạng thái + ô tìm, ghi vào URL (?status=&search=) để trang server tải lại. */
 export function LeadFilters({ status, search, counts }: { status: LeadStatus | ''; search: string; counts: Partial<Record<LeadStatus, number>> }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -30,17 +30,19 @@ export function LeadFilters({ status, search, counts }: { status: LeadStatus | '
   }, [debounced]);
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <Tabs<LeadStatus | 'all'>
-        value={status || 'all'}
-        onChange={(s) => go({ status: s === 'all' ? '' : s })}
-        items={[
-          { id: 'all', label: 'Tất cả', count: total },
-          ...(Object.keys(LEAD_STATUS) as LeadStatus[]).map((k) => ({ id: k, label: LEAD_STATUS[k].label, count: counts[k] ?? 0 })),
-        ]}
-      />
-      <div style={{ maxWidth: 420 }}>
+    <div className="toolbar">
+      <div style={{ flex: 1, maxWidth: 420 }}>
         <Input icon={Search} placeholder="Tìm tên, SĐT, cửa hàng, địa chỉ…" value={text} onChange={(e) => setText(e.target.value)} />
+      </div>
+      <div style={{ width: 220 }}>
+        <Select value={status} onChange={(e) => go({ status: e.target.value })} aria-label="Trạng thái">
+          <option value="">Mọi trạng thái ({total})</option>
+          {(Object.keys(LEAD_STATUS) as LeadStatus[]).map((k) => (
+            <option key={k} value={k}>
+              {LEAD_STATUS[k].label} ({counts[k] ?? 0})
+            </option>
+          ))}
+        </Select>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { formatVnd } from '@pos/ui/utils';
 import { backend } from '@/lib/backend';
 import { CYCLE_LABEL, TENANT_STATUS, type Overview, type TenantStatus } from '@/lib/types';
 import { ClickableRow } from '../tenants/ClickableRow';
+import { OverviewTabs, type OverviewTab } from './OverviewTabs';
 import { StorageCard, type StorageReport } from './StorageCard';
 
 export const metadata: Metadata = { title: 'Tổng quan' };
@@ -28,7 +29,8 @@ function changeHint(now: number, before: number): string {
   return `Tháng trước ${formatVnd(before)}đ (${pct >= 0 ? '+' : ''}${pct}%)`;
 }
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab: tabParam } = await searchParams;
   const [o, storage] = await Promise.all([
     backend<Overview>('/admin/overview'),
     // Dung lượng lỗi (vd quét bảng quá lâu) không được làm hỏng trang Tổng quan
@@ -40,8 +42,15 @@ export default async function OverviewPage() {
     o.alerts.repairOverdue > 0 && { href: '/admin/devices?status=repairing', text: `${o.alerts.repairOverdue} máy bảo hành quá 7 ngày chưa trả` },
     o.alerts.warrantySoon > 0 && { href: '/admin/devices', text: `${o.alerts.warrantySoon} máy hết bảo hành trong 30 ngày` },
     o.openInvoices.overdue > 0 && { href: '/admin/invoices?status=open', text: `${o.openInvoices.overdue} hoá đơn đã quá hạn thanh toán` },
-    ...(storage?.warnings ?? []).map((text) => ({ href: '/admin/overview#dung-luong', text })),
+    ...(storage?.warnings ?? []).map((text) => ({ href: '/admin/overview?tab=storage', text })),
   ].filter((a): a is { href: string; text: string } => !!a);
+  // Chia phần dưới thành tab để trang không cuộn quá dài
+  const tabs: { id: OverviewTab; label: string; count?: number }[] = [
+    { id: 'expiring', label: 'Sắp hết hạn', count: o.expiring.length },
+    { id: 'statuses', label: 'Theo trạng thái' },
+    ...(storage ? [{ id: 'storage' as const, label: 'Dung lượng' }] : []),
+  ];
+  const tab = tabs.find((t) => t.id === tabParam)?.id ?? 'expiring';
 
   return (
     <div className="page stack" style={{ gap: 20 }}>
@@ -82,77 +91,79 @@ export default async function OverviewPage() {
         </Alert>
       )}
 
-      <Card title="Sắp hết hạn & vừa quá hạn" description="Gói hết hạn trong 7 ngày tới hoặc đã quá hạn không quá 8 ngày — nên gọi nhắc gia hạn">
-        <TableWrap>
-          {o.expiring.length === 0 ? (
-            <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
-              Không có shop nào sắp hết hạn trong 7 ngày tới.
-            </p>
-          ) : (
-            <table className="ui-table">
-              <thead>
-                <tr>
-                  <th>Cửa hàng</th>
-                  <th>Gói</th>
-                  <th>Hết hạn</th>
-                  <th>Trạng thái</th>
-                  <th>Hoá đơn gia hạn</th>
-                </tr>
-              </thead>
-              <tbody>
-                {o.expiring.map((e) => {
-                  const left = daysLeftLabel(e.periodEnd);
-                  return (
-                    <ClickableRow key={e.tenantId} href={`/admin/tenants/${e.tenantId}`}>
-                      <td>
-                        <Link href={`/admin/tenants/${e.tenantId}`} className="row-link" style={{ fontWeight: 600 }}>
-                          {e.name}
-                        </Link>
-                        <div className="cell-sub mono">
-                          {e.code}
-                          {e.phone ? ` · ${e.phone}` : ''}
-                        </div>
-                      </td>
-                      <td>
-                        {e.planName}
-                        <div className="cell-sub">
-                          {e.subscriptionStatus === 'trial' ? 'Dùng thử' : `${CYCLE_LABEL[e.billingCycle]} · ${formatVnd(e.price)}đ`}
-                        </div>
-                      </td>
-                      <td className="nowrap">
-                        {date.format(new Date(e.periodEnd))}
-                        <div className={left.tone === 'neutral' ? 'cell-sub' : `cell-sub text-${left.tone}`}>{left.text}</div>
-                      </td>
-                      <td>
-                        <Badge tone={TENANT_STATUS[e.tenantStatus].tone}>{TENANT_STATUS[e.tenantStatus].label}</Badge>
-                      </td>
-                      <td>{e.hasOpenInvoice ? <Badge tone="primary">Đã tạo, chờ thu</Badge> : <span className="muted">Chưa có</span>}</td>
-                    </ClickableRow>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </TableWrap>
-      </Card>
+      <OverviewTabs value={tab} items={tabs} />
 
-      <Card title="Cửa hàng theo trạng thái">
-        <div className="overview-statuses">
-          {STATUS_ORDER.filter((s) => o.tenantsByStatus[s]).map((s) => (
-            <Link key={s} href={`/admin/tenants?status=${s}`} className="overview-status">
-              <Badge tone={TENANT_STATUS[s].tone}>{TENANT_STATUS[s].label}</Badge>
-              <b>{o.tenantsByStatus[s]}</b>
-            </Link>
-          ))}
-          {Object.keys(o.tenantsByStatus).length === 0 && <span className="muted">Chưa có cửa hàng nào.</span>}
-        </div>
-      </Card>
-
-      {storage && (
-        <div id="dung-luong">
-          <StorageCard s={storage} />
-        </div>
+      {tab === 'expiring' && (
+        <Card title="Sắp hết hạn & vừa quá hạn" description="Gói hết hạn trong 7 ngày tới hoặc đã quá hạn không quá 8 ngày — nên gọi nhắc gia hạn">
+          <TableWrap>
+            {o.expiring.length === 0 ? (
+              <p className="muted" style={{ padding: 24, textAlign: 'center' }}>
+                Không có shop nào sắp hết hạn trong 7 ngày tới.
+              </p>
+            ) : (
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>Cửa hàng</th>
+                    <th>Gói</th>
+                    <th>Hết hạn</th>
+                    <th>Trạng thái</th>
+                    <th>Hoá đơn gia hạn</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {o.expiring.map((e) => {
+                    const left = daysLeftLabel(e.periodEnd);
+                    return (
+                      <ClickableRow key={e.tenantId} href={`/admin/tenants/${e.tenantId}`}>
+                        <td>
+                          <Link href={`/admin/tenants/${e.tenantId}`} className="row-link" style={{ fontWeight: 600 }}>
+                            {e.name}
+                          </Link>
+                          <div className="cell-sub mono">
+                            {e.code}
+                            {e.phone ? ` · ${e.phone}` : ''}
+                          </div>
+                        </td>
+                        <td>
+                          {e.planName}
+                          <div className="cell-sub">
+                            {e.subscriptionStatus === 'trial' ? 'Dùng thử' : `${CYCLE_LABEL[e.billingCycle]} · ${formatVnd(e.price)}đ`}
+                          </div>
+                        </td>
+                        <td className="nowrap">
+                          {date.format(new Date(e.periodEnd))}
+                          <div className={left.tone === 'neutral' ? 'cell-sub' : `cell-sub text-${left.tone}`}>{left.text}</div>
+                        </td>
+                        <td>
+                          <Badge tone={TENANT_STATUS[e.tenantStatus].tone}>{TENANT_STATUS[e.tenantStatus].label}</Badge>
+                        </td>
+                        <td>{e.hasOpenInvoice ? <Badge tone="primary">Đã tạo, chờ thu</Badge> : <span className="muted">Chưa có</span>}</td>
+                      </ClickableRow>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </TableWrap>
+        </Card>
       )}
+
+      {tab === 'statuses' && (
+        <Card title="Cửa hàng theo trạng thái">
+          <div className="overview-statuses">
+            {STATUS_ORDER.filter((s) => o.tenantsByStatus[s]).map((s) => (
+              <Link key={s} href={`/admin/tenants?status=${s}`} className="overview-status">
+                <Badge tone={TENANT_STATUS[s].tone}>{TENANT_STATUS[s].label}</Badge>
+                <b>{o.tenantsByStatus[s]}</b>
+              </Link>
+            ))}
+            {Object.keys(o.tenantsByStatus).length === 0 && <span className="muted">Chưa có cửa hàng nào.</span>}
+          </div>
+        </Card>
+      )}
+
+      {tab === 'storage' && storage && <StorageCard s={storage} />}
     </div>
   );
 }
