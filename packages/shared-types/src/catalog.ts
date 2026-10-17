@@ -56,7 +56,8 @@ export interface ProductBatch extends SyncMeta {
   receivedAt: ISODateString;
 }
 
-export type SerialStatus = 'in_stock' | 'sold' | 'warranty' | 'returned' | 'defective';
+/** lost = kiểm kho không thấy (ra khỏi tồn); tìm lại được thì về in_stock. */
+export type SerialStatus = 'in_stock' | 'sold' | 'warranty' | 'returned' | 'defective' | 'lost';
 
 export interface ProductSerial extends SyncMeta {
   productId: ID;
@@ -70,6 +71,9 @@ export interface ProductSerial extends SyncMeta {
 
 export type StockMovementType = 'purchase' | 'sale' | 'return' | 'adjustment' | 'warranty_out' | 'warranty_in';
 
+/** Lý do phiếu điều chỉnh kho (kiểm kho): đếm lại cho khớp, hư hỏng, mất / thất thoát, hết hạn huỷ, khác. */
+export type StockAdjustReason = 'count' | 'damaged' | 'lost' | 'expired' | 'other';
+
 export interface StockMovement extends SyncMeta {
   productId: ID;
   serialId: ID | null;
@@ -82,4 +86,6 @@ export interface StockMovement extends SyncMeta {
   /** Đơn hàng / phiếu nhập / phiếu bảo hành liên quan. */
   refId: ID | null;
   note: string | null;
+  /** Chỉ có ở phiếu điều chỉnh tạo từ Kiểm kho; phiếu cũ / loại khác là null. */
+  reason: StockAdjustReason | null;
 }

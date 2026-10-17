@@ -476,6 +476,10 @@ button.m-list__row {
   align-items: flex-end;
   flex: none;
 }
+.m-list__actions {
+  display: flex;
+  gap: 6px;
+}
 .m-detail {
   display: flex;
   flex-direction: column;

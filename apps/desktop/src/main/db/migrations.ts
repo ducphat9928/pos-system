@@ -355,4 +355,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE orders ADD COLUMN voucher_discount INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX orders_voucher_idx ON orders(voucher_id) WHERE voucher_id IS NOT NULL;
   `,
+
+  // Kiểm kho: lý do của phiếu điều chỉnh (count / damaged / lost / expired / other) — báo cáo hao hụt theo lý do
+  `
+  ALTER TABLE stock_movements ADD COLUMN reason TEXT;
+  `,
 ];

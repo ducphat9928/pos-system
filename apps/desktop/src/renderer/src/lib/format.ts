@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentMethod, SerialStatus, StockMovementType } from '@pos/shared-types';
+import type { OrderStatus, PaymentMethod, SerialStatus, StockAdjustReason, StockMovementType } from '@pos/shared-types';
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   draft: 'Đang phục vụ',
@@ -43,4 +43,14 @@ export const SERIAL_STATUS_LABEL: Record<SerialStatus, string> = {
   warranty: 'Đang bảo hành',
   returned: 'Khách trả',
   defective: 'Lỗi',
+  lost: 'Thất lạc',
+};
+
+/** Lý do phiếu điều chỉnh (Kiểm kho). */
+export const ADJUST_REASON_LABEL: Record<StockAdjustReason, string> = {
+  count: 'Kiểm kê — đếm lại cho khớp',
+  damaged: 'Hư hỏng',
+  lost: 'Mất / thất thoát',
+  expired: 'Hết hạn — huỷ',
+  other: 'Khác',
 };

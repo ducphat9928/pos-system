@@ -15,6 +15,7 @@ import { dayReport, salesReport } from '../../../desktop/src/main/repos/reports'
 import { createReturn, listReturns, returnableItems } from '../../../desktop/src/main/repos/returns';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from '../../../desktop/src/main/repos/products';
 import { receiveStock } from '../../../desktop/src/main/repos/receiving';
+import { countStock } from '../../../desktop/src/main/repos/stock-count';
 import { findSerial, listLowStock, listSerials, listStockHistory } from '../../../desktop/src/main/repos/stock';
 import { ensureDefaultStaff } from '../../../desktop/src/main/repos/staff';
 import {
@@ -71,6 +72,7 @@ const handlers: Handlers = {
   },
   stock: {
     receive: receiveStock,
+    count: countStock,
     listSerials,
     findSerial,
     history: listStockHistory,

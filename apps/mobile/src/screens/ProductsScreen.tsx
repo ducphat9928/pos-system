@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PackagePlus, Plus, Search, X } from 'lucide-react';
+import { ClipboardCheck, PackagePlus, Plus, Search, X } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import { Badge, formatVnd, Input, useDebouncedValue } from '@pos/ui';
 import { ProductFormModal } from '../../../desktop/src/renderer/src/features/products/ProductFormModal';
+import { StockCountModal } from '../../../desktop/src/renderer/src/features/products/StockCountModal';
 import { StockModal } from '../../../desktop/src/renderer/src/features/products/StockModal';
 import { pos } from '../api';
 import { Thumb } from '../components/Thumb';
@@ -19,6 +20,7 @@ export function ProductsScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [stockOf, setStockOf] = useState<Product | null>(null);
+  const [countOf, setCountOf] = useState<Product | null>(null);
 
   const load = useCallback(() => {
     void pos.products.list({ search: query || undefined, includeInactive: true }).then((r) => {
@@ -77,9 +79,14 @@ export function ProductsScreen() {
                   <Badge>Ngừng bán</Badge>
                 ) : (
                   !p.isService && (
-                    <button type="button" className="m-chip m-chip--sm" onClick={() => setStockOf(p)}>
-                      <PackagePlus size={14} /> Nhập kho
-                    </button>
+                    <span className="m-list__actions">
+                      <button type="button" className="m-chip m-chip--sm" onClick={() => setStockOf(p)}>
+                        <PackagePlus size={14} /> Nhập kho
+                      </button>
+                      <button type="button" className="m-chip m-chip--sm" onClick={() => setCountOf(p)}>
+                        <ClipboardCheck size={14} /> Kiểm kho
+                      </button>
+                    </span>
                   )
                 )}
               </div>
@@ -106,6 +113,7 @@ export function ProductsScreen() {
         />
       )}
       {stockOf && <StockModal product={stockOf} onClose={() => setStockOf(null)} onChanged={load} />}
+      {countOf && <StockCountModal product={countOf} onClose={() => setCountOf(null)} onChanged={load} />}
     </div>
   );
 }

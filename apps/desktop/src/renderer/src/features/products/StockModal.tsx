@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, PackagePlus } from 'lucide-react';
 import type { Product, ProductSerial, SerialStatus, StockMovement } from '@pos/shared-types';
 import type { BatchStock } from '@shared/ipc';
-import { formatDateTime, MOVEMENT_LABEL, SERIAL_STATUS_LABEL } from '../../lib/format';
+import { ADJUST_REASON_LABEL, formatDateTime, MOVEMENT_LABEL, SERIAL_STATUS_LABEL } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
 import {
   Alert,
@@ -56,6 +56,7 @@ const SERIAL_TONE: Record<SerialStatus, Tone> = {
   warranty: 'warning',
   returned: 'primary',
   defective: 'danger',
+  lost: 'danger',
 };
 
 /** Tách danh sách serial dán/quét vào: mỗi dòng, dấu phẩy hoặc dấu chấm phẩy là một serial. */
@@ -320,7 +321,7 @@ export function StockModal({ product: initial, onClose, onChanged }: Props) {
                           {m.qtyChange > 0 ? `+${m.qtyChange}` : m.qtyChange}
                         </td>
                         <td className="num">{formatVnd(m.unitCost)}</td>
-                        <td className="muted">{m.note}</td>
+                        <td className="muted">{[m.reason && ADJUST_REASON_LABEL[m.reason], m.note].filter(Boolean).join(' · ')}</td>
                       </tr>
                     ))}
                   </tbody>

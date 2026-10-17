@@ -79,6 +79,7 @@ import { getSyncStatus, syncNow } from './sync';
 import { getPrinterSettings, listPrinters, printMemberCard, printOrder, printTest, printVouchers, updatePrinterSettings } from './printing';
 import { createProduct, getProduct, listProducts, removeProduct, updateProduct } from './repos/products';
 import { receiveStock } from './repos/receiving';
+import { countStock } from './repos/stock-count';
 import { findSerial, listLowStock, listSerials, listStockHistory } from './repos/stock';
 
 /** Bỏ Promise ở kiểu trả về: hàm main chạy đồng bộ (node:sqlite là sync). */
@@ -116,6 +117,7 @@ export function registerIpc(dbPath: string): void {
     },
     stock: {
       receive: receiveStock,
+      count: countStock,
       listSerials,
       findSerial,
       history: listStockHistory,
