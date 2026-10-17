@@ -11,8 +11,9 @@ export function Thumb({ image, service, size = 44 }: { image: string | null; ser
   const src = image && NAME_RE.test(image) && !broken ? imageSrc(image) : null;
   const Icon = service ? Sparkles : Package;
   return (
-    <span className="m-thumb" style={{ width: size, height: size }}>
-      {src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : <Icon size={size * 0.45} />}
+    // Lưới bán hàng đặt --tile-thumb theo bề rộng màn hình (mobile.css); nơi khác dùng size
+    <span className="m-thumb" style={{ width: `var(--tile-thumb, ${size}px)`, height: `var(--tile-thumb, ${size}px)` }}>
+      {src ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : <Icon size="45%" />}
     </span>
   );
 }
