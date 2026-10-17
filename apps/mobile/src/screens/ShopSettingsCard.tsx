@@ -93,7 +93,7 @@ export function ShopSettingsCard({ settings, onSaved }: { settings: ShopSettings
             ]}
           />
         </Field>
-        <Button loading={busy} onClick={() => void save()}>
+        <Button variant="primary" loading={busy} onClick={() => void save()}>
           Lưu
         </Button>
       </Stack>
