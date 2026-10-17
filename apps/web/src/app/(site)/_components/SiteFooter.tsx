@@ -15,8 +15,11 @@ export function SiteFooter({ support }: { support: SupportInfo }) {
       <section id="lien-he" className="site-cta">
         <div className="site-container site-cta__inner">
           <div>
-            <h2>Dùng thử 7 ngày miễn phí</h2>
-            <p>Để lại số điện thoại — chúng tôi gọi lại gửi mã kích hoạt, kỹ thuật cài từ xa cho bạn trong 10 phút. Cần báo giá thiết bị cũng điền ở đây. Không cần thẻ, không ràng buộc.</p>
+            <h2>Thử 7 ngày. Không hợp thì thôi.</h2>
+            <p>
+              Để lại số điện thoại, chúng tôi gửi mã kích hoạt và cài từ xa cho bạn trong 10 phút. Không cần thẻ ngân hàng, không ký hợp đồng. Hết 7 ngày
+              mà chưa muốn dùng tiếp thì bạn không phải làm gì cả, cũng không có khoản nào tự trừ. Cần báo giá máy in, máy POS cũng điền luôn ở đây.
+            </p>
             <div className="site-cta__actions">
             {zalo && (
               <a className="site-btn site-btn--white site-btn--lg" href={zalo} target="_blank" rel="noreferrer">
