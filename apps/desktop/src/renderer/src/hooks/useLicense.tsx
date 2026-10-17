@@ -87,7 +87,10 @@ export function useIsOwner(): boolean {
 /** Tính năng theo gói; chưa có license thì tất cả tắt. */
 export function useFeature(key: keyof PlanFeatures): boolean {
   const { license } = useLicense();
-  return license?.status === 'active' && license.claims.features[key];
+  if (license?.status !== 'active' || !license.claims.features[key]) return false;
+  // Gói F&B có in bếp, nhưng loại hình không có bếp (nail / spa) thì ẩn hết phần gửi bếp
+  if (key === 'kitchenPrint') return shopTypePreset(license.claims.tenant.shopType).kitchen;
+  return true;
 }
 
 /** Cách hiển thị theo loại hình cửa hàng (Admin chọn) — màn mở đầu, gọi "Bàn" hay "Ghế". Chưa có license = mặc định. */
