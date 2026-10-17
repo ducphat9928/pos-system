@@ -1540,6 +1540,18 @@
     height: 56px;
     font-size: 17px;
   }
+  /* Điện thoại: nút chính full ngang, link phụ căn giữa bên dưới */
+  .site-hero__actions {
+    gap: 16px;
+  }
+  .site-hero__actions .site-btn--xl {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .site-hero__actions .site-btn--link {
+    width: 100%;
+    justify-content: center;
+  }
   .site-facts {
     grid-template-columns: 1fr 1fr;
   }

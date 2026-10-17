@@ -123,7 +123,7 @@ export default async function Home() {
         text="Mở Hàng tính tiền, in bill và tạo mã QR đúng số tiền cho từng đơn. Hết ca bạn có sẵn con số: bán bao nhiêu, lời bao nhiêu, két còn bao nhiêu tiền mặt."
         ctaLabel="Dùng thử 7 ngày miễn phí"
         visual={<HeroPos />}
-        secondary={{ href: '/bang-gia', label: `Xem giá — từ ${formatVnd(from)}đ/tháng` }}
+        secondary={{ href: '/bang-gia', label: 'Xem bảng giá' }}
       />
 
       <div className="site-container">
