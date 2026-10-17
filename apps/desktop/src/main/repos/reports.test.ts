@@ -91,6 +91,44 @@ describe('Báo cáo doanh thu trên máy POS', () => {
     assert.equal(dayReport('2026-10-03').orderCount, 0);
   });
 
+  test('lọc khung giờ (kể cả qua đêm) + doanh thu theo giờ', () => {
+    const morning = salesReport('2026-10-01', '2026-10-02', { hourFrom: 9, hourTo: 12 });
+    assert.deepEqual([morning.orders, morning.revenue], [1, 1_290_000]);
+    const night = salesReport('2026-10-01', '2026-10-02', { hourFrom: 22, hourTo: 2 });
+    assert.deepEqual([night.orders, night.revenue, night.cost], [2, 2_600_000, 2_080_000]);
+    const all = salesReport('2026-10-01', '2026-10-02');
+    assert.deepEqual(
+      all.hours.map((h) => [h.hour, h.orders, h.revenue, h.qty]),
+      [
+        [0, 1, 900_000, 2],
+        [10, 1, 1_290_000, 1],
+        [23, 1, 1_700_000, 2],
+      ],
+    );
+    assert.throws(() => salesReport('2026-10-01', '2026-10-02', { hourFrom: 5, hourTo: 5 }), /Khung giờ/);
+  });
+
+  test('lọc theo món: doanh thu theo dòng, giá vốn đúng món, số đơn có món, không chia theo phương thức', () => {
+    const r = salesReport('2026-10-01', '2026-10-02', { productId: 'pR' });
+    assert.deepEqual([r.orders, r.qty, r.revenue, r.cost], [2, 3, 1_350_000, 1_080_000]);
+    assert.deepEqual(r.items.map((i) => [i.name, i.qty, i.profit]), [['RAM 8GB', 3, 270_000]]);
+    assert.deepEqual(r.methods, []);
+    // Món + khung giờ
+    assert.equal(salesReport('2026-10-01', '2026-10-02', { productId: 'pS', hourFrom: 20, hourTo: 24 }).revenue, 1_290_000);
+    // Chi tiết ngày theo món: chỉ đơn có món đó
+    const d = dayReport('2026-10-01', { productId: 'pS' });
+    assert.deepEqual(d.orders.map((o) => o.code), ['HD2']);
+    assert.deepEqual(d.items.map((i) => i.name), ['SSD 512GB']);
+    // Cả kỳ: bảng theo món đủ mọi món, giá vốn từng món
+    assert.deepEqual(
+      salesReport('2026-10-01', '2026-10-02').items.map((i) => [i.name, i.qty, i.revenue, i.cost]),
+      [
+        ['SSD 512GB', 2, 2_580_000, 2_000_000],
+        ['RAM 8GB', 3, 1_350_000, 1_080_000],
+      ],
+    );
+  });
+
   test('kiểm tra đầu vào', () => {
     assert.throws(() => salesReport('2026-10-05', '2026-10-01'), /Khoảng ngày/);
     assert.throws(() => salesReport('2025-01-01', '2026-10-01'), /1 năm/);

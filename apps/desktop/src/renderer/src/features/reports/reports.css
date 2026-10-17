@@ -100,3 +100,58 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Bộ lọc khung giờ + món */
+.report-filter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+}
+.report-filter__hours,
+.report-filter__items,
+.report-filter__custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.report-filter__custom {
+  margin-left: 6px;
+}
+.report-filter__custom .ui-input-wrap {
+  width: 76px;
+}
+.report-filter__search {
+  position: relative;
+  width: 220px;
+}
+.report-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.report-chip--on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+.bars--hours {
+  height: 140px;
+}
+.bars--hours .bars__col {
+  cursor: default;
+}
+.reports__items {
+  margin-top: 16px;
+}

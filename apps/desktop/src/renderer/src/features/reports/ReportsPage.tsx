@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, CalendarDays } from 'lucide-react';
 import type { PaymentMethod } from '@pos/shared-types';
-import type { DayReport, SalesReport } from '@shared/ipc';
-import { Alert, Button, Card, EmptyState, PageHeader, RangeSelect, Stat, TableWrap, formatVnd } from '@pos/ui';
+import type { DayReport, ReportFilter, SalesReport } from '@shared/ipc';
+import { Alert, Button, Card, EmptyState, PageHeader, RangeSelect, Select, Stat, TableWrap, formatVnd } from '@pos/ui';
 import { presetDays, RANGE_PRESETS, ymd, type RangePreset } from '../../lib/dates';
 import { formatDateTime, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { OrderDetailModal } from '../orders/OrderDetailModal';
+import { hourLabel, ReportFilterBar } from './ReportFilterBar';
 import './reports.css';
 
 type Preset = Exclude<RangePreset, 'all'>;
@@ -13,6 +14,11 @@ const PRESETS = RANGE_PRESETS.filter((p): p is { id: Preset; label: string } => 
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
 const dayLabel = (d: string) => `${WEEKDAY[new Date(`${d}T00:00:00`).getDay()]} ${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+/** Phần trăm doanh thu của một món trên tổng các món. */
+function pctOf(revenue: number, items: { revenue: number }[]): string {
+  const total = items.reduce((s, i) => s + i.revenue, 0);
+  return total > 0 ? `${Math.round((revenue / total) * 1000) / 10}%` : '—';
+}
 const pct = (profit: number, revenue: number) => (revenue > 0 ? `${Math.round((profit / revenue) * 100)}%` : '—');
 
 /** Đủ các ngày trong khoảng (ngày không bán = 0) để biểu đồ liền mạch. */
@@ -34,10 +40,13 @@ export function ReportsPage() {
   const [detail, setDetail] = useState<DayReport | null>(null);
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ReportFilter>({});
+  const [productName, setProductName] = useState<string | null>(null);
+  const [itemSort, setItemSort] = useState<'revenue' | 'qty' | 'profit'>('revenue');
 
   const load = useCallback(async () => {
     try {
-      const r = await window.pos.reports.sales(range.from, range.to);
+      const r = await window.pos.reports.sales(range.from, range.to, filter);
       setReport(r);
       setError(null);
       // Khoảng 1 ngày: mở luôn chi tiết ngày đó
@@ -45,7 +54,7 @@ export function ReportsPage() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [range]);
+  }, [range, filter]);
 
   useEffect(() => {
     void load();
@@ -53,8 +62,8 @@ export function ReportsPage() {
 
   useEffect(() => {
     if (!day) return setDetail(null);
-    void window.pos.reports.day(day).then(setDetail, (e: Error) => setError(e.message));
-  }, [day, report]);
+    void window.pos.reports.day(day, filter).then(setDetail, (e: Error) => setError(e.message));
+  }, [day, report, filter]);
 
   const choose = (p: Preset) => {
     setPreset(p);
@@ -65,10 +74,27 @@ export function ReportsPage() {
   const max = Math.max(1, ...days.map((d) => d.revenue));
   const sellingDays = days.filter((d) => d.orders > 0).reverse();
   const methodTotal = report?.methods.reduce((s, m) => s + m.amount, 0) ?? 0;
+  const byItem = !!(report?.filter.productId || report?.filter.categoryId);
+  const hourly = useMemo(() => {
+    const map = new Map(report?.hours.map((h) => [h.hour, h]) ?? []);
+    return Array.from({ length: 24 }, (_, hour) => map.get(hour) ?? { hour, orders: 0, revenue: 0, qty: 0 });
+  }, [report]);
+  const maxHour = Math.max(1, ...hourly.map((h) => h.revenue));
+  const items = useMemo(() => [...(report?.items ?? [])].sort((a, b) => b[itemSort] - a[itemSort]), [report, itemSort]);
+  const filterNote = [
+    report && (report.filter.hourFrom !== 0 || report.filter.hourTo !== 24) && `khung ${hourLabel(report.filter)}`,
+    report?.filter.productId && `món ${productName ?? ''}`,
+    byItem && !report?.filter.productId && 'danh mục đã chọn',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div className="page reports">
-      <PageHeader title="Báo cáo" subtitle={`${dayLabel(range.from)} → ${dayLabel(range.to)} · đơn đã thanh toán, gồm đơn của máy khác đã đồng bộ`} />
+      <PageHeader
+        title="Báo cáo"
+        subtitle={`${dayLabel(range.from)} → ${dayLabel(range.to)}${filterNote ? ` · ${filterNote}` : ''} · đơn đã thanh toán, gồm đơn của máy khác đã đồng bộ`}
+      />
 
       <RangeSelect
         className="reports__range"
@@ -81,7 +107,14 @@ export function ReportsPage() {
         onCustom={(from, to) => setRange({ from, to })}
       />
 
+      <ReportFilterBar value={filter} onChange={setFilter} productName={productName} onProductName={setProductName} />
+
       {error && <Alert className="mb">{error}</Alert>}
+      {byItem && (
+        <Alert tone="info" className="mb">
+          Đang lọc theo món: doanh thu tính theo thành tiền từng dòng (chưa chia giảm giá cả đơn), số đơn = số đơn có món đó.
+        </Alert>
+      )}
 
       {report && (
         <>
@@ -89,7 +122,11 @@ export function ReportsPage() {
             <Stat label="Doanh thu" value={`${formatVnd(report.revenue)} ₫`} />
             <Stat label={`Lãi gộp · ${pct(report.profit, report.revenue)}`} value={<span className={report.profit < 0 ? 'text-danger' : 'text-success'}>{formatVnd(report.profit)} ₫</span>} />
             <Stat label="Số đơn" value={report.orders.toLocaleString('vi-VN')} />
-            <Stat label="Trung bình / đơn" value={`${formatVnd(report.orders ? Math.round(report.revenue / report.orders) : 0)} ₫`} />
+            {byItem ? (
+              <Stat label="Số lượng bán" value={report.qty.toLocaleString('vi-VN')} />
+            ) : (
+              <Stat label="Trung bình / đơn" value={`${formatVnd(report.orders ? Math.round(report.revenue / report.orders) : 0)} ₫`} />
+            )}
           </div>
 
           {report.orders === 0 ? (
@@ -118,6 +155,17 @@ export function ReportsPage() {
                   </div>
                 </Card>
               )}
+
+              <Card title="Theo giờ" description="Doanh thu theo giờ trong ngày (cộng dồn cả khoảng) — xem giờ cao điểm" className="mb">
+                <div className="bars bars--hours" role="img" aria-label="Biểu đồ doanh thu theo giờ">
+                  {hourly.map((h) => (
+                    <div key={h.hour} className="bars__col" title={`${h.hour}h–${h.hour + 1}h: ${formatVnd(h.revenue)} ₫ · ${h.orders} đơn · ${h.qty} món`}>
+                      <div className="bars__bar" style={{ height: `${(h.revenue / maxHour) * 100}%`, opacity: h.revenue ? undefined : 0.25 }} />
+                      <span className="bars__label">{h.hour}h</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
 
               {detail && (
                 <Card
@@ -228,17 +276,7 @@ export function ReportsPage() {
                     </TableWrap>
                   </Card>
                 )}
-                <Card title="Bán chạy">
-                  <ul className="reports__list">
-                    {report.topProducts.map((p) => (
-                      <li key={p.name}>
-                        <span>{p.name}</span>
-                        <span className="muted">× {p.qty}</span>
-                        <b>{formatVnd(p.revenue)}</b>
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
+                {report.methods.length > 0 && (
                 <Card title="Thanh toán">
                   <ul className="reports__list">
                     {report.methods.map((m) => (
@@ -250,7 +288,57 @@ export function ReportsPage() {
                     ))}
                   </ul>
                 </Card>
+                )}
               </div>
+
+              <Card
+                className="reports__items"
+                title="Theo món"
+                description="Bấm một món để xem riêng món đó (theo ngày, theo giờ)"
+                actions={
+                  <Select value={itemSort} onChange={(e) => setItemSort(e.target.value as typeof itemSort)} aria-label="Sắp xếp">
+                    <option value="revenue">Doanh thu cao</option>
+                    <option value="qty">Bán nhiều</option>
+                    <option value="profit">Lãi nhiều</option>
+                  </Select>
+                }
+              >
+                <TableWrap maxHeight={420}>
+                  <table className="ui-table ui-table--compact">
+                    <thead>
+                      <tr>
+                        <th>Món</th>
+                        <th className="num">SL</th>
+                        <th className="num">Doanh thu</th>
+                        <th className="num">Giá vốn</th>
+                        <th className="num">Lãi</th>
+                        <th className="num">% doanh thu</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((i) => (
+                        <tr
+                          key={i.productId + i.name}
+                          className={i.productId === filter.productId ? 'is-clickable reports__row--active' : 'is-clickable'}
+                          onClick={() => {
+                            setFilter((f) => ({ ...f, productId: i.productId, categoryId: null }));
+                            setProductName(i.name);
+                          }}
+                        >
+                          <td>{i.name}</td>
+                          <td className="num">{i.qty}</td>
+                          <td className="num" style={{ fontWeight: 600 }}>
+                            {formatVnd(i.revenue)}
+                          </td>
+                          <td className="num muted">{formatVnd(i.cost)}</td>
+                          <td className={`num ${i.profit < 0 ? 'text-danger' : ''}`}>{formatVnd(i.profit)}</td>
+                          <td className="num muted">{pctOf(i.revenue, items)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableWrap>
+              </Card>
             </>
           )}
         </>
