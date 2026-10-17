@@ -9,6 +9,7 @@ import { PhotoStrip, PhotoUploadButton } from '@/components/DevicePhotos';
 import { DeviceActions } from './DeviceActions';
 import { EditSerialButton } from '../DeviceControls';
 import { SerialText } from '@/components/SerialText';
+import { BackLink } from '../../BackLink';
 
 export const metadata: Metadata = { title: 'Chi tiết thiết bị' };
 
@@ -39,9 +40,7 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="page">
-      <Link href="/admin/devices" className="row muted" style={{ marginBottom: 12, textDecoration: 'none', fontSize: 13 }}>
-        ← Thiết bị
-      </Link>
+      <BackLink href="/admin/devices">Thiết bị</BackLink>
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>

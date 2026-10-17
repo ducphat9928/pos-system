@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { Badge, Card, PageHeader } from '@pos/ui';
 import { backend, BackendError } from '@/lib/backend';
 import { formatVnd } from '@pos/ui/utils';
@@ -30,6 +29,7 @@ import { OwnerAccountsCard } from './OwnerAccountsCard';
 import { PosDevicesCard } from './PosDevicesCard';
 import { SubscribeButton } from './SubscribeButton';
 import { TenantDevicesCard } from './TenantDevicesCard';
+import { BackLink } from '../../BackLink';
 
 export const metadata: Metadata = { title: 'Chi tiết cửa hàng' };
 
@@ -71,9 +71,7 @@ export default async function TenantDetailPage({
 
   return (
     <div className="page">
-      <Link href="/admin/tenants" className="row muted" style={{ marginBottom: 12, textDecoration: 'none', fontSize: 13 }}>
-        <ArrowLeft size={15} /> Danh sách cửa hàng
-      </Link>
+      <BackLink href="/admin/tenants">Cửa hàng</BackLink>
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>

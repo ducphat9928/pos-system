@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { Badge, Card, PageHeader, TableWrap } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
 import { backend, BackendError } from '@/lib/backend';
 import { INVOICE_SOURCE, INVOICE_STATUS, PAYMENT_METHOD, type InvoiceDetail } from '@/lib/types';
 import { InvoiceActions } from './InvoiceActions';
 import { InvoiceQr } from './InvoiceQr';
+import { BackLink } from '../../BackLink';
 
 export const metadata: Metadata = { title: 'Hoá đơn' };
 
@@ -27,9 +27,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="page">
-      <Link href="/admin/invoices" className="row muted" style={{ marginBottom: 12, textDecoration: 'none', fontSize: 13 }}>
-        <ArrowLeft size={15} /> Danh sách hoá đơn
-      </Link>
+      <BackLink href="/admin/invoices">Hoá đơn</BackLink>
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>

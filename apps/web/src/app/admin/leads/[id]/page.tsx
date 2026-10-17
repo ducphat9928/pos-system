@@ -6,6 +6,7 @@ import { Badge, Card, PageHeader } from '@pos/ui';
 import { backend, BackendError } from '@/lib/backend';
 import { LEAD_NEED, LEAD_STATUS, type LeadDetail, type Tenant } from '@/lib/types';
 import { LeadActions } from './LeadActions';
+import { BackLink } from '../../BackLink';
 
 export const metadata: Metadata = { title: 'Khách đăng ký' };
 
@@ -27,9 +28,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="page">
-      <Link href="/admin/leads" className="row muted" style={{ marginBottom: 12, textDecoration: 'none', fontSize: 13 }}>
-        ← Khách đăng ký
-      </Link>
+      <BackLink href="/admin/leads">Khách đăng ký</BackLink>
       <PageHeader
         title={
           <span className="row" style={{ gap: 12 }}>
