@@ -18,16 +18,20 @@ export function ProductsScreen() {
   const query = useDebouncedValue(text.trim(), 150);
   const [list, setList] = useState<Product[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  /** '' = tất cả, '__none' = chưa phân loại (giống ô lọc của desktop). */
+  const [categoryId, setCategoryId] = useState('');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [stockOf, setStockOf] = useState<Product | null>(null);
   const [countOf, setCountOf] = useState<Product | null>(null);
 
   const load = useCallback(() => {
-    void pos.products.list({ search: query || undefined, includeInactive: true }).then((r) => {
-      r.sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, 'vi'));
-      setList(r);
-    });
-  }, [query]);
+    void pos.products
+      .list({ search: query || undefined, categoryId: categoryId === '' ? undefined : categoryId === '__none' ? null : categoryId, includeInactive: true })
+      .then((r) => {
+        r.sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, 'vi'));
+        setList(r);
+      });
+  }, [query, categoryId]);
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -55,10 +59,19 @@ export function ProductsScreen() {
           }
         />
       </div>
+      {categories.length > 0 && (
+        <div className="m-chips m-chips--scroll">
+          {[{ id: '', name: 'Tất cả' }, ...categories, { id: '__none', name: 'Chưa phân loại' }].map((c) => (
+            <button key={c.id} type="button" className={categoryId === c.id ? 'm-chip m-chip--on' : 'm-chip'} onClick={() => setCategoryId(c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
       {list === null ? (
         <p className="m-muted">Đang tải…</p>
       ) : list.length === 0 ? (
-        <div className="m-empty m-muted">{query ? 'Không có sản phẩm khớp' : 'Chưa có sản phẩm — bấm + để thêm.'}</div>
+        <div className="m-empty m-muted">{query || categoryId ? 'Không có sản phẩm khớp' : 'Chưa có sản phẩm — bấm + để thêm.'}</div>
       ) : (
         <div className="m-list">
           {list.map((p) => (
