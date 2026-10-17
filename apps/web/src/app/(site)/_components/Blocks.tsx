@@ -8,12 +8,15 @@ export function PageHero({
   text,
   visual,
   secondary,
+  ctaLabel = 'Dùng thử miễn phí',
 }: {
   eyebrow: string;
   title: ReactNode;
   text: ReactNode;
   visual: ReactNode;
   secondary?: { href: string; label: string };
+  /** Chữ trên nút chính (mở hộp đăng ký). */
+  ctaLabel?: string;
 }) {
   return (
     <section className="site-hero">
@@ -24,7 +27,7 @@ export function PageHero({
           <p>{text}</p>
           <div className="site-hero__actions">
             <a href="#lien-he" className="site-btn site-btn--primary site-btn--xl">
-              Dùng thử miễn phí
+              {ctaLabel}
               <span className="site-btn__arrow">
                 <ArrowRight size={20} />
               </span>

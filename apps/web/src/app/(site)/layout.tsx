@@ -13,8 +13,8 @@ import { SiteFooter } from './_components/SiteFooter';
 import { SiteHeader } from './_components/SiteHeader';
 
 export const metadata: Metadata = {
-  title: { default: `${BRAND.name} — phần mềm bán hàng cho tiệm nhỏ: VietQR tự động, in bill, mất mạng vẫn bán`, template: `%s · ${BRAND.name}` },
-  description: 'Phần mềm bán hàng cho shop linh kiện, điện thoại, tạp hoá, F&B, spa. Không phí khởi tạo, đóng theo tháng, VietQR tự gạch nợ, bán trên máy tính / điện thoại / máy POS.',
+  title: { default: `${BRAND.name} — phần mềm bán hàng cho quán cà phê, tiệm bán lẻ, pet shop`, template: `%s · ${BRAND.name}` },
+  description: 'Tính tiền, in bill, mã QR đúng số tiền từng đơn, báo hàng sắp hết hạn, tích điểm khách quen. Mất mạng vẫn bán. 0đ phí khởi tạo, dùng thử 7 ngày.',
   // Trang giới thiệu cho Google đọc (phần quản trị trong layout gốc vẫn noindex)
   robots: { index: true, follow: true },
 };

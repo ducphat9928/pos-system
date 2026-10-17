@@ -388,6 +388,12 @@
   font-size: 14px;
 }
 
+/* Khối cam kết trong section (không đè lên hero) */
+.site-facts--promise {
+  margin-top: 0;
+  box-shadow: none;
+}
+
 /* ---------- Section ---------- */
 .site-section {
   padding: var(--s-section) 0;
