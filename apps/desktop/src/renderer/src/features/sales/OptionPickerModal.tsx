@@ -9,6 +9,7 @@ import {
   type OrderItemOption,
 } from '@pos/shared-types';
 import { Alert, Badge, Button, Modal, Stack, cx, formatVnd } from '@pos/ui';
+import { NoteField } from './NoteModal';
 import './sales.css';
 
 interface Props {
@@ -18,9 +19,11 @@ interface Props {
   groups: OptionGroup[];
   /** Tuỳ chọn đang có (sửa dòng đã thêm); bỏ trống = chọn sẵn mặc định. */
   current?: OrderItemOption[];
+  /** Ghi chú đang có (sửa dòng đã thêm). */
+  currentNote?: string | null;
   confirmLabel?: string;
   onClose: () => void;
-  onConfirm: (options: OrderItemOption[]) => void;
+  onConfirm: (options: OrderItemOption[], note: string | null) => void;
 }
 
 /** Tuỳ chọn đã chụp trên dòng → lựa chọn theo nhóm hiện tại (khớp theo tên nhóm + tên tuỳ chọn). */
@@ -31,7 +34,8 @@ function selectionFrom(groups: OptionGroup[], options: OrderItemOption[]): Recor
 }
 
 /** Chọn size / topping / mức đường… khi thêm món. Nhóm chọn một bấm là đổi; nhóm chọn nhiều bấm để bật / tắt. */
-export function OptionPickerModal({ productName, basePrice, groups, current, confirmLabel = 'Thêm vào đơn', onClose, onConfirm }: Props) {
+export function OptionPickerModal({ productName, basePrice, groups, current, currentNote, confirmLabel = 'Thêm vào đơn', onClose, onConfirm }: Props) {
+  const [note, setNote] = useState(currentNote ?? '');
   const [selected, setSelected] = useState<Record<ID, string[]>>(() => (current ? selectionFrom(groups, current) : defaultSelection(groups)));
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +56,7 @@ export function OptionPickerModal({ productName, basePrice, groups, current, con
   const submit = () => {
     const err = selectionError(groups, selected);
     if (err) return setError(err);
-    onConfirm(options);
+    onConfirm(options, note.trim() || null);
   };
 
   return (
@@ -103,6 +107,7 @@ export function OptionPickerModal({ productName, basePrice, groups, current, con
             </div>
           );
         })}
+        <NoteField value={note} onChange={setNote} />
       </Stack>
     </Modal>
   );

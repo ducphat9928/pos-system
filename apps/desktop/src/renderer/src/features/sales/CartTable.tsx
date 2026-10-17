@@ -1,4 +1,4 @@
-import { ShoppingCart, Trash2 } from 'lucide-react';
+import { ShoppingCart, StickyNote, Trash2 } from 'lucide-react';
 import { formatVnd } from '@pos/ui';
 import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '@pos/ui';
 import { optionsLabel } from '@pos/shared-types';
@@ -9,9 +9,11 @@ interface Props {
   /** Món có nhóm tuỳ chọn (size, topping…) → hiện nút đổi tuỳ chọn. */
   canEditOptions?: (line: CartLine) => boolean;
   onEditOptions?: (line: CartLine) => void;
+  /** Thêm / sửa ghi chú dòng. */
+  onEditNote?: (line: CartLine) => void;
 }
 
-export function CartTable({ cart, canEditOptions, onEditOptions }: Props) {
+export function CartTable({ cart, canEditOptions, onEditOptions, onEditNote }: Props) {
   return (
     <TableWrap className="cart-table">
       {cart.lines.length === 0 ? (
@@ -38,7 +40,7 @@ export function CartTable({ cart, canEditOptions, onEditOptions }: Props) {
               <th className="num" style={{ width: 110 }}>
                 Thành tiền
               </th>
-              <th style={{ width: 44 }} />
+              <th style={{ width: 76 }} />
             </tr>
           </thead>
           <tbody>
@@ -55,6 +57,11 @@ export function CartTable({ cart, canEditOptions, onEditOptions }: Props) {
                       </button>
                     ) : (
                       l.options.length > 0 && <div className="cell-sub">+ {optionsLabel(l.options)}</div>
+                    )}
+                    {l.note && (
+                      <button type="button" className="cart-options cart-note" title="Sửa ghi chú" onClick={() => onEditNote?.(l)}>
+                        * {l.note}
+                      </button>
                     )}
                     <div className="cell-sub">
                       <span className="mono">{l.serial ? `S/N ${l.serial.serial}` : l.product.sku}</span>
@@ -82,7 +89,8 @@ export function CartTable({ cart, canEditOptions, onEditOptions }: Props) {
                   <td className="num" style={{ fontWeight: 600 }}>
                     {formatVnd(lineTotal(l))}
                   </td>
-                  <td>
+                  <td className="nowrap">
+                    {onEditNote && <IconButton size="sm" icon={StickyNote} label={l.note ? 'Sửa ghi chú' : 'Thêm ghi chú'} onClick={() => onEditNote(l)} />}
                     <IconButton size="sm" variant="danger-ghost" icon={Trash2} label="Xoá dòng" onClick={() => cart.remove(l.key)} />
                   </td>
                 </tr>
