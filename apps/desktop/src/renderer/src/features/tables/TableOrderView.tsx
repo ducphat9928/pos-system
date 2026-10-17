@@ -14,7 +14,7 @@ import { QuickPick } from '../sales/QuickPick';
 import { useOptionGroups } from '../sales/useOptionGroups';
 import { VietQrPaymentModal } from '../vietqr/VietQrPaymentModal';
 import { MoveTableModal } from './MoveTableModal';
-import { NoteModal } from './NoteModal';
+import { NoteModal } from '../sales/NoteModal';
 import { TablePayModal } from './TablePayModal';
 import { TimerBar } from './TimerBar';
 import { minutesSince } from './time';
@@ -82,11 +82,11 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     }
   };
 
-  const add = async (product: Product, options?: OrderItemOption[]) => {
+  const add = async (product: Product, options?: OrderItemOption[], note?: string | null) => {
     if (product.trackingMode === 'serial') return toast.error('Hàng quản lý theo serial', 'Bán ở màn Bán hàng.');
     // Món có size / topping… → chọn trước rồi mới gọi
     if (!options && groupsFor(product).length > 0) return setPickOptionsFor(product);
-    const d = await run(() => window.pos.tables.addItems(table.id, [{ productId: product.id, qty: 1, options }]), 'Không thêm được món');
+    const d = await run(() => window.pos.tables.addItems(table.id, [{ productId: product.id, qty: 1, options, note }]), 'Không thêm được món');
     if (d) {
       setDetail(d);
       onOrdersChanged();
@@ -328,9 +328,9 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
           basePrice={pickOptionsFor.salePrice}
           groups={groupsFor(pickOptionsFor)}
           confirmLabel="Gọi món"
-          onConfirm={(options) => {
+          onConfirm={(options, note) => {
             setPickOptionsFor(null);
-            void add(pickOptionsFor, options);
+            void add(pickOptionsFor, options, note);
           }}
           onClose={() => {
             setPickOptionsFor(null);
@@ -341,7 +341,8 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
 
       {noteFor && (
         <NoteModal
-          item={noteFor}
+          productName={noteFor.productName}
+          note={noteFor.note}
           onClose={() => setNoteFor(null)}
           onSave={async (note) => {
             await update(noteFor, { note });

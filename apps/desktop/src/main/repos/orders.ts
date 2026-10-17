@@ -269,6 +269,8 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
     const gross = item.qty * item.unitPrice;
     if (item.discount > gross) throw new Error(`Dòng ${n}: giảm giá lớn hơn thành tiền`);
     const options = cleanItemOptions(item.options);
+    const note = item.note?.trim() || null;
+    if (note && note.length > 200) throw new Error(`Dòng ${n}: ghi chú tối đa 200 ký tự`);
 
     let unitCost = product.costPrice;
     let serialId: ID | null = null;
@@ -292,7 +294,7 @@ function prepareLines(items: CheckoutItemInput[], opts: { draft?: boolean } = {}
       throw new Error(`"${product.name}" chỉ còn ${product.stockQty} ${product.unit} trong kho`);
     }
 
-    return { product, item, serialId, unitCost, options, lineTotal: gross - item.discount };
+    return { product, item, serialId, unitCost, options, note, lineTotal: gross - item.discount };
   });
 }
 
@@ -392,15 +394,15 @@ export function checkout(input: CheckoutInput): CheckoutResult {
 
     const insertItem = db.prepare(
       `INSERT INTO order_items (id, created_at, updated_at, deleted_at, version, device_id,
-        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, options)
-       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        order_id, product_id, product_name, serial_id, qty, unit_price, discount, line_total, warranty_months, options, note)
+       VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const l of lines) {
       const im = newSyncMeta();
       insertItem.run(
         im.id, im.createdAt, im.updatedAt, im.deviceId,
         meta.id, l.product.id, l.product.name, l.serialId, l.item.qty, l.item.unitPrice, l.item.discount,
-        l.lineTotal, l.product.warrantyMonths, l.options.length ? JSON.stringify(l.options) : null,
+        l.lineTotal, l.product.warrantyMonths, l.options.length ? JSON.stringify(l.options) : null, l.note,
       );
     }
     deductStock(lines, meta.id, code);

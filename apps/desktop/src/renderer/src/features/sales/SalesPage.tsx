@@ -19,6 +19,7 @@ import { QuickPick } from './QuickPick';
 import { SerialPickerModal } from './SerialPickerModal';
 import { lineName, lineTotal, useCart, type CartLine } from './useCart';
 import { OptionPickerModal } from './OptionPickerModal';
+import { NoteModal } from './NoteModal';
 import { useOptionGroups } from './useOptionGroups';
 import { useLoyalty } from './useLoyalty';
 import { displayCart, displayPaid } from '../../lib/display';
@@ -47,6 +48,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [pickSerialFor, setPickSerialFor] = useState<Product | null>(null);
   /** Món có tuỳ chọn (size, topping…) đang chọn — thêm mới, hoặc sửa dòng `line`. */
   const [pickOptions, setPickOptions] = useState<{ product: Product; serial: ProductSerial | null; line?: CartLine } | null>(null);
+  const [noteFor, setNoteFor] = useState<CartLine | null>(null);
   const groupsFor = useOptionGroups(active);
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const [summary, setSummary] = useState<SalesSummary | null>(null);
@@ -248,6 +250,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           cart={cart}
           canEditOptions={(l) => groupsFor(l.product).length > 0}
           onEditOptions={(l) => setPickOptions({ product: l.product, serial: l.serial, line: l })}
+          onEditNote={setNoteFor}
         />
       </section>
 
@@ -328,15 +331,33 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
           basePrice={pickOptions.product.salePrice}
           groups={groupsFor(pickOptions.product)}
           current={pickOptions.line?.options}
+          currentNote={pickOptions.line?.note}
           confirmLabel={pickOptions.line ? 'Lưu' : 'Thêm vào đơn'}
-          onConfirm={(options) => {
-            if (pickOptions.line) cart.setOptions(pickOptions.line.key, options);
-            else cart.add(pickOptions.product, pickOptions.serial, options);
+          onConfirm={(options, note) => {
+            if (pickOptions.line) cart.setOptions(pickOptions.line.key, options, note);
+            else cart.add(pickOptions.product, pickOptions.serial, options, note);
             setPickOptions(null);
             focusSearch();
           }}
           onClose={() => {
             setPickOptions(null);
+            focusSearch();
+          }}
+        />
+      )}
+
+      {noteFor && (
+        <NoteModal
+          productName={noteFor.product.name}
+          note={noteFor.note}
+          hint="In trên hoá đơn"
+          onClose={() => {
+            setNoteFor(null);
+            focusSearch();
+          }}
+          onSave={(note) => {
+            cart.setNote(noteFor.key, note);
+            setNoteFor(null);
             focusSearch();
           }}
         />

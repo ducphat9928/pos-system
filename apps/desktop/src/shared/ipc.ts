@@ -162,6 +162,8 @@ export interface CheckoutItemInput {
   discount: VND;
   /** Tuỳ chọn món đã chọn — giá đã cộng vào unitPrice. */
   options?: OrderItemOption[];
+  /** Ghi chú món (ít đá, không hành…), tối đa 200 ký tự. */
+  note?: string | null;
 }
 
 export type CheckoutPayment =

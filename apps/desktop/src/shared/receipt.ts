@@ -139,6 +139,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
     .map((i) => {
       const meta = [
         show.options && i.options.length > 0 && `+ ${e(optionsLabel(i.options))}`,
+        show.options && i.note && `* ${e(i.note)}`,
         show.serialWarranty && i.serialNumber && `S/N: ${e(i.serialNumber)}`,
         show.serialWarranty && i.warrantyMonths > 0 && `BH ${i.warrantyMonths} tháng (đến ${warrantyUntil(soldAt, i.warrantyMonths)})`,
         i.discount > 0 && `Giảm -${vnd(i.discount)}`,
