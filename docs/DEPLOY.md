@@ -76,3 +76,37 @@ Migration mới tự chạy khi backend khởi động lại. Nên có bản sao
 - Dữ liệu nằm trong volume `pos_pgdata`; chứng chỉ HTTPS trong `pos_caddy_data`. `docker compose down` giữ volume; **`down -v` xoá sạch dữ liệu**.
 - Backend đứng sau Caddy với `TRUST_PROXY=1` để giới hạn chống dò mã kích hoạt tính theo IP thật của máy POS.
 - Chạy thử trên máy cá nhân (Docker Desktop): đặt `WEB_DOMAIN=localhost`, `API_DOMAIN=api.localhost` — Caddy dùng chứng chỉ nội bộ tự ký.
+
+## 7. Tự triển khai khi merge (GitHub Actions)
+
+Merge vào `master` rồi `git push` → workflow [`deploy.yml`](../.github/workflows/deploy.yml) SSH vào VPS, gửi mã của commit đó
+và chạy [`deploy/remote-deploy.sh`](../deploy/remote-deploy.sh): sao lưu DB → thay mã nguồn (giữ `deploy/.env`, `backups/`, `uploads/`,
+`updates/`) → `docker compose up -d --build` → đợi `https://API_DOMAIN/health`. Build lỗi thì trả mã cũ về chỗ, container cũ vẫn chạy.
+Chỉ sửa `apps/desktop/`, `docs/`, `*.md` thì không triển khai. Log trên VPS: `/root/pos-releases/deploy.log`.
+
+Làm một lần (sau khi đã chạy được mục 2 — VPS phải có sẵn `/root/pos-system/deploy/.env`):
+
+1. Tạo repo **Private** trên GitHub (không tick README/.gitignore), rồi trên máy dev:
+   ```bash
+   git remote add origin https://github.com/<tài-khoản>/pos-system.git
+   git push -u origin master
+   ```
+2. Khoá SSH riêng cho Actions (PowerShell trên máy dev, không đặt passphrase):
+   ```powershell
+   ssh-keygen -t ed25519 -f $HOME\.ssh\pos_deploy -N '""' -C github-actions-deploy
+   type $HOME\.ssh\pos_deploy.pub | ssh root@<ip-vps> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys"
+   ssh-keygen -F <ip-vps>     # dòng không bắt đầu bằng # = khoá máy chủ đã tin khi SSH lần đầu
+   ```
+3. GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**:
+
+   | Secret | Giá trị |
+   |---|---|
+   | `VPS_HOST` | IP VPS |
+   | `VPS_SSH_KEY` | toàn bộ nội dung file `$HOME\.ssh\pos_deploy` (khoá **riêng**, có dòng `BEGIN`/`END`) |
+   | `VPS_KNOWN_HOSTS` | các dòng không có `#` từ lệnh `ssh-keygen -F` ở bước 2 |
+
+4. Thử: tab **Actions → Deploy VPS → Run workflow**. Xanh = đã chạy và `/health` trả lời.
+
+- Triển khai tay không qua GitHub: `DEPLOY_HOST=root@<ip-vps> sh scripts/deploy-vps.sh` (Git Bash).
+- Repo private có 2.000 phút Actions miễn phí/tháng; mỗi lần triển khai tốn bằng thời gian VPS build (~10–20 phút trên 1 core).
+- Mất máy dev / lộ khoá: xoá dòng `github-actions-deploy` trong `/root/.ssh/authorized_keys` trên VPS, tạo khoá mới.
