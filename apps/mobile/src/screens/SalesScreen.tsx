@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Minus, Plus, Printer, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
-import { Alert, Button, formatVnd, Input, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
+import { Alert, Button, formatVnd, Input, Modal, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
 import type { CheckoutResult, LicenseState, OrderDetail, ShopSettings } from '@shared/ipc';
 import { CustomerPicker } from '../../../desktop/src/renderer/src/features/sales/CustomerPicker';
 import { lineTotal, useCart, type Cart } from '../../../desktop/src/renderer/src/features/sales/useCart';
@@ -251,17 +251,25 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
   const [receivedError, setReceivedError] = useState<string | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [busy, setBusy] = useState<'cash' | 'vietqr' | null>(null);
+  const [confirming, setConfirming] = useState<'cash' | 'vietqr' | null>(null);
   const bankReady = !!(settings.bankBin && settings.bankAccountNo);
 
   const orderDiscount = Math.min(discount, cart.subtotal);
   const total = cart.subtotal - orderDiscount;
   const paidWith = received || total;
 
-  async function pay(method: 'cash' | 'vietqr') {
+  /** Bấm nút thanh toán: kiểm tra tiền khách đưa rồi mới hỏi xác nhận (tránh bấm nhầm tạo đơn). */
+  function askPay(method: 'cash' | 'vietqr') {
     if (busy) return;
     // Báo ngay dưới ô "Khách đưa" thay vì toast
     if (method === 'cash' && paidWith < total) return setReceivedError(`Khách đưa còn thiếu ${formatVnd(total - paidWith)} ₫`);
     setReceivedError(null);
+    setConfirming(method);
+  }
+
+  async function pay(method: 'cash' | 'vietqr') {
+    if (busy) return;
+    setConfirming(null);
     setBusy(method);
     try {
       const result = await pos.orders.checkout({
@@ -347,10 +355,10 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
       onClose={close}
       footer={
         <div className="m-pay">
-          <Button variant="success" size="lg" icon={Banknote} block loading={busy === 'cash'} disabled={!cart.lines.length || !!busy} onClick={() => void pay('cash')}>
+          <Button variant="success" size="lg" icon={Banknote} block loading={busy === 'cash'} disabled={!cart.lines.length || !!busy} onClick={() => askPay('cash')}>
             Tiền mặt
           </Button>
-          <Button size="lg" icon={QrCode} block loading={busy === 'vietqr'} disabled={!cart.lines.length || !bankReady || !!busy} onClick={() => void pay('vietqr')}>
+          <Button variant="primary" size="lg" icon={QrCode} block loading={busy === 'vietqr'} disabled={!cart.lines.length || !bankReady || !!busy} onClick={() => askPay('vietqr')}>
             Chuyển khoản
           </Button>
         </div>
@@ -447,6 +455,60 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
         )}
         {!bankReady && <p className="m-muted m-small">Chuyển khoản cần tài khoản ngân hàng của shop — cài ở tab Thêm → Cửa hàng &amp; hoá đơn.</p>}
       </div>
+      {confirming && (
+        <Modal
+          title="Xác nhận thanh toán"
+          size="sm"
+          onClose={() => setConfirming(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirming(null)}>
+                Huỷ
+              </Button>
+              <Button
+                variant={confirming === 'cash' ? 'success' : 'primary'}
+                icon={confirming === 'cash' ? Banknote : QrCode}
+                onClick={() => void pay(confirming)}
+              >
+                Xác nhận
+              </Button>
+            </>
+          }
+        >
+          <div className="m-pay-rows">
+            <div className="m-pay-row">
+              <span className="m-muted">Hình thức</span>
+              <b>{confirming === 'cash' ? 'Tiền mặt' : 'Chuyển khoản (VietQR)'}</b>
+            </div>
+            <div className="m-pay-row">
+              <span className="m-muted">Khách hàng</span>
+              <span>{customer?.name ?? 'Khách lẻ'}</span>
+            </div>
+            <div className="m-pay-row">
+              <span className="m-muted">Số món</span>
+              <span>{cart.itemCount}</span>
+            </div>
+            <div className="m-pay-row m-pay-row--total">
+              <span>Khách trả</span>
+              <b>{formatVnd(total)} ₫</b>
+            </div>
+            {confirming === 'cash' && (
+              <>
+                <div className="m-pay-row">
+                  <span className="m-muted">Khách đưa</span>
+                  <span>{formatVnd(paidWith)} ₫</span>
+                </div>
+                {paidWith > total && (
+                  <div className="m-pay-row">
+                    <span className="m-muted">Tiền thừa</span>
+                    <b>{formatVnd(paidWith - total)} ₫</b>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
     </Sheet>
   );
 }
