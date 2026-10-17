@@ -303,7 +303,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
                   </Button>
                 )}
                 <Button icon={ArrowRightLeft} onClick={() => setMoving(true)}>
-                  Chuyển / gộp bàn
+                  Gộp bill
                 </Button>
                 <Button variant="danger-ghost" icon={XCircle} onClick={() => setCancelling(true)}>
                   Huỷ bàn
