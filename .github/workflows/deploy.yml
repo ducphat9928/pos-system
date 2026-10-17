@@ -5,9 +5,8 @@ name: Deploy VPS
 on:
   push:
     branches: [master]
-    # App desktop phát hành riêng (bản cài .exe), tài liệu không chạy trên máy chủ
+    # Tài liệu không chạy trên máy chủ (apps/desktop vẫn triển khai: app mobile ở /app/ build lại mã desktop)
     paths-ignore:
-      - 'apps/desktop/**'
       - 'docs/**'
       - '**/*.md'
   workflow_dispatch:

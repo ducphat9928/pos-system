@@ -82,7 +82,7 @@ Migration mới tự chạy khi backend khởi động lại. Nên có bản sao
 Merge vào `master` rồi `git push` → workflow [`deploy.yml`](../.github/workflows/deploy.yml) SSH vào VPS, gửi mã của commit đó
 và chạy [`deploy/remote-deploy.sh`](../deploy/remote-deploy.sh): sao lưu DB → thay mã nguồn (giữ `deploy/.env`, `backups/`, `uploads/`,
 `updates/`) → `docker compose up -d --build` → đợi `https://API_DOMAIN/health`. Build lỗi thì trả mã cũ về chỗ, container cũ vẫn chạy.
-Chỉ sửa `apps/desktop/`, `docs/`, `*.md` thì không triển khai. Log trên VPS: `/root/pos-releases/deploy.log`.
+Chỉ sửa `docs/`, `*.md` thì không triển khai (sửa `apps/desktop/src` vẫn triển khai vì app mobile `/app/` dùng lại mã đó). Log trên VPS: `/root/pos-releases/deploy.log`.
 
 Làm một lần (sau khi đã chạy được mục 2 — VPS phải có sẵn `/root/pos-system/deploy/.env`):
 

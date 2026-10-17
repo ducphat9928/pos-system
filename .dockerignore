@@ -11,7 +11,8 @@
 !**/.env.example
 docs
 deploy
-# Desktop không chạy trên máy chủ — chỉ giữ package.json để pnpm đọc đúng workspace.
+# Desktop không chạy trên máy chủ — giữ package.json (pnpm đọc workspace) và src (app mobile build lại mã desktop).
 apps/desktop/*
 !apps/desktop/package.json
+!apps/desktop/src
 apps/backend/updates
