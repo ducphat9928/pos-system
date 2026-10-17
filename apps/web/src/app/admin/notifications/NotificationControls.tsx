@@ -3,7 +3,7 @@
 import { useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { RotateCw } from 'lucide-react';
-import { Button, Segmented, useToast } from '@pos/ui';
+import { Button, Select, useToast } from '@pos/ui';
 import { retryNotification } from '../../actions';
 
 type Status = 'queued' | 'sent' | 'failed' | 'skipped';
@@ -12,18 +12,14 @@ export function NotificationFilter({ value }: { value: Status | '' }) {
   const router = useRouter();
   const pathname = usePathname();
   return (
-    <div style={{ width: 440 }}>
-      <Segmented
-        value={value || 'all'}
-        onChange={(v) => router.replace(v === 'all' ? pathname : `${pathname}?status=${v}`)}
-        items={[
-          { id: 'all', label: 'Tất cả' },
-          { id: 'queued', label: 'Chờ gửi' },
-          { id: 'sent', label: 'Đã gửi' },
-          { id: 'failed', label: 'Lỗi' },
-          { id: 'skipped', label: 'Bỏ qua' },
-        ]}
-      />
+    <div style={{ width: 220 }}>
+      <Select value={value} onChange={(e) => router.replace(e.target.value ? `${pathname}?status=${e.target.value}` : pathname)} aria-label="Trạng thái">
+        <option value="">Mọi trạng thái</option>
+        <option value="queued">Chờ gửi</option>
+        <option value="sent">Đã gửi</option>
+        <option value="failed">Lỗi</option>
+        <option value="skipped">Bỏ qua</option>
+      </Select>
     </div>
   );
 }

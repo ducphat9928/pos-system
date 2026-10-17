@@ -67,18 +67,18 @@ export function CatalogView({ models }: { models: DeviceModel[] }) {
         <div className="catalog-filters__search">
           <Input icon={Search} placeholder="Tìm tên, hãng, mô tả…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Segmented
+        <Select
           value={group}
-          onChange={(g) => {
-            setGroup(g);
+          onChange={(e) => {
+            setGroup(e.target.value as Group);
             setType('');
           }}
-          items={[
-            { id: 'all', label: `Tất cả · ${models.length}` },
-            { id: 'device', label: 'Thiết bị' },
-            { id: 'supply', label: 'Vật tư' },
-          ]}
-        />
+          aria-label="Nhóm"
+        >
+          <option value="all">Tất cả nhóm · {models.length}</option>
+          <option value="device">Thiết bị</option>
+          <option value="supply">Vật tư</option>
+        </Select>
         <Select value={type} onChange={(e) => setType(e.target.value as DeviceType | '')} aria-label="Loại">
           <option value="">Mọi loại</option>
           {typesInGroup.map((k) => (
