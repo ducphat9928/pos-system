@@ -135,3 +135,14 @@ Get-Content apps\mobile\keystore\keystore.properties -Raw | gh secret set ANDROI
 Không có `gh`: thay `| gh secret set ...` bằng `| Set-Clipboard`, kiểm `(Get-Clipboard -Raw).Length` (khoá: vài nghìn; properties: ~100–150)
 rồi dán **ngay** vào Settings → Secrets and variables → Actions — gõ tay tên secret, copy tên sẽ ghi đè clipboard.
 Thiếu secret thì job chỉ báo cảnh báo, không làm hỏng lần triển khai.
+
+## 9. Bản cài Windows tự phát hành (GitHub Actions)
+
+Job `windows` trong `deploy.yml` (máy Windows của GitHub) so `version` trong `apps/desktop/package.json` với
+`deploy/updates/latest.yml` trên VPS. **Mới hơn** → build `MoHang-Setup-<version>.exe` (máy chủ điền sẵn `https://API_DOMAIN`)
+→ chép lên `deploy/updates/` (bản cài + `.blockmap` trước, `latest.yml` sau cùng; giữ 3 bản gần nhất). Máy đã cài tự cập nhật
+(electron-updater đọc `/updates/latest.yml`); trang **Tải app** trong cổng (`/portal/download`, chủ shop và thu ngân đã đăng nhập)
+lấy link từ cùng file. Bằng hoặc cũ hơn → bỏ qua. Bản cài cũng tải được ở tab Actions → Artifacts (30 ngày).
+
+**Phát hành bản mới:** tăng `version` trong `apps/desktop/package.json`, merge vào `master`, push. Không cần secret thêm.
+Bản cài chưa ký số → SmartScreen cảnh báo lần đầu (docs/INSTALL_WINDOWS.md).
