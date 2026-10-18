@@ -471,18 +471,41 @@ a.row-link {
   flex-wrap: wrap;
   gap: 10px;
 }
+/* Chip trạng thái (nền màu của badge) + số cửa hàng trong vòng tròn đặc cùng tông */
 .overview-status {
-  display: inline-flex;
-  align-items: center;
+  height: 30px;
   gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: inherit;
+  padding: 0 4px 0 12px;
+  font-size: 13px;
   text-decoration: none;
+  transition: filter 0.15s;
 }
 .overview-status:hover {
-  border-color: var(--primary);
+  filter: brightness(0.95);
+}
+.overview-status__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.overview-status.ui-badge--neutral .overview-status__count {
+  background: var(--text-2);
+}
+.overview-status.ui-badge--success .overview-status__count {
+  background: var(--success);
+}
+.overview-status.ui-badge--warning .overview-status__count {
+  background: var(--warning);
+}
+.overview-status.ui-badge--danger .overview-status__count {
+  background: var(--danger);
 }
 
 .portal-grid {

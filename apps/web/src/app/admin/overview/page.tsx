@@ -153,9 +153,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         <Card title="Cửa hàng theo trạng thái">
           <div className="overview-statuses">
             {STATUS_ORDER.filter((s) => o.tenantsByStatus[s]).map((s) => (
-              <Link key={s} href={`/admin/tenants?status=${s}`} className="overview-status">
-                <Badge tone={TENANT_STATUS[s].tone}>{TENANT_STATUS[s].label}</Badge>
-                <b>{o.tenantsByStatus[s]}</b>
+              <Link key={s} href={`/admin/tenants?status=${s}`} className={`ui-badge ui-badge--${TENANT_STATUS[s].tone} overview-status`}>
+                {TENANT_STATUS[s].label}
+                <b className="overview-status__count">{o.tenantsByStatus[s]}</b>
               </Link>
             ))}
             {Object.keys(o.tenantsByStatus).length === 0 && <span className="muted">Chưa có cửa hàng nào.</span>}
