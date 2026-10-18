@@ -8,6 +8,7 @@ import { pos } from '../api';
 import { Sheet } from '../components/Sheet';
 import { printReceipt } from '../print';
 import { QrPaySheet } from './QrPaySheet';
+import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
 const todayStr = () => {
   const d = new Date();
@@ -16,6 +17,7 @@ const todayStr = () => {
 
 /** Đơn hàng theo ngày (mọi máy của shop sau khi đồng bộ): xem chi tiết, in lại, xử lý đơn chờ chuyển khoản. */
 export function OrdersScreen({ settings }: { settings: ShopSettings }) {
+  const { itemLabel } = useShopType();
   const [date, setDate] = useState(todayStr);
   const [orders, setOrders] = useState<OrderListItem[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -45,7 +47,7 @@ export function OrdersScreen({ settings }: { settings: ShopSettings }) {
               <div className="m-list__main">
                 <b className="mono">{o.code}</b>
                 <span className="m-muted m-small">
-                  {formatDateTime(o.createdAt)} · {o.itemCount} món{o.customerName ? ` · ${o.customerName}` : ''}
+                  {formatDateTime(o.createdAt)} · {o.itemCount} {itemLabel}{o.customerName ? ` · ${o.customerName}` : ''}
                 </span>
               </div>
               <div className="m-list__side">

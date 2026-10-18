@@ -18,7 +18,8 @@ import {
   useFieldErrors,
   useToast,
 } from '@pos/ui';
-import { useFeature } from '../../hooks/useLicense';
+import type { ShopTypePreset } from '@pos/shared-types';
+import { useFeature, useShopType, useShopWords } from '../../hooks/useLicense';
 import { ProductImagePicker } from './ProductImagePicker';
 import { expiryBadge } from './StockModal';
 
@@ -49,6 +50,14 @@ function fieldOf(msg: string): ErrKey | null {
   return null;
 }
 
+/** Ví dụ trong ô nhập theo loại hình — linh kiện PC chỉ hợp cửa hàng điện thoại / linh kiện. */
+function examples(shop: ShopTypePreset) {
+  if (shop.itemLabel === 'món') return { name: 'Trà sữa trân châu', sku: 'TS-TC', category: 'Trà sữa, Cà phê…', brand: '' };
+  if (shop.itemLabel === 'dịch vụ') return { name: 'Sơn gel móng tay', sku: 'NAIL-GEL', category: 'Làm móng tay, Chăm sóc…', brand: 'OPI' };
+  if (shop.warranty) return { name: 'ASUS Dual RTX 4060 8GB', sku: 'VGA-4060', category: 'VGA, Mainboard…', brand: 'ASUS' };
+  return { name: 'Sữa tươi Vinamilk 1L', sku: 'SUA-VNM-1L', category: 'Sữa, Bánh kẹo…', brand: 'Vinamilk' };
+}
+
 const EMPTY: ProductInput = {
   sku: '',
   barcode: null,
@@ -73,8 +82,15 @@ function toInput(p: Product): ProductInput {
 export function ProductFormModal({ product, categories, onCategoryCreated, onClose, onSaved }: Props) {
   const toast = useToast();
   const serialAllowed = useFeature('serialTracking');
+  const shopType = useShopType();
+  const { item } = useShopWords();
+  const ex = examples(shopType);
+  const showSerial = shopType.warranty || product?.trackingMode === 'serial';
   const batchAllowed = useFeature('batchExpiry');
-  const [form, setForm] = useState<ProductInput>(product ? toInput(product) : EMPTY);
+  const [form, setForm] = useState<ProductInput>(
+    // Tiệm nail / spa: thêm mới mặc định là dịch vụ (không quản lý kho), ghim vào Chọn nhanh
+    product ? toInput(product) : shopType.itemLabel === 'dịch vụ' ? { ...EMPTY, isService: true, pinned: true, unit: 'lần' } : EMPTY,
+  );
   const [specs, setSpecs] = useState<[string, string][]>(Object.entries(product?.specs ?? {}));
   const [initialQty, setInitialQty] = useState(0);
   // Sản phẩm theo lô: tồn ban đầu là một lô có hạn dùng
@@ -150,7 +166,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
 
   return (
     <Modal
-      title={product ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
+      title={product ? `Sửa ${item}` : `Thêm ${item}`}
       subtitle={product ? product.sku : 'Thông tin có dấu * là bắt buộc'}
       size="lg"
       dismissable={false}
@@ -187,15 +203,18 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
         {error && <Alert>{error}</Alert>}
         <ProductImagePicker current={product?.image ?? null} value={image} onChange={setImage} onError={setError} />
         <FormGrid>
-          <Field label="Tên sản phẩm" required full error={fe.errors.name}>
-            <Input autoFocus value={form.name} placeholder="VD: ASUS Dual RTX 4060 8GB" onChange={(e) => set('name', e.target.value)} />
+          <Field label={`Tên ${item}`} required full error={fe.errors.name}>
+            <Input autoFocus value={form.name} placeholder={`VD: ${ex.name}`} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <Field label="Mã SKU" required error={fe.errors.sku} hint="Mã nội bộ, tự viết hoa">
-            <Input className="mono" value={form.sku} placeholder="VD: VGA-4060" onChange={(e) => set('sku', e.target.value)} />
+            <Input className="mono" value={form.sku} placeholder={`VD: ${ex.sku}`} onChange={(e) => set('sku', e.target.value)} />
           </Field>
-          <Field label="Mã vạch" error={fe.errors.barcode} hint="Quét mã vạch trên hộp vào đây">
-            <Input className="mono" value={form.barcode ?? ''} onChange={(e) => set('barcode', e.target.value || null)} />
-          </Field>
+          {/* Mã vạch / bảo hành / serial / thông số chỉ hiện ở loại hình cần (hoặc khi mặt hàng đã có dữ liệu) */}
+          {(shopType.barcode || form.barcode) && (
+            <Field label="Mã vạch" error={fe.errors.barcode} hint="Quét mã vạch trên hộp vào đây">
+              <Input className="mono" value={form.barcode ?? ''} onChange={(e) => set('barcode', e.target.value || null)} />
+            </Field>
+          )}
           <Field label="Danh mục" error={fe.errors.newCategory}>
             {newCategory === null ? (
               <Select
@@ -215,7 +234,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
                 <Input
                   autoFocus
                   value={newCategory}
-                  placeholder="VD: VGA, Mainboard…"
+                  placeholder={`VD: ${ex.category}`}
                   onChange={(e) => {
                     setNewCategory(e.target.value);
                     fe.clear('newCategory');
@@ -234,7 +253,7 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
             )}
           </Field>
           <Field label="Thương hiệu" error={fe.errors.brand}>
-            <Input value={form.brand ?? ''} placeholder="VD: ASUS" onChange={(e) => set('brand', e.target.value || null)} />
+            <Input value={form.brand ?? ''} placeholder={ex.brand ? `VD: ${ex.brand}` : undefined} onChange={(e) => set('brand', e.target.value || null)} />
           </Field>
         </FormGrid>
 
@@ -255,16 +274,18 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           >
             <MoneyInput value={form.salePrice} onChange={(v) => set('salePrice', v)} />
           </Field>
-          <Field label="Bảo hành (tháng)" error={fe.errors.warrantyMonths}>
-            <NumberInput value={form.warrantyMonths} onChange={(v) => set('warrantyMonths', v)} />
-          </Field>
+          {(shopType.warranty || form.warrantyMonths > 0) && (
+            <Field label="Bảo hành (tháng)" error={fe.errors.warrantyMonths}>
+              <NumberInput value={form.warrantyMonths} onChange={(v) => set('warrantyMonths', v)} />
+            </Field>
+          )}
           <Field
             label="Quản lý kho"
             error={fe.errors.trackingMode}
             hint={
               form.isService
                 ? 'Không quản lý tồn kho — nail, spa, sửa chữa, công lắp đặt…'
-                : !serialAllowed && form.trackingMode !== 'serial'
+                : showSerial && !serialAllowed && form.trackingMode !== 'serial'
                   ? 'Quản lý serial/IMEI có ở gói Bán lẻ Nâng cao'
                   : form.trackingMode === 'serial'
                     ? 'Mỗi sản phẩm có serial riêng'
@@ -282,9 +303,11 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
               }}
             >
               <option value="quantity">Theo số lượng</option>
-              <option value="serial" disabled={!serialAllowed && product?.trackingMode !== 'serial'}>
-                Theo serial / IMEI{serialAllowed ? '' : ' (gói Nâng cao)'}
-              </option>
+              {showSerial && (
+                <option value="serial" disabled={!serialAllowed && product?.trackingMode !== 'serial'}>
+                  Theo serial / IMEI{serialAllowed ? '' : ' (gói Nâng cao)'}
+                </option>
+              )}
               <option value="service">Dịch vụ (không quản lý kho)</option>
             </Select>
           </Field>
@@ -346,31 +369,33 @@ export function ProductFormModal({ product, categories, onCategoryCreated, onClo
           />
         )}
 
-        <Stack gap={8}>
-          <span className="ui-field__label">Thông số kỹ thuật</span>
-          {specs.map(([k, v], i) => (
-            <div className="row" key={i}>
-              <div style={{ width: 200 }}>
+        {(shopType.warranty || specs.length > 0) && (
+          <Stack gap={8}>
+            <span className="ui-field__label">Thông số kỹ thuật</span>
+            {specs.map(([k, v], i) => (
+              <div className="row" key={i}>
+                <div style={{ width: 200 }}>
+                  <Input
+                    placeholder="VD: Socket"
+                    value={k}
+                    onChange={(e) => setSpecs((s) => s.map((row, j) => (j === i ? [e.target.value, row[1]] : row)))}
+                  />
+                </div>
                 <Input
-                  placeholder="VD: Socket"
-                  value={k}
-                  onChange={(e) => setSpecs((s) => s.map((row, j) => (j === i ? [e.target.value, row[1]] : row)))}
+                  placeholder="VD: LGA1700"
+                  value={v}
+                  onChange={(e) => setSpecs((s) => s.map((row, j) => (j === i ? [row[0], e.target.value] : row)))}
                 />
+                <IconButton icon={X} label="Xoá thông số" onClick={() => setSpecs((s) => s.filter((_, j) => j !== i))} />
               </div>
-              <Input
-                placeholder="VD: LGA1700"
-                value={v}
-                onChange={(e) => setSpecs((s) => s.map((row, j) => (j === i ? [row[0], e.target.value] : row)))}
-              />
-              <IconButton icon={X} label="Xoá thông số" onClick={() => setSpecs((s) => s.filter((_, j) => j !== i))} />
+            ))}
+            <div>
+              <Button size="sm" variant="ghost" icon={Plus} onClick={() => setSpecs((s) => [...s, ['', '']])}>
+                Thêm thông số
+              </Button>
             </div>
-          ))}
-          <div>
-            <Button size="sm" variant="ghost" icon={Plus} onClick={() => setSpecs((s) => [...s, ['', '']])}>
-              Thêm thông số
-            </Button>
-          </div>
-        </Stack>
+          </Stack>
+        )}
       </Stack>
     </Modal>
   );

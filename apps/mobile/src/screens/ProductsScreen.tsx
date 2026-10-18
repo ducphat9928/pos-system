@@ -9,12 +9,14 @@ import { StockModal } from '../../../desktop/src/renderer/src/features/products/
 import { pos } from '../api';
 import { Thumb } from '../components/Thumb';
 import { refreshImages } from '../imageStore';
+import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
 /**
  * Sản phẩm trên điện thoại (bước M3b): tìm, thêm / sửa (chụp ảnh bằng camera — form của desktop),
  * nhập kho. Sửa ở máy nào cũng đồng bộ sang các máy khác của shop.
  */
 export function ProductsScreen() {
+  const shopType = useShopType();
   const [text, setText] = useState('');
   const query = useDebouncedValue(text.trim(), 150);
   const [list, setList] = useState<Product[] | null>(null);
@@ -43,8 +45,8 @@ export function ProductsScreen() {
   return (
     <div className="m-page">
       <div className="m-toolbar">
-        <h2>Sản phẩm</h2>
-        <span className="m-muted m-small">{list ? `${list.length} sản phẩm` : ''}</span>
+        <h2>{shopType.catalogLabel}</h2>
+        <span className="m-muted m-small">{list ? `${list.length} ${shopType.itemLabel}` : ''}</span>
         <button type="button" className="m-chip m-chip--sm m-toolbar__end" onClick={() => setCatalogOpen(true)}>
           <Tags size={14} /> Danh mục
         </button>
@@ -52,7 +54,7 @@ export function ProductsScreen() {
       <div className="m-sales__search">
         <Input
           icon={Search}
-          placeholder="Tìm tên, mã vạch, SKU…"
+          placeholder={shopType.barcode ? 'Tìm tên, mã vạch, SKU…' : `Tìm tên ${shopType.itemLabel}, SKU…`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           right={
@@ -76,7 +78,7 @@ export function ProductsScreen() {
       {list === null ? (
         <p className="m-muted">Đang tải…</p>
       ) : list.length === 0 ? (
-        <div className="m-empty m-muted">{query || categoryId ? 'Không có sản phẩm khớp' : 'Chưa có sản phẩm — bấm + để thêm.'}</div>
+        <div className="m-empty m-muted">{query || categoryId ? `Không có ${shopType.itemLabel} khớp` : `Chưa có ${shopType.itemLabel} — bấm + để thêm.`}</div>
       ) : (
         <div className="m-list">
           {list.map((p) => (
@@ -113,7 +115,7 @@ export function ProductsScreen() {
         </div>
       )}
 
-      <button type="button" className="m-fab" onClick={() => setEditing('new')} aria-label="Thêm sản phẩm">
+      <button type="button" className="m-fab" onClick={() => setEditing('new')} aria-label={`Thêm ${shopType.itemLabel}`}>
         <Plus size={26} />
       </button>
 

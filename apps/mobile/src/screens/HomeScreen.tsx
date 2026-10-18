@@ -15,6 +15,7 @@ import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
 import { VoiceCard } from './VoiceCard';
 import { isNative } from '../native';
+import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
 type Active = Extract<LicenseState, { status: 'active' }>;
 
@@ -32,7 +33,7 @@ const MANAGE: { id: ManagePage; label: string; hint: string; icon: typeof Users;
   { id: 'reservations', label: 'Đặt chỗ', hint: 'Lịch hẹn, cọc, khách tới', icon: CalendarDays, feature: 'reservations' },
   { id: 'customers', label: 'Khách hàng', hint: 'Thành viên, tích điểm', icon: Users },
   { id: 'cashbook', label: 'Thu chi', hint: 'Phiếu thu, phiếu chi, sổ quỹ', icon: Wallet },
-  { id: 'catalog', label: 'Danh mục & tuỳ chọn', hint: 'Đổi tên, sắp xếp, xoá danh mục; size, topping', icon: Tags, owner: true },
+  { id: 'catalog', label: 'Danh mục & tuỳ chọn', hint: 'Đổi tên, sắp xếp, xoá danh mục', icon: Tags, owner: true },
   { id: 'vouchers', label: 'Voucher', hint: 'Phát hành, theo dõi mã giảm giá', icon: Ticket, owner: true },
 ];
 
@@ -54,6 +55,14 @@ export function HomeScreen({
   isOwner: boolean;
   onManage: (p: ManagePage) => void;
 }) {
+  const shopType = useShopType();
+  // Gợi ý mục Danh mục theo loại hình: size / topping chỉ hợp quán đồ uống
+  const catalogHint =
+    shopType.itemLabel === 'món'
+      ? 'Đổi tên, sắp xếp, xoá danh mục; size, topping'
+      : shopType.itemLabel === 'dịch vụ'
+        ? 'Đổi tên, sắp xếp, xoá danh mục; tuỳ chọn dịch vụ'
+        : 'Đổi tên, sắp xếp, xoá danh mục; phân loại size, màu';
   const toast = useToast();
   const [user, setUser] = useState<PosUser | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
@@ -117,7 +126,7 @@ export function HomeScreen({
           <div className="m-stats">
             <Stat label="Doanh thu" value={today ? formatVnd(today.revenue) : '…'} />
             <Stat label="Số đơn" value={today ? today.orderCount : '…'} />
-            <Stat label="Sản phẩm" value={products ?? '…'} />
+            <Stat label={shopType.catalogLabel} value={products ?? '…'} />
           </div>
         </Card>
 
@@ -130,7 +139,7 @@ export function HomeScreen({
                 </span>
                 <span className="m-menu__text">
                   <b>{m.label}</b>
-                  <span className="m-muted m-small">{m.hint}</span>
+                  <span className="m-muted m-small">{m.id === 'catalog' ? catalogHint : m.hint}</span>
                 </span>
                 <ChevronRight size={18} className="m-muted" />
               </button>

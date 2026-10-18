@@ -12,6 +12,7 @@ import { Sheet } from '../components/Sheet';
 import { Thumb } from '../components/Thumb';
 import { printReceipt } from '../print';
 import { QrPaySheet } from './QrPaySheet';
+import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
 /** Gợi ý tiền khách đưa: đúng tiền, rồi làm tròn lên 50k / 100k / 500k (giống desktop). */
 function cashSuggestions(total: number): number[] {
@@ -35,6 +36,7 @@ export function SalesScreen({
   license: Extract<LicenseState, { status: 'active' }>;
   onLicense: (s: LicenseState) => void;
 }) {
+  const shopType = useShopType();
   const canSell = license.canSell;
   const toast = useToast();
   const cart = useCart();
@@ -127,7 +129,7 @@ export function SalesScreen({
         setText('');
         return add(pick);
       }
-      if (list.length === 0) toast.error(`Không tìm thấy sản phẩm "${q}"`);
+      if (list.length === 0) toast.error(`Không tìm thấy ${shopType.itemLabel} "${q}"`);
       else setText(q);
     },
     [add, cart.serialIds, toast],
@@ -150,7 +152,7 @@ export function SalesScreen({
       <div className="m-sales__search">
         <Input
           icon={Search}
-          placeholder="Tìm tên, mã vạch, SKU…"
+          placeholder={shopType.barcode ? 'Tìm tên, mã vạch, SKU…' : `Tìm tên ${shopType.itemLabel}…`}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -165,7 +167,8 @@ export function SalesScreen({
           }
           enterKeyHint="search"
         />
-        <Button variant="secondary" icon={ScanBarcode} onClick={() => setScanning(true)} aria-label="Quét mã" />
+        {/* Quét mã vạch bằng camera: chỉ loại hình bán hàng có mã vạch (quán / nail gõ tên hoặc bấm Chọn nhanh) */}
+        {shopType.barcode && <Button variant="secondary" icon={ScanBarcode} onClick={() => setScanning(true)} aria-label="Quét mã" />}
       </div>
 
       <LicenseNotice license={license} onChange={onLicense} />
@@ -181,7 +184,7 @@ export function SalesScreen({
       )}
 
       {shown.length === 0 ? (
-        <div className="m-empty m-muted">{results || categoryId ? 'Không có sản phẩm khớp' : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : 'Chưa có sản phẩm — thêm ở tab Sản phẩm hoặc máy tính tiền.'}</div>
+        <div className="m-empty m-muted">{results || categoryId ? `Không có ${shopType.itemLabel} khớp` : firstSync ? 'Đang tải dữ liệu của shop lần đầu…' : `Chưa có ${shopType.itemLabel} — thêm ở tab ${shopType.catalogLabel} hoặc máy tính tiền.`}</div>
       ) : (
         <div className="m-grid">
           {shown.map((p) => {

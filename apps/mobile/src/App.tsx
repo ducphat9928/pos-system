@@ -38,7 +38,7 @@ function unsupportedReason(): string | null {
 
 type Tab = 'sell' | 'tables' | 'orders' | 'products' | 'report' | 'more';
 
-/** `owner`: chỉ chủ shop thấy (thu ngân không sửa sản phẩm / giá). `tables`: chỉ gói có sơ đồ bàn, tên theo loại hình (Bàn / Ghế / Phòng). */
+/** `owner`: chỉ chủ shop thấy (thu ngân không sửa sản phẩm / giá). `tables`: chỉ gói có sơ đồ bàn. Tên Bàn / Ghế / Phòng và Thực đơn / Dịch vụ / Sản phẩm theo loại hình. */
 const TABS: { id: Tab; label: string; icon: typeof ShoppingCart; owner?: boolean }[] = [
   { id: 'sell', label: 'Bán hàng', icon: ShoppingCart },
   { id: 'tables', label: 'Bàn', icon: Armchair },
@@ -191,7 +191,7 @@ function Shell({ license, onLicense }: { license: Extract<LicenseState, { status
         {TABS.filter((t) => (!t.owner || isOwner) && (t.id !== 'tables' || tableMap)).map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'm-tabs__item m-tabs__item--on' : 'm-tabs__item'} onClick={() => setTab(t.id)}>
             <t.icon size={22} />
-            <span>{t.id === 'tables' ? shop.seatLabel : t.label}</span>
+            <span>{t.id === 'tables' ? shop.seatLabel : t.id === 'products' ? shop.catalogLabel : t.label}</span>
           </button>
         ))}
       </nav>

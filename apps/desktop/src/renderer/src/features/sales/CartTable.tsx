@@ -1,7 +1,8 @@
 import { ShoppingCart, StickyNote, Trash2 } from 'lucide-react';
 import { formatVnd } from '@pos/ui';
 import { EmptyState, IconButton, MoneyInput, NumberInput, TableWrap } from '@pos/ui';
-import { optionsLabel } from '@pos/shared-types';
+import { optionsLabel, ucFirst } from '@pos/shared-types';
+import { useShopType } from '../../hooks/useLicense';
 import { lineTotal, type Cart, type CartLine } from './useCart';
 
 interface Props {
@@ -14,20 +15,22 @@ interface Props {
 }
 
 export function CartTable({ cart, canEditOptions, onEditOptions, onEditNote }: Props) {
+  const shop = useShopType();
+  const scan = shop.warranty ? 'Quét mã vạch, quét serial hoặc gõ' : shop.barcode ? 'Quét mã vạch hoặc gõ' : 'Gõ';
   return (
     <TableWrap className="cart-table">
       {cart.lines.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
           title="Giỏ hàng trống"
-          description="Quét mã vạch, quét serial hoặc gõ tên sản phẩm vào ô tìm kiếm để thêm vào giỏ."
+          description={`${scan} tên ${shop.itemLabel} vào ô tìm kiếm (hoặc bấm ô Chọn nhanh) để thêm vào giỏ.`}
         />
       ) : (
         <table className="ui-table">
           <thead>
             <tr>
               <th style={{ width: 32 }}>#</th>
-              <th>Sản phẩm</th>
+              <th>{ucFirst(shop.itemLabel)}</th>
               <th className="num" style={{ width: 72 }}>
                 SL
               </th>

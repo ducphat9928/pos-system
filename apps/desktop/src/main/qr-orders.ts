@@ -4,7 +4,7 @@ import type { ID } from '@pos/shared-types';
 import { QR_EVENT_CHANNEL, type QrAcceptResult, type QrFeedState, type QrRequest, type TableQr } from '@shared/ipc';
 import { escapeHtml } from '@shared/receipt';
 import { kitchenPrinting, sendToKitchen } from './kitchen';
-import { assertCanSell, getLicenseState, posRequest, requireFeature } from './license';
+import { assertCanSell, hasFeature, posRequest, requireFeature } from './license';
 import { getPrinterSettings, printHtml } from './printing';
 import { isRealtimeReady, onPosEvent } from './realtime';
 import { getProduct } from './repos/products';
@@ -27,8 +27,7 @@ let timer: NodeJS.Timeout | null = null;
 let running = false;
 
 function enabled(): boolean {
-  const lic = getLicenseState();
-  return lic.status === 'active' && lic.claims.features.qrOrder && lic.claims.features.tableMap;
+  return hasFeature('qrOrder') && hasFeature('tableMap');
 }
 
 function broadcast(): void {

@@ -3,6 +3,7 @@ import { BarChart3, CalendarDays } from 'lucide-react';
 import type { PaymentMethod } from '@pos/shared-types';
 import type { DayReport, ReportFilter, SalesReport } from '@shared/ipc';
 import { Alert, Button, Card, EmptyState, PageHeader, RangeSelect, Select, Stat, TableWrap, formatVnd } from '@pos/ui';
+import { useShopWords } from '../../hooks/useLicense';
 import { presetDays, RANGE_PRESETS, ymd, type RangePreset } from '../../lib/dates';
 import { formatDateTime, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { OrderDetailModal } from '../orders/OrderDetailModal';
@@ -33,6 +34,7 @@ function fillDays(r: SalesReport) {
 
 /** Doanh thu, lãi gộp theo khoảng ngày + xem đã bán gì theo từng ngày (dữ liệu trên máy, gồm máy khác đã đồng bộ). */
 export function ReportsPage() {
+  const { item } = useShopWords();
   const [preset, setPreset] = useState<Preset>('7d');
   const [range, setRange] = useState(presetDays('7d'));
   const [report, setReport] = useState<SalesReport | null>(null);
@@ -83,7 +85,7 @@ export function ReportsPage() {
   const items = useMemo(() => [...(report?.items ?? [])].sort((a, b) => b[itemSort] - a[itemSort]), [report, itemSort]);
   const filterNote = [
     report && (report.filter.hourFrom !== 0 || report.filter.hourTo !== 24) && `khung ${hourLabel(report.filter)}`,
-    report?.filter.productId && `món ${productName ?? ''}`,
+    report?.filter.productId && `${item} ${productName ?? ''}`,
     byItem && !report?.filter.productId && 'danh mục đã chọn',
   ]
     .filter(Boolean)
@@ -112,7 +114,7 @@ export function ReportsPage() {
       {error && <Alert className="mb">{error}</Alert>}
       {byItem && (
         <Alert tone="info" className="mb">
-          Đang lọc theo món: doanh thu tính theo thành tiền từng dòng (chưa chia giảm giá cả đơn), số đơn = số đơn có món đó.
+          Đang lọc theo {item}: doanh thu tính theo thành tiền từng dòng (chưa chia giảm giá cả đơn), số đơn = số đơn có {item} đó.
         </Alert>
       )}
 
@@ -159,7 +161,7 @@ export function ReportsPage() {
               <Card title="Theo giờ" description="Doanh thu theo giờ trong ngày (cộng dồn cả khoảng) — xem giờ cao điểm" className="mb">
                 <div className="bars bars--hours" role="img" aria-label="Biểu đồ doanh thu theo giờ">
                   {hourly.map((h) => (
-                    <div key={h.hour} className="bars__col" title={`${h.hour}h–${h.hour + 1}h: ${formatVnd(h.revenue)} ₫ · ${h.orders} đơn · ${h.qty} món`}>
+                    <div key={h.hour} className="bars__col" title={`${h.hour}h–${h.hour + 1}h: ${formatVnd(h.revenue)} ₫ · ${h.orders} đơn · ${h.qty} ${item}`}>
                       <div className="bars__bar" style={{ height: `${(h.revenue / maxHour) * 100}%`, opacity: h.revenue ? undefined : 0.25 }} />
                       <span className="bars__label">{h.hour}h</span>
                     </div>
@@ -293,8 +295,8 @@ export function ReportsPage() {
 
               <Card
                 className="reports__items"
-                title="Theo món"
-                description="Bấm một món để xem riêng món đó (theo ngày, theo giờ)"
+                title={`Theo ${item}`}
+                description={`Bấm một ${item} để xem riêng ${item} đó (theo ngày, theo giờ)`}
                 actions={
                   <Select value={itemSort} onChange={(e) => setItemSort(e.target.value as typeof itemSort)} aria-label="Sắp xếp">
                     <option value="revenue">Doanh thu cao</option>

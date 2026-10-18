@@ -98,7 +98,7 @@ export function SettingsPage() {
           >
             <FormGrid>
               <Field label="Tên cửa hàng" full>
-                <Input value={form.shopName} placeholder="VD: Linh Kiện PC Minh Phát" onChange={(e) => set('shopName', e.target.value)} />
+                <Input value={form.shopName} placeholder="Tên in trên hoá đơn" onChange={(e) => set('shopName', e.target.value)} />
               </Field>
               <Field label="Số điện thoại" error={fe.errors.phone}>
                 <PhoneInput value={form.phone} onChange={(e) => set('phone', e.target.value)} />
@@ -110,7 +110,7 @@ export function SettingsPage() {
                 <Input value={form.address} placeholder="Số nhà, đường, xã/phường, tỉnh" onChange={(e) => set('address', e.target.value)} />
               </Field>
               <Field label="Tên wifi" hint="In cuối hoá đơn cho khách — để trống thì không in">
-                <Input value={form.wifiName} maxLength={64} placeholder="Vd: TraSuaMoHang" onChange={(e) => set('wifiName', e.target.value)} />
+                <Input value={form.wifiName} maxLength={64} placeholder="Tên wifi cho khách" onChange={(e) => set('wifiName', e.target.value)} />
               </Field>
               <Field label="Mật khẩu wifi" hint="Để trống thì không in dòng mật khẩu">
                 <Input value={form.wifiPassword} maxLength={64} placeholder="Vd: 12345678" onChange={(e) => set('wifiPassword', e.target.value)} />

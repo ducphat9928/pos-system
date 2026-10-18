@@ -4,6 +4,7 @@ import type { Product, ProductSerial } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
 import { Badge, cx, Input, Kbd } from '@pos/ui';
+import { useShopType } from '../../hooks/useLicense';
 import { MEMBER_CODE_RE } from '@shared/loyalty';
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
  * dòng đang chọn bằng phím mũi tên → serial → mã vạch/SKU khớp chính xác → kết quả duy nhất.
  */
 export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan, onVoucherScan }, ref) {
+  const shop = useShopType();
   const [text, setText] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [highlight, setHighlight] = useState(-1);
@@ -91,7 +93,7 @@ export const ProductSearch = forwardRef<HTMLInputElement, Props>(function Produc
         size="lg"
         icon={ScanBarcode}
         right={<Kbd>F2</Kbd>}
-        placeholder="Quét mã vạch / serial hoặc gõ tên sản phẩm…"
+        placeholder={shop.warranty ? `Quét mã vạch / serial hoặc gõ tên ${shop.itemLabel}…` : shop.barcode ? `Quét mã vạch hoặc gõ tên ${shop.itemLabel}…` : `Gõ tên ${shop.itemLabel}…`}
         value={text}
         onChange={(e) => {
           setText(e.target.value);

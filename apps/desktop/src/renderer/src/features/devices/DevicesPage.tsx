@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Banknote, MonitorSmartphone, Pencil, Plus, QrCode, RefreshCw, Trash2, Tv } from 'lucide-react';
 import type { CounterDeviceSettings, DisplayDevice, PrinterInfo, ScreenInfo } from '@shared/ipc';
 import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '@pos/ui';
-import { useFeature } from '../../hooks/useLicense';
+import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime } from '../../lib/format';
 import { SpeakerSettingsCard } from '../bank-alerts/SpeakerSettingsCard';
@@ -21,6 +21,7 @@ import './devices.css';
 export function DevicesPage() {
   const { settings: shop } = useShopSettings();
   const kitchenPrint = useFeature('kitchenPrint');
+  const shopType = useShopType();
   // Kết nối ngân hàng là dịch vụ thêm — shop chưa có thì ẩn hẳn thẻ loa, không nhắc nâng gói
   const bankWebhook = useFeature('bankWebhook');
   const tts = useFeature('tts');
@@ -40,8 +41,9 @@ export function DevicesPage() {
         {s && <CustomerScreenCard settings={s} onChange={setS} />}
         <QrBoxesCard />
         {kitchenPrint && <KitchenPrinterCard />}
-        <CupLabelCard />
-        <LabelSettingsCard />
+        {/* Tem ly chỉ cho quán đồ uống; máy in tem cần cho tem ly hoặc tem mã vạch (bán lẻ) */}
+        {shopType.cupLabels && <CupLabelCard />}
+        {(shopType.barcode || shopType.cupLabels) && <LabelSettingsCard barcode={shopType.barcode} />}
       </Stack>
     </div>
   );

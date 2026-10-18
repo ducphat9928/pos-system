@@ -43,6 +43,20 @@ export interface ShopTypePreset {
   seatLabel: string;
   /** Có bếp / bar nhận phiếu gọi món — nail / spa thì không, dù dùng gói F&B. */
   kitchen: boolean;
+  /** Tên gọi mặt hàng trên app (chữ thường): quán "món", tiệm nail / spa "dịch vụ", bán lẻ "sản phẩm". */
+  itemLabel: string;
+  /** Tên mục danh mục hàng trên app: quán "Thực đơn", nail / spa "Dịch vụ", bán lẻ "Sản phẩm". */
+  catalogLabel: string;
+  /** In tem dán ly (cafe / trà sữa). */
+  cupLabels: boolean;
+  /** Khách quét mã QR tại bàn / phòng để tự gọi món (vẫn cần gói có qrOrder). */
+  qrOrder: boolean;
+  /** Hàng có mã vạch: ô quét mã, in tem mã vạch, máy in tem. */
+  barcode: boolean;
+  /** Hàng có bảo hành / serial / thông số kỹ thuật (điện thoại, linh kiện). */
+  warranty: boolean;
+  /** Ví dụ ô "Dịch vụ / ghi chú" khi đặt chỗ. */
+  bookingExample: string;
 }
 
 export const SHOP_SCALES: Record<ShopScale, { label: string; hint: string }> = {
@@ -66,6 +80,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'tables',
     seatLabel: 'Bàn',
     kitchen: true,
+    itemLabel: 'món',
+    catalogLabel: 'Thực đơn',
+    cupLabels: true,
+    qrOrder: true,
+    barcode: false,
+    warranty: false,
+    bookingExample: 'Sinh nhật 10 người, cần bàn gần cửa sổ',
   },
   restaurant: {
     label: 'Quán ăn',
@@ -81,6 +102,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'tables',
     seatLabel: 'Bàn',
     kitchen: true,
+    itemLabel: 'món',
+    catalogLabel: 'Thực đơn',
+    cupLabels: false,
+    qrOrder: true,
+    barcode: false,
+    warranty: false,
+    bookingExample: 'Tiệc 12 người, đặt trước lẩu thái',
   },
   beauty: {
     label: 'Nail / spa / tóc',
@@ -96,6 +124,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'tables',
     seatLabel: 'Ghế',
     kitchen: false,
+    itemLabel: 'dịch vụ',
+    catalogLabel: 'Dịch vụ',
+    cupLabels: false,
+    qrOrder: false,
+    barcode: false,
+    warranty: false,
+    bookingExample: 'Sơn gel + đắp móng',
   },
   karaoke: {
     label: 'Karaoke / bida / game',
@@ -112,6 +147,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'tables',
     seatLabel: 'Phòng',
     kitchen: true,
+    itemLabel: 'món',
+    catalogLabel: 'Thực đơn',
+    cupLabels: false,
+    qrOrder: true,
+    barcode: false,
+    warranty: false,
+    bookingExample: 'Sinh nhật 8 người, phòng VIP 3 giờ',
   },
   phone: {
     label: 'Điện thoại / linh kiện',
@@ -128,6 +170,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'sales',
     seatLabel: 'Bàn',
     kitchen: false,
+    itemLabel: 'sản phẩm',
+    catalogLabel: 'Sản phẩm',
+    cupLabels: false,
+    qrOrder: false,
+    barcode: true,
+    warranty: true,
+    bookingExample: 'Xem máy iPhone 15, hẹn cài đặt',
   },
   petshop: {
     label: 'Petshop',
@@ -144,6 +193,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'sales',
     seatLabel: 'Bàn',
     kitchen: false,
+    itemLabel: 'sản phẩm',
+    catalogLabel: 'Sản phẩm',
+    cupLabels: false,
+    qrOrder: false,
+    barcode: true,
+    warranty: false,
+    bookingExample: 'Tắm + cắt tỉa cho chó 5kg',
   },
   grocery: {
     label: 'Tạp hoá / mỹ phẩm',
@@ -159,6 +215,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'sales',
     seatLabel: 'Bàn',
     kitchen: false,
+    itemLabel: 'sản phẩm',
+    catalogLabel: 'Sản phẩm',
+    cupLabels: false,
+    qrOrder: false,
+    barcode: true,
+    warranty: false,
+    bookingExample: 'Giữ hàng, khách qua lấy chiều',
   },
   fashion: {
     label: 'Thời trang',
@@ -174,6 +237,13 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'sales',
     seatLabel: 'Bàn',
     kitchen: false,
+    itemLabel: 'sản phẩm',
+    catalogLabel: 'Sản phẩm',
+    cupLabels: false,
+    qrOrder: false,
+    barcode: true,
+    warranty: false,
+    bookingExample: 'Giữ size M, khách qua thử đồ',
   },
   other: {
     label: 'Khác',
@@ -189,6 +259,14 @@ export const SHOP_TYPES: Record<ShopType, ShopTypePreset> = {
     startPage: 'sales',
     seatLabel: 'Bàn',
     kitchen: true,
+    // License cũ chưa có loại hình cũng rơi vào đây → giữ đủ tính năng như trước
+    itemLabel: 'sản phẩm',
+    catalogLabel: 'Sản phẩm',
+    cupLabels: true,
+    qrOrder: true,
+    barcode: true,
+    warranty: true,
+    bookingExample: 'Ghi chú cho lịch hẹn',
   },
 };
 
@@ -198,6 +276,19 @@ export const SHOP_SCALE_KEYS = Object.keys(SHOP_SCALES) as ShopScale[];
 /** Loại hình lạ / license cũ chưa có → 'other'. */
 export function shopTypePreset(t: string | null | undefined): ShopTypePreset {
   return SHOP_TYPES[(t ?? 'other') as ShopType] ?? SHOP_TYPES.other;
+}
+
+/** "dịch vụ" → "Dịch vụ" (tiêu đề cột, nút). */
+export function ucFirst(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Tính năng gói có nhưng không hợp loại hình thì coi như tắt — vd nail / spa dùng gói F&B vẫn không có bếp, không gọi món QR. */
+export function shopTypeAllows(t: string | null | undefined, feature: string): boolean {
+  const p = shopTypePreset(t);
+  if (feature === 'kitchenPrint' || feature === 'kds') return p.kitchen;
+  if (feature === 'qrOrder') return p.qrOrder;
+  return true;
 }
 
 // ---------- Báo giá khởi đầu (gói + thiết bị) ----------

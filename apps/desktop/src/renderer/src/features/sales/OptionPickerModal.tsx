@@ -9,6 +9,7 @@ import {
   type OrderItemOption,
 } from '@pos/shared-types';
 import { Alert, Badge, Button, Modal, Stack, cx, formatVnd } from '@pos/ui';
+import { useShopWords } from '../../hooks/useLicense';
 import { NoteField } from './NoteModal';
 import './sales.css';
 
@@ -35,6 +36,7 @@ function selectionFrom(groups: OptionGroup[], options: OrderItemOption[]): Recor
 
 /** Chọn size / topping / mức đường… khi thêm món. Nhóm chọn một bấm là đổi; nhóm chọn nhiều bấm để bật / tắt. */
 export function OptionPickerModal({ productName, basePrice, groups, current, currentNote, confirmLabel = 'Thêm vào đơn', onClose, onConfirm }: Props) {
+  const { item } = useShopWords();
   const [note, setNote] = useState(currentNote ?? '');
   const [selected, setSelected] = useState<Record<ID, string[]>>(() => (current ? selectionFrom(groups, current) : defaultSelection(groups)));
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function OptionPickerModal({ productName, basePrice, groups, current, cur
   return (
     <Modal
       title={productName}
-      subtitle={`Giá món ${formatVnd(basePrice)} ₫`}
+      subtitle={`Giá ${item} ${formatVnd(basePrice)} ₫`}
       size="md"
       onClose={onClose}
       onSubmit={submit}

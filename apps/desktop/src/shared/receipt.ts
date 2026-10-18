@@ -20,6 +20,9 @@ export interface ReceiptOptions {
   qrDataUrl?: string;
   /** Thông tin chủ shop chọn in (Cài đặt máy in); thiếu khoá nào = in. */
   show?: Partial<ReceiptShow>;
+  /** Tên gọi theo loại hình cửa hàng (ShopTypePreset): "Bàn" / "Ghế" / "Phòng", "món" / "dịch vụ" / "sản phẩm". */
+  seatLabel?: string;
+  itemLabel?: string;
 }
 
 /** Các khối thông tin trên hoá đơn chủ shop bật / tắt được. Mã đơn, danh sách món, tổng tiền luôn in. */
@@ -134,6 +137,8 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   const confirmed = payments.filter((p) => p.status === 'confirmed');
   const show = cleanReceiptShow(opts.show);
   const hasWarranty = show.serialWarranty && items.some((i) => i.warrantyMonths > 0);
+  const seatLabel = opts.seatLabel ?? 'Bàn';
+  const itemLabel = opts.itemLabel ?? 'món';
 
   const rows = items
     .map((i) => {
@@ -172,7 +177,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
 
   // Khối thông tin đơn: tắt hết thì bỏ luôn bảng + một đường kẻ
   const infoRows = [
-    show.table && tableName && `<tr><td>Bàn</td><td class="b">${e(tableName)}</td></tr>`,
+    show.table && tableName && `<tr><td>${e(seatLabel)}</td><td class="b">${e(tableName)}</td></tr>`,
     show.time && `<tr><td>Thời gian</td><td>${dateTime(soldAt)}</td></tr>`,
     show.staff && staffName && `<tr><td>Thu ngân</td><td>${e(staffName)}</td></tr>`,
     show.customer && `<tr><td>Khách hàng</td><td>${customer ? e(customer.name) : 'Khách lẻ'}</td></tr>`,
@@ -239,7 +244,7 @@ export function receiptHtml(detail: OrderDetail, shop: ShopSettings, opts: Recei
   <hr>
   <table class="items">
     <colgroup><col><col class="c-qty"><col class="c-price"><col class="c-total"></colgroup>
-    <thead><tr><th>Tên món</th><th class="r">SL</th><th class="r">ĐG</th><th class="r">T.Tiền</th></tr></thead>
+    <thead><tr><th>Tên ${e(itemLabel)}</th><th class="r">SL</th><th class="r">ĐG</th><th class="r">T.Tiền</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
   <hr>

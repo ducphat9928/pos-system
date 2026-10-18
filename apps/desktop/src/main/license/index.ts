@@ -2,7 +2,7 @@ import { hostname, platform, release } from 'node:os';
 import { app } from 'electron';
 import type { LicenseResponse, PlanFeatures } from '@pos/shared-types';
 import type { LicenseState, PosBilling, PosUser } from '@shared/ipc';
-import { daysUntil, licensePhase } from '@pos/shared-types';
+import { daysUntil, licensePhase, shopTypeAllows, shopTypePreset, type ShopTypePreset } from '@pos/shared-types';
 import { getDb, getDeviceId, nowIso } from '../db/database';
 import { effectiveTime, offlineStatus } from './clock';
 import { GZIP_MIN_BYTES, gzipText } from '../sync-schedule';
@@ -218,10 +218,21 @@ export function assertCanAddProduct(currentCount: number): void {
   }
 }
 
+/** Gói có tính năng này và loại hình cửa hàng dùng được (nail không có bếp / gọi món QR…). */
+export function hasFeature(key: keyof PlanFeatures): boolean {
+  const s = getLicenseState();
+  return s.status === 'active' && s.claims.features[key] && shopTypeAllows(s.claims.tenant.shopType, key);
+}
+
+/** Cách hiển thị / tính năng theo loại hình cửa hàng; chưa có license = mặc định ('other'). */
+export function currentShopType(): ShopTypePreset {
+  const s = getLicenseState();
+  return shopTypePreset(s.status === 'active' ? s.claims.tenant.shopType : null);
+}
+
 /** Chặn tính năng không có trong gói — kiểm ở main (giao diện chỉ để ẩn/disable cho dễ hiểu). */
 export function requireFeature(key: keyof PlanFeatures, message: string): void {
-  const s = getLicenseState();
-  if (s.status !== 'active' || !s.claims.features[key]) throw new Error(message);
+  if (!hasFeature(key)) throw new Error(message);
 }
 
 async function post(url: string, body: unknown, token?: string): Promise<{ status: number; data: Record<string, unknown> }> {
