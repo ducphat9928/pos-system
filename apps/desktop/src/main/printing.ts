@@ -6,7 +6,7 @@ import type { ID } from '@pos/shared-types';
 import type { PrinterInfo, PrinterSettings } from '@shared/ipc';
 import { cleanReceiptShow, memberCardHtml, receiptHtml, voucherSlipsHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, testPageHtml, type ReceiptOptions } from '@shared/receipt';
 import { getDb } from './db/database';
-import { assertCanPrint } from './license';
+import { assertCanPrint, currentShopType } from './license';
 import { memberSummary } from './repos/loyalty';
 import { getVoucher } from './repos/vouchers';
 import { getOrder } from './repos/orders';
@@ -142,7 +142,8 @@ export async function printOrder(orderId: ID, opts: Omit<ReceiptOptions, 'paperW
   // VietQR cuối hoá đơn (đơn còn phải thu: nội dung = mã đơn để webhook ngân hàng tự xác nhận)
   const payload = receiptQr(detail, shop, settings.receiptQr);
   const qrDataUrl = payload ? await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 360 }) : undefined;
-  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl, show: settings.receiptShow }), {
+  const { seatLabel, itemLabel } = currentShopType();
+  await printHtml(receiptHtml(detail, shop, { ...opts, paperWidth: settings.paperWidth, qrDataUrl, show: settings.receiptShow, seatLabel, itemLabel }), {
     printerName: settings.printerName,
     copies: settings.copies,
     page: { roll: settings.paperWidth },

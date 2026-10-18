@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CupSoda, Printer, QrCode, XCircle, Undo2 } from 'lucide-react';
-import { optionsLabel } from '@pos/shared-types';
+import { optionsLabel, ucFirst } from '@pos/shared-types';
 import type { OrderDetail, OrderReturn } from '@shared/ipc';
 import { ReturnModal } from './ReturnModal';
+import { useShopType } from '../../hooks/useLicense';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, PAYMENT_METHOD_LABEL, RETURN_STATUS_LABEL, RETURN_STATUS_TONE } from '../../lib/format';
 import { formatVnd } from '@pos/ui';
@@ -21,6 +22,7 @@ interface Props {
 export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
   const toast = useToast();
   const { settings } = useShopSettings();
+  const shopType = useShopType();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [showQr, setShowQr] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -149,7 +151,7 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
             <table className="ui-table ui-table--compact">
               <thead>
                 <tr>
-                  <th>Sản phẩm</th>
+                  <th>{ucFirst(shopType.itemLabel)}</th>
                   <th className="num">SL</th>
                   <th className="num">Đơn giá</th>
                   <th className="num">Giảm</th>
@@ -162,10 +164,13 @@ export function OrderDetailModal({ orderId, onClose, onChanged }: Props) {
                     <td>
                       <div style={{ fontWeight: 500 }}>{i.productName}</div>
                       {i.options.length > 0 && <div className="cell-sub">+ {optionsLabel(i.options)}</div>}
-                      <div className="cell-sub">
-                        {i.serialNumber && <span className="mono">S/N {i.serialNumber} · </span>}
-                        {i.warrantyMonths > 0 ? `BH ${i.warrantyMonths} tháng` : 'Không bảo hành'}
-                      </div>
+                      {/* Serial / bảo hành: chỉ khi món có, hoặc loại hình bán hàng bảo hành (báo rõ "Không bảo hành") */}
+                      {(i.serialNumber || i.warrantyMonths > 0 || shopType.warranty) && (
+                        <div className="cell-sub">
+                          {i.serialNumber && <span className="mono">S/N {i.serialNumber} · </span>}
+                          {i.warrantyMonths > 0 ? `BH ${i.warrantyMonths} tháng` : 'Không bảo hành'}
+                        </div>
+                      )}
                     </td>
                     <td className="num">{i.qty}</td>
                     <td className="num">{formatVnd(i.unitPrice)}</td>

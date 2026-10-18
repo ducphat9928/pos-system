@@ -3,7 +3,7 @@ import { Armchair, CalendarClock, Clock, Pause, Settings2, Timer } from 'lucide-
 import { formatMinutes } from '@pos/shared-types';
 import type { TableView } from '@shared/ipc';
 import { Button, cx, EmptyState, formatVnd, PageHeader } from '@pos/ui';
-import { useFeature, useShopType } from '../../hooks/useLicense';
+import { useFeature, useShopType, useShopWords } from '../../hooks/useLicense';
 import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
 import { TableOrderView } from './TableOrderView';
@@ -24,6 +24,7 @@ interface Props {
 /** Sơ đồ bàn (bước I1): bấm bàn để gọi món / thanh toán. Dữ liệu lấy lại định kỳ (máy khác có thể vừa gọi món). */
 export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: Props) {
   const seat = useShopType().seatLabel.toLowerCase(); // "bàn" / "ghế" theo loại hình cửa hàng
+  const { item } = useShopWords();
   const [tables, setTables] = useState<TableView[] | null>(null);
   const [area, setArea] = useState<string>('__all');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -110,11 +111,11 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
       {tables && tables.length === 0 ? (
         <EmptyState
           icon={Armchair}
-          title="Chưa có bàn nào"
-          description="Thêm bàn / phòng / ghế để gọi món tại bàn, gửi phiếu bếp và thanh toán theo bàn."
+          title={`Chưa có ${seat} nào`}
+          description={kitchen ? `Thêm ${seat} để gọi món tại ${seat}, gửi phiếu bếp và thanh toán theo ${seat}.` : `Thêm ${seat} để ghi ${item} và thanh toán theo từng ${seat}.`}
           action={
             <Button variant="primary" icon={Settings2} onClick={() => setManaging(true)}>
-              Thêm bàn
+              Thêm {seat}
             </Button>
           }
         />
@@ -155,11 +156,11 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
                       <span className={cx('table-card__timer', t.timer.paused && 'table-card__timer--paused')}>
                         {t.timer.paused ? <Pause size={13} /> : <Timer size={13} />} {formatMinutes(t.timer.minutes)}
                         {t.timer.paused ? ' · tạm dừng' : ''}
-                        {t.order.itemCount > 0 ? ` · ${t.order.itemCount} món` : ''}
+                        {t.order.itemCount > 0 ? ` · ${t.order.itemCount} ${item}` : ''}
                       </span>
                     ) : (
                       <span className="table-card__meta">
-                        <Clock size={13} /> {minutesSince(t.order.openedAt)} · {t.order.itemCount} món
+                        <Clock size={13} /> {minutesSince(t.order.openedAt)} · {t.order.itemCount} {item}
                       </span>
                     )}
                     {t.order.status === 'pending_payment' ? (

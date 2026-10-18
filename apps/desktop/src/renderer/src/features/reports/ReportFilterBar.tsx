@@ -3,6 +3,7 @@ import { Clock, Search, X } from 'lucide-react';
 import type { Category, Product } from '@pos/shared-types';
 import type { ReportFilter } from '@shared/ipc';
 import { Button, IconButton, Input, Select, cx, useDebouncedValue } from '@pos/ui';
+import { useShopWords } from '../../hooks/useLicense';
 
 /** Khung giờ hay dùng (đêm = qua 0 giờ). */
 const HOUR_PRESETS: { label: string; from: number; to: number }[] = [
@@ -26,6 +27,7 @@ interface Props {
 
 /** Lọc báo cáo theo khung giờ + theo món / danh mục. */
 export function ReportFilterBar({ value, onChange, productName, onProductName }: Props) {
+  const { item } = useShopWords();
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<Product[]>([]);
@@ -102,11 +104,11 @@ export function ReportFilterBar({ value, onChange, productName, onProductName }:
         {value.productId ? (
           <span className="report-chip report-chip--on">
             Món: {productName ?? '…'}
-            <IconButton size="sm" icon={X} label="Bỏ lọc món" onClick={() => pickProduct(null)} />
+            <IconButton size="sm" icon={X} label={`Bỏ lọc ${item}`} onClick={() => pickProduct(null)} />
           </span>
         ) : (
           <div className="report-filter__search">
-            <Input size="sm" icon={Search} placeholder="Lọc theo món…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input size="sm" icon={Search} placeholder={`Lọc theo ${item}…`} value={search} onChange={(e) => setSearch(e.target.value)} />
             {results.length > 0 && (
               <ul className="ui-popover">
                 {results.map((p) => (

@@ -8,6 +8,7 @@ import { optionsWithNote, type ID } from '@pos/shared-types';
 import { cupLabelsHtml, type CupLabelJob, type CupLabelSettings } from '@shared/cup-label';
 import { getDb } from './db/database';
 import { getLabelSettings, LABEL_SIZES } from './labels';
+import { currentShopType } from './license';
 import { printHtml } from './printing';
 import { getOrder } from './repos/orders';
 import { getSettings } from './repos/settings';
@@ -15,9 +16,11 @@ import { getSettings } from './repos/settings';
 const KEY = 'cup_label';
 const DEFAULTS: CupLabelSettings = { enabled: false, onCheckout: true, onKitchen: true, size: '40x30', showPrice: false, showShopName: true };
 
+/** Cài đặt tem ly của máy này; loại hình không bán đồ uống (nail, bán lẻ…) thì luôn coi như tắt, dù máy từng bật. */
 export function getCupLabelSettings(): CupLabelSettings {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(KEY) as { value: string } | undefined;
-  return { ...DEFAULTS, ...(row ? (JSON.parse(row.value) as Partial<CupLabelSettings>) : {}) };
+  const s = { ...DEFAULTS, ...(row ? (JSON.parse(row.value) as Partial<CupLabelSettings>) : {}) };
+  return currentShopType().cupLabels ? s : { ...s, enabled: false };
 }
 
 export function updateCupLabelSettings(input: CupLabelSettings): CupLabelSettings {

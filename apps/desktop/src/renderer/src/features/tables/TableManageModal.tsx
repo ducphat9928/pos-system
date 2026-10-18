@@ -3,7 +3,7 @@ import type { TimeRate } from '@pos/shared-types';
 import { Check, Pencil, Plus, Printer, QrCode, Trash2, Wand2, X } from 'lucide-react';
 import type { TableView } from '@shared/ipc';
 import { Button, Field, FormGrid, IconButton, Input, Modal, NumberInput, Row, Select, Stack, TableWrap, useFieldErrors, useToast } from '@pos/ui';
-import { useFeature } from '../../hooks/useLicense';
+import { useFeature, useShopWords } from '../../hooks/useLicense';
 import { TableQrModal } from '../qr/TableQrModal';
 
 interface Props {
@@ -15,9 +15,10 @@ interface Props {
 /** Thêm / sửa / xoá bàn, tạo nhanh "Bàn 1 … Bàn N". */
 export function TableManageModal({ tables, onChanged, onClose }: Props) {
   const toast = useToast();
+  const { seat, Seat } = useShopWords();
   const [name, setName] = useState('');
   const [area, setArea] = useState('');
-  const [quick, setQuick] = useState({ prefix: 'Bàn', from: 1, to: 10, area: '' });
+  const [quick, setQuick] = useState({ prefix: Seat, from: 1, to: 10, area: '' });
   const [edit, setEdit] = useState<{ id: string; name: string; area: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const qrOrder = useFeature('qrOrder');
@@ -67,27 +68,27 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   };
 
   const addOne = async () => {
-    if (!fe.check({ name: !name.trim() && 'Nhập tên bàn' })) return;
+    if (!fe.check({ name: !name.trim() && `Nhập tên ${seat}` })) return;
     if (await run(() => window.pos.tables.save(null, { name, area: area || null, timeRateId: rateId || null }), `Đã thêm ${name.trim()}`, { name: 'name', area: 'area' })) setName('');
   };
 
   const saveEdit = async (id: string) => {
     if (!edit) return;
-    if (!fe.check({ editName: !edit.name.trim() && 'Nhập tên bàn' })) return;
+    if (!fe.check({ editName: !edit.name.trim() && `Nhập tên ${seat}` })) return;
     if (await run(() => window.pos.tables.save(id, { name: edit.name, area: edit.area || null }), undefined, { name: 'editName', area: 'editArea' })) setEdit(null);
   };
 
   const addMany = async () => {
     const { prefix, from, to } = quick;
     const ok = fe.check({
-      quickTo: to < from ? 'Số cuối phải lớn hơn hoặc bằng số đầu' : to - from >= 200 && 'Tạo tối đa 200 bàn một lần',
+      quickTo: to < from ? 'Số cuối phải lớn hơn hoặc bằng số đầu' : to - from >= 200 && `Tạo tối đa 200 ${seat} một lần`,
     });
     if (!ok) return;
     const names = Array.from({ length: to - from + 1 }, (_, i) => `${prefix.trim()} ${from + i}`.trim());
     setBusy(true);
     try {
       const n = await window.pos.tables.createMany(names, quick.area.trim() || null);
-      toast.success(n ? `Đã tạo ${n} bàn` : 'Các bàn này đã có');
+      toast.success(n ? `Đã tạo ${n} ${seat}` : `Các ${seat} này đã có`);
       onChanged();
     } catch (e) {
       const msg = (e as Error).message;
@@ -100,7 +101,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
   };
 
   return (
-    <Modal title="Quản lý bàn" subtitle="Bàn / phòng / ghế — đồng bộ sang các máy POS khác của quán" size="lg" onClose={onClose}>
+    <Modal title={`Quản lý ${seat}`} subtitle="Đồng bộ sang các máy POS khác của cửa hàng" size="lg" onClose={onClose}>
       <Stack gap={20}>
         <div className="manage-forms">
           <form noValidate
@@ -110,9 +111,9 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
               void addOne();
             }}
           >
-            <b>Thêm một bàn</b>
+            <b>Thêm một {seat}</b>
             <FormGrid>
-              <Field label="Tên bàn" required error={fe.errors.name}>
+              <Field label={`Tên ${seat}`} required error={fe.errors.name}>
                 <Input
                   value={name}
                   onChange={(e) => {
@@ -120,7 +121,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
                     fe.clear('name');
                   }}
                   maxLength={40}
-                  placeholder="Vd: Bàn 5, VIP 1, Ghế nail 2"
+                  placeholder={`Vd: ${Seat} 5, VIP 1`}
                 />
               </Field>
               <Field label="Khu vực (không bắt buộc)" error={fe.errors.area}>
@@ -149,11 +150,11 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
               )}
             </FormGrid>
             <Button type="submit" icon={Plus} loading={busy}>
-              Thêm bàn
+              Thêm {seat}
             </Button>
           </form>
           <div className="manage-form">
-            <b>Tạo nhanh nhiều bàn</b>
+            <b>Tạo nhanh nhiều {seat}</b>
             <FormGrid>
               <Field label="Tên đầu">
                 <Input value={quick.prefix} maxLength={30} onChange={(e) => setQuick({ ...quick, prefix: e.target.value })} />
@@ -199,10 +200,10 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
         {qrOrder && tables.length > 0 && (
           <Row gap={8}>
             <Button icon={Printer} loading={printingAll} onClick={() => void printAll()}>
-              In mã QR tất cả bàn ({tables.length})
+              In mã QR tất cả {seat} ({tables.length})
             </Button>
             <span className="muted" style={{ fontSize: 13 }}>
-              In ra máy in hoá đơn, cắt theo đường gạch rồi dán lên bàn — khách quét để tự gọi món.
+              In ra máy in hoá đơn, cắt theo đường gạch rồi dán lên {seat} — khách quét để tự gọi món.
             </span>
           </Row>
         )}
@@ -212,7 +213,7 @@ export function TableManageModal({ tables, onChanged, onClose }: Props) {
             <table className="ui-table">
               <thead>
                 <tr>
-                  <th>Tên bàn</th>
+                  <th>Tên {seat}</th>
                   <th>Khu vực</th>
                   {showRates && <th style={{ width: 170 }}>Tính giờ</th>}
                   <th style={{ width: 120 }}>Trạng thái</th>

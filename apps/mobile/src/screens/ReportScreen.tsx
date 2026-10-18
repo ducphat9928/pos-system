@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Card, formatVnd, Input, Stat } from '@pos/ui';
 import type { DayReport } from '@shared/ipc';
 import { pos } from '../api';
+import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
 const todayStr = () => {
   const d = new Date();
@@ -10,6 +11,7 @@ const todayStr = () => {
 
 /** Báo cáo trong ngày (cùng hàm reports.day của desktop): doanh thu, lãi, hàng đã bán. Thu ngân không thấy giá vốn / lãi. */
 export function ReportScreen({ isOwner }: { isOwner: boolean }) {
+  const { itemLabel } = useShopType();
   const [date, setDate] = useState(todayStr);
   const [r, setR] = useState<DayReport | null>(null);
 
@@ -36,7 +38,7 @@ export function ReportScreen({ isOwner }: { isOwner: boolean }) {
           </div>
           <Card title="Hàng đã bán" flush>
             {r.items.length === 0 ? (
-              <p className="m-muted m-pad">Chưa bán món nào.</p>
+              <p className="m-muted m-pad">Chưa bán {itemLabel} nào.</p>
             ) : (
               <div className="m-list m-list--flat">
                 {r.items.map((i) => (

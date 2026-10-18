@@ -103,7 +103,7 @@ export function App() {
     // Phát hành voucher: chủ shop; thu ngân chỉ nhập mã khi thanh toán
     ...(isOwner ? [{ id: 'vouchers' as const, label: 'Voucher', icon: Ticket, shortcut: 'Alt+v' }] : []),
     // Thu ngân chỉ bán hàng: không sửa sản phẩm, không xem báo cáo (lãi, giá vốn), không đổi cài đặt / thiết bị
-    ...(isOwner ? [{ id: 'products' as const, label: 'Sản phẩm', icon: Package, shortcut: 'Alt+3', badge: lowStockCount }] : []),
+    ...(isOwner ? [{ id: 'products' as const, label: shop.catalogLabel, icon: Package, shortcut: 'Alt+3', badge: lowStockCount }] : []),
     { id: 'cashbook', label: 'Thu chi', icon: Wallet, shortcut: 'Alt+4' },
     ...(isOwner ? [{ id: 'reports' as const, label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' }] : []),
     // Gói Pro (shop vừa / lớn): nhân viên chấm công bằng PIN

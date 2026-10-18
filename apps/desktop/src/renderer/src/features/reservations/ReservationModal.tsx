@@ -34,7 +34,7 @@ const durationLabel = (m: number) => (m < 60 ? `${m} phút` : m % 60 ? `${Math.f
 
 /** Đặt / sửa lịch: khách, giờ, bàn / phòng / ghế, nhân viên làm, tiền cọc. */
 export function ReservationModal({ editing, day, staffNames, onClose, onSaved }: Props) {
-  const seat = useShopType().seatLabel;
+  const { seatLabel: seat, bookingExample } = useShopType();
   const [tables, setTables] = useState<TableView[]>([]);
   useEffect(() => void window.pos.tables.list().then(setTables), []);
 
@@ -166,7 +166,7 @@ export function ReservationModal({ editing, day, staffNames, onClose, onSaved }:
             </datalist>
           </Field>
           <Field label="Dịch vụ / dịp" full>
-            <Input maxLength={120} value={form.service} placeholder="Vd: Sơn gel + đắp móng · Sinh nhật 10 người" onChange={(e) => set({ service: e.target.value })} />
+            <Input maxLength={120} value={form.service} placeholder={`Vd: ${bookingExample}`} onChange={(e) => set({ service: e.target.value })} />
           </Field>
           <Field label="Tiền cọc" hint={editing?.deposit ? 'Đã ghi phiếu thu — không đổi được' : 'Ghi phiếu thu ở Thu chi'}>
             <MoneyInput value={form.deposit} disabled={!!editing} onChange={(v) => set({ deposit: v })} />

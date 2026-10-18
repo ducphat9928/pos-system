@@ -1,15 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { Printer, RefreshCw } from 'lucide-react';
+import type { ShopTypePreset } from '@pos/shared-types';
 import type { OrderDetail, PrinterInfo, PrinterSettings, ReceiptQrMode, ShopSettings } from '@shared/ipc';
 import { receiptHtml, receiptQr, RECEIPT_SHOW_DEFAULTS, RECEIPT_SHOW_LABELS, type ReceiptShow } from '@shared/receipt';
 import { Button, Card, Checkbox, Field, FormGrid, IconButton, Row, Segmented, Select, Stack, useToast } from '@pos/ui';
-import { useShopType } from '../../hooks/useLicense';
+import { useFeature, useShopType } from '../../hooks/useLicense';
 import { ReceiptPreview } from './ReceiptPreview';
 import './printing.css';
 
-/** Đơn mẫu để xem trước bố cục hoá đơn (không ghi vào DB) — quán F&B: bàn + topping; bán lẻ: serial + bảo hành. */
-function sampleOrder(vertical: 'retail' | 'fnb' = 'retail'): OrderDetail {
+type SampleKind = 'fnb' | 'service' | 'warranty' | 'goods';
+
+/** Hoá đơn mẫu nào hợp loại hình: quán (bàn + topping), nail / spa (dịch vụ + ghế), linh kiện (serial + bảo hành), bán lẻ thường. */
+function sampleKind(shop: ShopTypePreset): SampleKind {
+  if (shop.vertical === 'fnb') return shop.kitchen ? 'fnb' : 'service';
+  return shop.warranty ? 'warranty' : 'goods';
+}
+
+/** Đơn mẫu để xem trước bố cục hoá đơn (không ghi vào DB). */
+function sampleOrder(kind: SampleKind, seatLabel: string): OrderDetail {
   const now = new Date().toISOString();
   const meta = { createdAt: now, updatedAt: now, deletedAt: null, version: 1, deviceId: 'preview' };
   const item = (id: string, productName: string, qty: number, unitPrice: number, discount: number, warrantyMonths: number, serialNumber: string | null) => ({
@@ -31,7 +40,7 @@ function sampleOrder(vertical: 'retail' | 'fnb' = 'retail'): OrderDetail {
     options: [],
   });
   const items =
-    vertical === 'fnb'
+    kind === 'fnb'
       ? [
           {
             ...item('1', 'Trà sữa trân châu', 1, 41_000, 0, 0, null),
@@ -42,9 +51,13 @@ function sampleOrder(vertical: 'retail' | 'fnb' = 'retail'): OrderDetail {
           },
           item('2', 'Cà phê sữa đá', 2, 25_000, 0, 0, null),
         ]
-      : [item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'), item('2', 'Cáp HDMI 2.1 Ugreen 2m', 2, 120_000, 0, 6, null)];
+      : kind === 'service'
+        ? [item('1', 'Sơn gel móng tay', 1, 150_000, 0, 0, null), item('2', 'Massage tay 15 phút', 1, 80_000, 0, 0, null)]
+        : kind === 'warranty'
+          ? [item('1', 'Intel Core i5-12400F', 1, 2_900_000, 100_000, 36, 'SN0001A'), item('2', 'Cáp HDMI 2.1 Ugreen 2m', 2, 120_000, 0, 6, null)]
+          : [item('1', 'Sữa tươi Vinamilk 1L', 2, 32_000, 0, 0, null), item('2', 'Mì Hảo Hảo (thùng 30 gói)', 1, 115_000, 0, 0, null)];
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
-  const discount = vertical === 'fnb' ? 0 : 40_000;
+  const discount = kind === 'warranty' ? 40_000 : 0;
   return {
     order: {
       ...meta,
@@ -65,7 +78,7 @@ function sampleOrder(vertical: 'retail' | 'fnb' = 'retail'): OrderDetail {
     payments: [{ ...meta, id: 'p', orderId: 'o', method: 'cash', amount: subtotal - discount, status: 'confirmed', bankTxnId: null, confirmedAt: now }],
     customer: { ...meta, id: 'c', name: 'Nguyễn Văn An', phone: '0912345678', email: null, address: null, note: null },
     staffName: 'Chủ cửa hàng',
-    tableName: vertical === 'fnb' ? 'Bàn 5' : null,
+    tableName: kind === 'fnb' || kind === 'service' ? `${seatLabel} 5` : null,
   };
 }
 
@@ -83,8 +96,14 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [settings, setSettings] = useState<PrinterSettings | null>(null);
   const [testing, setTesting] = useState(false);
-  const vertical = useShopType().vertical;
-  const sample = useMemo(() => sampleOrder(vertical), [vertical]);
+  const shopType = useShopType();
+  const tableMap = useFeature('tableMap');
+  const kind = sampleKind(shopType);
+  const sample = useMemo(() => sampleOrder(kind, shopType.seatLabel), [kind, shopType.seatLabel]);
+  // Ô chọn in theo loại hình: không có sơ đồ chỗ thì bỏ "Bàn", không bán hàng bảo hành thì bỏ "Serial & bảo hành"
+  const showLabels = RECEIPT_SHOW_LABELS.filter(({ key }) => (key !== 'table' || tableMap) && (key !== 'serialWarranty' || shopType.warranty)).map((l) =>
+    l.key === 'table' ? { ...l, label: shopType.seatLabel } : l.key === 'options' ? { ...l, label: kind === 'fnb' ? l.label : `Tuỳ chọn ${shopType.itemLabel}` } : l,
+  );
 
   const loadPrinters = () => void window.pos.printer.list().then(setPrinters);
 
@@ -113,9 +132,11 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
             cash: { received: Math.ceil(sample.order.total / 100_000) * 100_000, change: Math.ceil(sample.order.total / 100_000) * 100_000 - sample.order.total },
             qrDataUrl,
             show: settings.receiptShow,
+            seatLabel: shopType.seatLabel,
+            itemLabel: shopType.itemLabel,
           })
         : '',
-    [settings, shop, qrDataUrl, sample],
+    [settings, shop, qrDataUrl, sample, shopType],
   );
 
   if (!settings) return null;
@@ -214,7 +235,7 @@ export function PrinterSettingsCard({ shop }: { shop: ShopSettings }) {
           <div className="ui-field" role="group" aria-label="Thông tin in trên hoá đơn">
             <span className="ui-field__label">Thông tin in trên hoá đơn</span>
             <div className="receipt-show-grid">
-              {RECEIPT_SHOW_LABELS.map(({ key, label }) => {
+              {showLabels.map(({ key, label }) => {
                 const missing = NEEDS_SHOP[key] && !NEEDS_SHOP[key]!(shop);
                 return (
                   <Checkbox

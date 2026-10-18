@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Check, FolderTree, ListPlus, Pencil, Plus, Trash2, 
 import { optionGroupError, type OptionGroup, type Product, type ProductOption } from '@pos/shared-types';
 import type { CategoryView, OptionGroupInput } from '@shared/ipc';
 import { Alert, Badge, Button, Checkbox, EmptyState, Field, FormGrid, IconButton, Input, Modal, MoneyInput, NumberInput, Row, Segmented, Stack, Tabs, formatVnd, useToast } from '@pos/ui';
+import { useShopType } from '../../hooks/useLicense';
 import './catalog-setup.css';
 
 type Tab = 'categories' | 'options';
@@ -16,6 +17,7 @@ interface Props {
 
 /** Quản lý danh mục (đổi tên, sắp xếp, xoá) + nhóm tuỳ chọn món (size, topping, mức đường…). */
 export function CatalogSetupModal({ initialTab = 'categories', onChanged, onClose }: Props) {
+  const copy = useCatalogCopy();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [editing, setEditing] = useState<{ id: string | null; form: OptionGroupInput } | null>(null);
   const [categories, setCategories] = useState<CategoryView[]>([]);
@@ -38,14 +40,14 @@ export function CatalogSetupModal({ initialTab = 'categories', onChanged, onClos
   }
 
   return (
-    <Modal title="Danh mục & tuỳ chọn món" subtitle="Danh mục hiện thành tab ở màn Bán hàng; tuỳ chọn (size, topping…) hỏi khi thêm món" size="lg" onClose={onClose}>
+    <Modal title={`Danh mục & ${copy.optionsTitle}`} subtitle={copy.subtitle} size="lg" onClose={onClose}>
       <Stack gap={14}>
         <Tabs<Tab>
           value={tab}
           onChange={setTab}
           items={[
             { id: 'categories', label: 'Danh mục', count: categories.length },
-            { id: 'options', label: 'Tuỳ chọn món (size, topping…)' },
+            { id: 'options', label: copy.optionsTab },
           ]}
         />
         {tab === 'categories' ? (
@@ -68,6 +70,7 @@ export function CatalogSetupModal({ initialTab = 'categories', onChanged, onClos
 
 function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; onChanged: () => void }) {
   const toast = useToast();
+  const copy = useCatalogCopy();
   const [newName, setNewName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +100,7 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
 
   const remove = async (c: CategoryView) => {
     const msg = c.productCount
-      ? `Xoá danh mục "${c.name}"? ${c.productCount} sản phẩm trong đó sẽ thành "chưa phân loại" (không bị xoá).`
+      ? `Xoá danh mục "${c.name}"? ${c.productCount} ${copy.item} trong đó sẽ thành "chưa phân loại" (không bị xoá).`
       : `Xoá danh mục "${c.name}"?`;
     if (!confirm(msg)) return;
     if (await run(() => window.pos.categories.remove(c.id))) toast.success('Đã xoá danh mục');
@@ -115,7 +118,7 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
         }}
       >
         <div style={{ flex: 1 }}>
-          <Input value={newName} maxLength={60} placeholder="Tên danh mục mới, vd: Trà sữa, Cà phê, Trà trái cây, Đồ ăn vặt" onChange={(e) => setNewName(e.target.value)} />
+          <Input value={newName} maxLength={60} placeholder={copy.categoryPlaceholder} onChange={(e) => setNewName(e.target.value)} />
         </div>
         <Button type="submit" variant="primary" icon={Plus} disabled={!newName.trim()}>
           Thêm danh mục
@@ -123,7 +126,7 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
       </form>
 
       {categories.length === 0 ? (
-        <EmptyState icon={FolderTree} title="Chưa có danh mục" description="Chia món theo nhóm để tìm nhanh ở màn Bán hàng, vd Trà sữa / Cà phê / Topping." />
+        <EmptyState icon={FolderTree} title="Chưa có danh mục" description={copy.categoryEmpty} />
       ) : (
         <ul className="setup-list">
           {categories.map((c, i) => (
@@ -147,7 +150,10 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
                 <>
                   <div className="setup-list__main">
                     <b>{c.name}</b>
-                    <span className="muted"> · {c.productCount} sản phẩm</span>
+                    <span className="muted">
+                      {' · '}
+                      {c.productCount} {copy.item}
+                    </span>
                   </div>
                   <Row gap={2}>
                     <IconButton size="sm" variant="ghost" icon={ArrowUp} label="Lên trên" disabled={i === 0} onClick={() => move(i, -1)} />
@@ -161,7 +167,7 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
           ))}
         </ul>
       )}
-      <p className="muted setup-hint">Thứ tự ở đây là thứ tự tab ở lưới Chọn nhanh. Gán danh mục cho món trong form sửa sản phẩm.</p>
+      <p className="muted setup-hint">Thứ tự ở đây là thứ tự tab ở lưới Chọn nhanh. Gán danh mục cho {copy.item} trong form sửa {copy.item}.</p>
     </Stack>
   );
 }
@@ -170,8 +176,20 @@ function CategoriesTab({ categories, onChanged }: { categories: CategoryView[]; 
 
 const opt = (name: string, price = 0, isDefault = false): ProductOption => ({ id: crypto.randomUUID(), name, price, isDefault });
 
+type Template = { label: string; make: () => OptionGroupInput };
+const group = (name: string, multiple: boolean, options: ProductOption[], required = !multiple): OptionGroupInput => ({
+  name,
+  required,
+  multiple,
+  maxSelect: 0,
+  options,
+  categoryIds: [],
+  productIds: [],
+  isActive: true,
+});
+
 /** Mẫu hay dùng của quán trà sữa / cà phê — bấm là có sẵn, sửa giá theo quán. */
-const TEMPLATES: { label: string; make: () => OptionGroupInput }[] = [
+const FNB_TEMPLATES: Template[] = [
   {
     label: 'Size',
     make: () => ({ name: 'Size', required: true, multiple: false, maxSelect: 0, options: [opt('Size M', 0, true), opt('Size L', 6000)], categoryIds: [], productIds: [], isActive: true }),
@@ -217,6 +235,90 @@ const TEMPLATES: { label: string; make: () => OptionGroupInput }[] = [
   },
 ];
 
+/** Nail / spa / tóc. */
+const SERVICE_TEMPLATES: Template[] = [
+  { label: 'Độ dài móng', make: () => group('Độ dài móng', false, [opt('Ngắn', 0, true), opt('Dài', 30000)]) },
+  { label: 'Làm thêm', make: () => group('Làm thêm', true, [opt('Đính đá', 20000), opt('Vẽ hoa văn', 30000), opt('Tráng gương', 50000)]) },
+];
+
+/** Điện thoại / linh kiện. */
+const DEVICE_TEMPLATES: Template[] = [
+  { label: 'Dung lượng', make: () => group('Dung lượng', false, [opt('128GB', 0, true), opt('256GB', 3000000), opt('512GB', 6000000)]) },
+  { label: 'Màu sắc', make: () => group('Màu sắc', false, [opt('Đen', 0, true), opt('Trắng'), opt('Xanh')]) },
+];
+
+/** Bán lẻ khác (thời trang, tạp hoá, petshop…). */
+const GOODS_TEMPLATES: Template[] = [
+  { label: 'Size', make: () => group('Size', false, [opt('S'), opt('M', 0, true), opt('L'), opt('XL')]) },
+  { label: 'Màu sắc', make: () => group('Màu sắc', false, [opt('Đen', 0, true), opt('Trắng'), opt('Xanh')]) },
+  { label: 'Gói quà', make: () => group('Gói quà', true, [opt('Gói quà', 10000)]) },
+];
+
+/** Chữ + mẫu nhanh theo loại hình — trà sữa / topping chỉ hợp quán; nail, linh kiện, bán lẻ có ví dụ riêng. */
+function useCatalogCopy() {
+  const shop = useShopType();
+  const item = shop.itemLabel;
+  if (item === 'món')
+    return {
+      item,
+      optionsTitle: 'tuỳ chọn món',
+      optionsTab: 'Tuỳ chọn món (size, topping…)',
+      subtitle: 'Danh mục hiện thành tab ở màn Bán hàng; tuỳ chọn (size, topping…) hỏi khi thêm món',
+      categoryPlaceholder: 'Tên danh mục mới, vd: Trà sữa, Cà phê, Trà trái cây, Đồ ăn vặt',
+      categoryEmpty: 'Chia món theo nhóm để tìm nhanh ở màn Bán hàng, vd Trà sữa / Cà phê / Topping.',
+      groupsEmpty: 'Vd quán trà sữa: Size (M / L +6.000), Topping (trân châu, thạch…), Mức đường, Mức đá — gắn cho danh mục Trà sữa là mọi món trong đó đều hỏi.',
+      orderHint: shop.kitchen
+        ? `Thứ tự nhóm = thứ tự hỏi khi thêm món và thứ tự in trên ${shop.cupLabels ? 'phiếu bếp / tem ly' : 'phiếu bếp'}. Giá tuỳ chọn cộng vào đơn giá món.`
+        : 'Thứ tự nhóm = thứ tự hỏi khi thêm món. Giá tuỳ chọn cộng vào đơn giá món.',
+      groupNamePlaceholder: 'Vd: Size, Topping, Mức đường',
+      optionPlaceholder: 'Vd: Trân châu đen',
+      one: 'Chọn một (size, đường)',
+      many: 'Chọn nhiều (topping)',
+      productExample: 'vd chỉ Sữa tươi trân châu mới có topping',
+      templates: FNB_TEMPLATES,
+    };
+  if (item === 'dịch vụ')
+    return {
+      item,
+      optionsTitle: 'tuỳ chọn dịch vụ',
+      optionsTab: 'Tuỳ chọn dịch vụ (độ dài, làm thêm…)',
+      subtitle: 'Danh mục hiện thành tab ở màn Bán hàng; tuỳ chọn (độ dài, làm thêm…) hỏi khi thêm dịch vụ',
+      categoryPlaceholder: 'Tên danh mục mới, vd: Làm móng tay, Làm móng chân, Chăm sóc',
+      categoryEmpty: 'Chia dịch vụ theo nhóm để tìm nhanh ở màn Bán hàng, vd Làm móng tay / Làm móng chân / Chăm sóc.',
+      groupsEmpty: 'Vd tiệm nail: Độ dài móng (Ngắn / Dài +30.000), Làm thêm (đính đá, vẽ hoa văn…) — gắn cho danh mục là mọi dịch vụ trong đó đều hỏi.',
+      orderHint: 'Thứ tự nhóm = thứ tự hỏi khi thêm dịch vụ. Giá tuỳ chọn cộng vào đơn giá dịch vụ.',
+      groupNamePlaceholder: 'Vd: Độ dài móng, Làm thêm',
+      optionPlaceholder: 'Vd: Đính đá',
+      one: 'Chọn một (độ dài)',
+      many: 'Chọn nhiều (làm thêm)',
+      productExample: 'vd chỉ Sơn gel mới có tráng gương',
+      templates: SERVICE_TEMPLATES,
+    };
+  const w = shop.warranty;
+  return {
+    item,
+    optionsTitle: w ? 'phiên bản' : 'phân loại',
+    optionsTab: w ? 'Phiên bản (dung lượng, màu…)' : 'Phân loại (size, màu…)',
+    subtitle: w
+      ? 'Danh mục hiện thành tab ở màn Bán hàng; phiên bản (dung lượng, màu…) hỏi khi thêm sản phẩm'
+      : 'Danh mục hiện thành tab ở màn Bán hàng; phân loại (size, màu…) hỏi khi thêm sản phẩm',
+    categoryPlaceholder: w ? 'Tên danh mục mới, vd: Điện thoại, Laptop, Phụ kiện' : 'Tên danh mục mới, vd: Sữa, Bánh kẹo, Đồ uống, Hoá mỹ phẩm',
+    categoryEmpty: w
+      ? 'Chia sản phẩm theo nhóm để tìm nhanh ở màn Bán hàng, vd Điện thoại / Laptop / Phụ kiện.'
+      : 'Chia sản phẩm theo nhóm để tìm nhanh ở màn Bán hàng, vd Sữa / Bánh kẹo / Đồ uống.',
+    groupsEmpty: w
+      ? 'Vd: Dung lượng (128GB / 256GB +3.000.000), Màu sắc — gắn cho danh mục là mọi sản phẩm trong đó đều hỏi. Hàng quản lý serial nên tạo mỗi phiên bản thành một sản phẩm riêng.'
+      : 'Vd: Size (S / M / L), Màu sắc, Gói quà (+10.000) — gắn cho danh mục là mọi sản phẩm trong đó đều hỏi. Chỉ cần khi một sản phẩm có nhiều lựa chọn; tồn kho vẫn tính chung.',
+    orderHint: 'Thứ tự nhóm = thứ tự hỏi khi thêm sản phẩm. Giá lựa chọn cộng vào đơn giá sản phẩm.',
+    groupNamePlaceholder: w ? 'Vd: Dung lượng, Màu sắc' : 'Vd: Size, Màu sắc',
+    optionPlaceholder: w ? 'Vd: 256GB' : 'Vd: Size M',
+    one: 'Chọn một (size, màu)',
+    many: 'Chọn nhiều (gói quà, phụ kiện kèm)',
+    productExample: w ? 'vd chỉ iPhone 15 mới có lựa chọn dung lượng' : 'vd chỉ Áo thun mới có size',
+    templates: w ? DEVICE_TEMPLATES : GOODS_TEMPLATES,
+  };
+}
+
 const EMPTY: () => OptionGroupInput = () => ({ name: '', required: false, multiple: true, maxSelect: 0, options: [opt('')], categoryIds: [], productIds: [], isActive: true });
 
 const toInput = (g: OptionGroup): OptionGroupInput => ({
@@ -239,6 +341,7 @@ function OptionGroupsTab({
   onEdit: (id: string | null, form: OptionGroupInput) => void;
   onChanged: () => void;
 }) {
+  const copy = useCatalogCopy();
   const toast = useToast();
   const [groups, setGroups] = useState<OptionGroup[] | null>(null);
   const load = () => void window.pos.options.list().then(setGroups);
@@ -275,7 +378,7 @@ function OptionGroupsTab({
         <span className="muted" style={{ fontSize: 13 }}>
           Mẫu nhanh:
         </span>
-        {TEMPLATES.map((t) => (
+        {copy.templates.map((t) => (
           <Button key={t.label} size="sm" icon={ListPlus} onClick={() => onEdit(null, t.make())}>
             {t.label}
           </Button>
@@ -285,13 +388,13 @@ function OptionGroupsTab({
       {groups && groups.length === 0 ? (
         <EmptyState
           icon={ListPlus}
-          title="Chưa có nhóm tuỳ chọn"
-          description="Vd quán trà sữa: Size (M / L +6.000), Topping (trân châu, thạch…), Mức đường, Mức đá — gắn cho danh mục Trà sữa là mọi món trong đó đều hỏi."
+          title={`Chưa có nhóm ${copy.optionsTitle}`}
+          description={copy.groupsEmpty}
         />
       ) : (
         <ul className="setup-list">
           {(groups ?? []).map((g, i) => {
-            const scope = [...g.categoryIds.map(catName).filter(Boolean), g.productIds.length ? `${g.productIds.length} món riêng` : null].filter(Boolean);
+            const scope = [...g.categoryIds.map(catName).filter(Boolean), g.productIds.length ? `${g.productIds.length} ${copy.item} riêng` : null].filter(Boolean);
             return (
               <li key={g.id}>
                 <div className="setup-list__main">
@@ -299,7 +402,7 @@ function OptionGroupsTab({
                   {g.required && <Badge tone="warning">Bắt buộc</Badge>} {!g.isActive && <Badge tone="neutral">Tạm tắt</Badge>}
                   <div className="muted setup-list__sub">{g.options.map((o) => (o.price ? `${o.name} +${formatVnd(o.price)}` : o.name)).join(' · ')}</div>
                   <div className={scope.length ? 'setup-list__sub' : 'setup-list__sub text-warning'}>
-                    {scope.length ? `Áp dụng: ${scope.join(', ')}` : 'Chưa gắn danh mục / món nào — chưa hiện khi bán'}
+                    {scope.length ? `Áp dụng: ${scope.join(', ')}` : `Chưa gắn danh mục / ${copy.item} nào — chưa hiện khi bán`}
                   </div>
                 </div>
                 <Row gap={2}>
@@ -313,7 +416,7 @@ function OptionGroupsTab({
           })}
         </ul>
       )}
-      <p className="muted setup-hint">Thứ tự nhóm = thứ tự hỏi khi thêm món và thứ tự in trên phiếu bếp / tem ly. Giá tuỳ chọn cộng vào đơn giá món.</p>
+      <p className="muted setup-hint">{copy.orderHint}</p>
     </Stack>
   );
 }
@@ -329,6 +432,7 @@ function OptionGroupForm({
   onBack: () => void;
   onSaved: () => void;
 }) {
+  const copy = useCatalogCopy();
   const toast = useToast();
   const [f, setF] = useState(editing.form);
   const [error, setError] = useState<string | null>(null);
@@ -377,7 +481,7 @@ function OptionGroupForm({
 
   return (
     <Modal
-      title={editing.id ? `Sửa nhóm "${editing.form.name}"` : 'Thêm nhóm tuỳ chọn'}
+      title={editing.id ? `Sửa nhóm "${editing.form.name}"` : `Thêm nhóm ${copy.optionsTitle}`}
       size="lg"
       dismissable={false}
       onClose={onBack}
@@ -397,7 +501,7 @@ function OptionGroupForm({
         {error && <Alert>{error}</Alert>}
         <FormGrid>
           <Field label="Tên nhóm" required>
-            <Input autoFocus={!editing.form.name} value={f.name} maxLength={40} placeholder="Vd: Size, Topping, Mức đường" onChange={(e) => set({ name: e.target.value })} />
+            <Input autoFocus={!editing.form.name} value={f.name} maxLength={40} placeholder={copy.groupNamePlaceholder} onChange={(e) => set({ name: e.target.value })} />
           </Field>
           <Field label="Cách chọn">
             <Segmented<'one' | 'many'>
@@ -410,8 +514,8 @@ function OptionGroupForm({
                 )
               }
               items={[
-                { id: 'one', label: 'Chọn một (size, đường)' },
-                { id: 'many', label: 'Chọn nhiều (topping)' },
+                { id: 'one', label: copy.one },
+                { id: 'many', label: copy.many },
               ]}
             />
           </Field>
@@ -441,7 +545,7 @@ function OptionGroupForm({
             </div>
             {f.options.map((o, i) => (
               <div key={o.id} className="option-rows__row">
-                <Input size="sm" value={o.name} maxLength={40} placeholder="Vd: Trân châu đen" onChange={(e) => setOption(i, { name: e.target.value })} aria-label="Tên lựa chọn" />
+                <Input size="sm" value={o.name} maxLength={40} placeholder={copy.optionPlaceholder} onChange={(e) => setOption(i, { name: e.target.value })} aria-label="Tên lựa chọn" />
                 <MoneyInput size="sm" value={o.price} onChange={(v) => setOption(i, { price: v })} aria-label="Giá cộng thêm" />
                 <Checkbox label="" checked={o.isDefault} onChange={(v) => setOption(i, { isDefault: v })} aria-label="Chọn sẵn" />
                 <IconButton size="sm" variant="danger-ghost" icon={X} label="Bỏ lựa chọn" disabled={f.options.length === 1} onClick={() => set({ options: f.options.filter((_, j) => j !== i) })} />
@@ -453,10 +557,10 @@ function OptionGroupForm({
         <div>
           <b>Áp dụng cho danh mục</b>
           <p className="muted setup-hint" style={{ margin: '2px 0 8px' }}>
-            Mọi món trong danh mục đã chọn sẽ hỏi nhóm này khi bán (kể cả món thêm sau).
+            Mọi {copy.item} trong danh mục đã chọn sẽ hỏi nhóm này khi bán (kể cả {copy.item} thêm sau).
           </p>
           {categories.length === 0 ? (
-            <p className="muted setup-hint">Chưa có danh mục — tạo ở tab Danh mục, hoặc chọn từng món bên dưới.</p>
+            <p className="muted setup-hint">Chưa có danh mục — tạo ở tab Danh mục, hoặc chọn từng {copy.item} bên dưới.</p>
           ) : (
             <div className="scope-grid">
               {categories.map((c) => (
@@ -467,11 +571,11 @@ function OptionGroupForm({
         </div>
 
         <div>
-          <b>Thêm từng món riêng</b>
+          <b>Thêm từng {copy.item} riêng</b>
           <p className="muted setup-hint" style={{ margin: '2px 0 8px' }}>
-            Cho món nằm ngoài các danh mục trên (vd chỉ Sữa tươi trân châu mới có topping).
+            Cho {copy.item} nằm ngoài các danh mục trên ({copy.productExample}).
           </p>
-          <Input size="sm" value={productSearch} placeholder="Gõ tên món để tìm…" onChange={(e) => setProductSearch(e.target.value)} />
+          <Input size="sm" value={productSearch} placeholder={`Gõ tên ${copy.item} để tìm…`} onChange={(e) => setProductSearch(e.target.value)} />
           {shownProducts.length > 0 && (
             <div className="scope-grid" style={{ marginTop: 8 }}>
               {shownProducts.map((p) => (

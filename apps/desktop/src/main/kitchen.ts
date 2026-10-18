@@ -2,7 +2,7 @@ import type { ID } from '@pos/shared-types';
 import type { KitchenPrinterSettings, KitchenSendResult } from '@shared/ipc';
 import { kitchenTicketHtml, type KitchenTicket } from '@shared/kitchen';
 import { getDb } from './db/database';
-import { getLicenseState } from './license';
+import { hasFeature } from './license';
 import { printHtml } from './printing';
 import { markSent, unsentLines } from './repos/tables';
 
@@ -35,11 +35,10 @@ export function updateKitchenPrinter(input: KitchenPrinterSettings): KitchenPrin
   return s;
 }
 
-/** Có in phiếu bếp không: gói có kitchenPrint + đã bật máy in bếp trên máy này. */
+/** Có in phiếu bếp không: gói có kitchenPrint + loại hình có bếp + đã bật máy in bếp trên máy này. */
 export function kitchenPrinting(): KitchenPrinterSettings | null {
-  const lic = getLicenseState();
   const s = getKitchenPrinter();
-  return lic.status === 'active' && lic.claims.features.kitchenPrint && s.enabled ? s : null;
+  return hasFeature('kitchenPrint') && s.enabled ? s : null;
 }
 
 /** In một phiếu bếp; trả false nếu không in (chưa bật). Lỗi máy in được ném ra. */

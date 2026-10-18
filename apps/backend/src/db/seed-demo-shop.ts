@@ -293,6 +293,13 @@ const out = await withAdmin(async (db) => {
         [P.code, P.email, P.shopName, P.ownerName, P.shopType, P.planCode],
       )
     ).rows[0]!;
+  } else {
+    // Shop mẫu đã có (vd tạo trước khi có loại hình / gói đúng): chạy lại thì sửa loại hình + gói dùng thử cho khớp mẫu
+    await db.query('UPDATE tenants SET shop_type = $2, preferred_plan_id = (SELECT id FROM plans WHERE code = $3) WHERE id = $1', [tenant.id, P.shopType, P.planCode]);
+    await db.query(
+      "UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $2) WHERE tenant_id = $1 AND status = 'trial' AND EXISTS (SELECT 1 FROM plans WHERE code = $2)",
+      [tenant.id, P.planCode],
+    );
   }
   await ensureTrialSubscription(db, tenant.id);
 

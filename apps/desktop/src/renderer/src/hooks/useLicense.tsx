@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { shopTypePreset, type PlanFeatures, type ShopTypePreset } from '@pos/shared-types';
+import { shopTypeAllows, shopTypePreset, ucFirst, type PlanFeatures, type ShopTypePreset } from '@pos/shared-types';
 import type { LicenseState, PosUser } from '@shared/ipc';
 
 interface Ctx {
@@ -88,13 +88,25 @@ export function useIsOwner(): boolean {
 export function useFeature(key: keyof PlanFeatures): boolean {
   const { license } = useLicense();
   if (license?.status !== 'active' || !license.claims.features[key]) return false;
-  // Gói F&B có in bếp, nhưng loại hình không có bếp (nail / spa) thì ẩn hết phần gửi bếp
-  if (key === 'kitchenPrint') return shopTypePreset(license.claims.tenant.shopType).kitchen;
-  return true;
+  // Gói F&B có in bếp / gọi món QR, nhưng loại hình không hợp (nail / spa) thì ẩn hết
+  return shopTypeAllows(license.claims.tenant.shopType, key);
 }
 
 /** Cách hiển thị theo loại hình cửa hàng (Admin chọn) — màn mở đầu, gọi "Bàn" hay "Ghế". Chưa có license = mặc định. */
 export function useShopType(): ShopTypePreset {
   const { license } = useLicense();
   return shopTypePreset(license?.status === 'active' ? license.claims.tenant.shopType : null);
+}
+
+/** Chữ hiển thị theo loại hình: chỗ ngồi ("bàn" / "ghế" / "phòng"), mặt hàng ("món" / "dịch vụ" / "sản phẩm"), nút gọi thêm. */
+export function useShopWords() {
+  const { seatLabel, itemLabel } = useShopType();
+  return {
+    seat: seatLabel.toLowerCase(),
+    Seat: seatLabel,
+    item: itemLabel,
+    Item: ucFirst(itemLabel),
+    /** "Gọi món" ở quán, "Thêm dịch vụ" ở tiệm nail / spa. */
+    order: itemLabel === 'món' ? 'Gọi món' : `Thêm ${itemLabel}`,
+  };
 }

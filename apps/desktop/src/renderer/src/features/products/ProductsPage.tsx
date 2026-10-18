@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardCheck, FolderTree, Package, PackagePlus, Plus, ScanBarcode, Tag } from 'lucide-react';
-import type { Category, Product } from '@pos/shared-types';
+import { ucFirst, type Category, type Product } from '@pos/shared-types';
 import { useDebouncedValue } from '@pos/ui';
 import { useHotkeys } from '@pos/ui';
 import { formatVnd } from '@pos/ui';
+import { useShopType } from '../../hooks/useLicense';
 import { Alert, Badge, Button, EmptyState, IconButton, Input, Kbd, PageHeader, Pager, Row, Select, TableWrap, usePagination } from '@pos/ui';
 import { CatalogSetupModal } from './CatalogSetupModal';
 import { ProductFormModal } from './ProductFormModal';
@@ -31,6 +32,7 @@ import { ProductThumb } from './ProductThumb';
 type Editing = { mode: 'create' } | { mode: 'edit'; product: Product } | null;
 
 export function ProductsPage() {
+  const shopType = useShopType();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState('');
@@ -96,10 +98,10 @@ export function ProductsPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Sản phẩm & Kho"
+        title={shopType.itemLabel === 'sản phẩm' ? 'Sản phẩm & Kho' : shopType.catalogLabel}
         subtitle={
           <>
-            {products.length} sản phẩm
+            {products.length} {shopType.itemLabel}
             {lowStock > 0 && (
               <>
                 {' · '}
@@ -114,7 +116,7 @@ export function ProductsPage() {
               Danh mục & tuỳ chọn
             </Button>
             <Button variant="primary" icon={Plus} shortcut="F3" onClick={() => setEditing({ mode: 'create' })}>
-              Thêm sản phẩm
+              Thêm {shopType.itemLabel}
             </Button>
           </Row>
         }
@@ -127,7 +129,7 @@ export function ProductsPage() {
             autoFocus
             icon={ScanBarcode}
             right={<Kbd>F2</Kbd>}
-            placeholder="Tìm theo tên, SKU hoặc quét mã vạch…"
+            placeholder={shopType.barcode ? 'Tìm theo tên, SKU hoặc quét mã vạch…' : 'Tìm theo tên hoặc SKU…'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -152,7 +154,7 @@ export function ProductsPage() {
       <TableWrap>
         {products.length === 0 && loaded ? (
           filtered ? (
-            <EmptyState icon={ScanBarcode} title="Không tìm thấy sản phẩm" description="Thử từ khoá khác hoặc bỏ lọc danh mục." />
+            <EmptyState icon={ScanBarcode} title={`Không tìm thấy ${shopType.itemLabel}`} description="Thử từ khoá khác hoặc bỏ lọc danh mục." />
           ) : (
             <EmptyState
               icon={Package}
@@ -169,11 +171,11 @@ export function ProductsPage() {
           <table className="ui-table">
             <thead>
               <tr>
-                <th>Sản phẩm</th>
+                <th>{ucFirst(shopType.itemLabel)}</th>
                 <th>Danh mục</th>
                 <th className="num">Giá bán</th>
                 <th className="num">Tồn kho</th>
-                <th className="num">Bảo hành</th>
+                {shopType.warranty && <th className="num">Bảo hành</th>}
                 <th />
               </tr>
             </thead>
@@ -221,18 +223,20 @@ export function ProductsPage() {
                         `${p.stockQty} ${p.unit}`
                       )}
                     </td>
-                    <td className="num muted">{p.warrantyMonths ? `${p.warrantyMonths} tháng` : '—'}</td>
+                    {shopType.warranty && <td className="num muted">{p.warrantyMonths ? `${p.warrantyMonths} tháng` : '—'}</td>}
                     <td className="cell-actions">
-                      <IconButton
-                        size="sm"
-                        variant="ghost"
-                        icon={Tag}
-                        label="In tem mã vạch"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLabelFor(p);
-                        }}
-                      />
+                      {shopType.barcode && (
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          icon={Tag}
+                          label="In tem mã vạch"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLabelFor(p);
+                          }}
+                        />
+                      )}
                       {!p.isService && (
                         <Button
                           size="sm"
