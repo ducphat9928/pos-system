@@ -114,7 +114,7 @@ describe('Bàn và order tại bàn', () => {
 
     const beerLine = getTableOrder(t1)!.items.find((i) => i.productId === beer)!;
     const down = updateTableItem(beerLine.id, { qty: 1 });
-    assert.deepEqual(down.cancelled, [{ name: 'Bia lon', qty: 2, note: null }]);
+    assert.deepEqual(down.cancelled, [{ name: 'Bia lon', qty: 2, options: null, note: null }]);
     const up = updateTableItem(beerLine.id, { qty: 3 });
     assert.equal(up.cancelled.length, 0);
     const beers = up.detail!.items.filter((i) => i.productId === beer);
@@ -177,7 +177,7 @@ describe('Bàn và order tại bàn', () => {
     const o = addTableItems(t1, [{ productId: coffee, qty: 1 }, { productId: beer, qty: 1 }]);
     markSent([o.items[0]!.id]);
     const r = cancelTableOrder(t1, 'Khách về');
-    assert.deepEqual(r.cancelled, [{ name: 'Cà phê sữa', qty: 1, note: null }]);
+    assert.deepEqual(r.cancelled, [{ name: 'Cà phê sữa', qty: 1, options: null, note: null }]);
     assert.equal(getOrder(o.order.id)!.order.status, 'cancelled');
     assert.equal(getTableOrder(t1), null);
     removeTable(t1);

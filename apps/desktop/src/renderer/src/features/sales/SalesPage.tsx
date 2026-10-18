@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ReceiptText, Trash2 } from 'lucide-react';
 import type { Customer, Product, ProductSerial } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail, SalesSummary, Voucher } from '@shared/ipc';
+import type { CheckoutResult, OrderDetail, Voucher } from '@shared/ipc';
 import { useHotkeys } from '@pos/ui';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
-import { todayRange } from '../../lib/dates';
 import { formatVnd } from '@pos/ui';
-import { Alert, Button, PageHeader, Row, Stat, useToast } from '@pos/ui';
+import { Alert, Button, PageHeader, useToast } from '@pos/ui';
 import { CartTable } from './CartTable';
 import { CheckoutSuccessModal } from './CheckoutSuccessModal';
 import { CustomerPicker } from './CustomerPicker';
@@ -51,7 +50,6 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   const [noteFor, setNoteFor] = useState<CartLine | null>(null);
   const groupsFor = useOptionGroups(active);
   const [done, setDone] = useState<CheckoutResult | null>(null);
-  const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [paying, setPaying] = useState(false);
   /** Bắt đầu đơn mới khi gói đang khoá → lý do từ main. */
   const [locked, setLocked] = useState<string | null>(null);
@@ -64,7 +62,6 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
     setDone(result);
     const cash = result.payments.find((p) => p.method === 'cash' && p.status === 'confirmed');
     if (cash) displayPaid(settings?.shopName ?? '', result.order.total, 'cash', result.change);
-    void loadSummary();
     const printer = await window.pos.printer.getSettings();
     if (printer.autoPrint) void printDone(result);
   };
@@ -92,17 +89,11 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
 
   const focusSearch = () => setTimeout(() => searchRef.current?.focus(), 0);
 
-  const loadSummary = useCallback(async () => {
-    const { from, to } = todayRange();
-    setSummary(await window.pos.orders.summary(from, to));
-  }, []);
-
   // Tải lại khi quay về trang (giá/tồn có thể đã đổi ở trang Sản phẩm).
   useEffect(() => {
     if (!active) return;
-    void loadSummary();
     focusSearch();
-  }, [active, loadSummary]);
+  }, [active]);
 
   // Màn hình khách / hộp QR: hiện giỏ hàng khi đang bán (không đè màn QR / cảm ơn)
   useEffect(() => {
@@ -197,17 +188,7 @@ export function SalesPage({ active, pendingCount, onOrdersChanged, onOpenPending
   return (
     <div className="sales">
       <section className="sales__main">
-        <PageHeader
-          title="Bán hàng"
-          actions={
-            summary && (
-              <Row gap={8}>
-                <Stat label="Đơn hôm nay" value={summary.orderCount} />
-                <Stat label="Doanh thu" value={`${formatVnd(summary.revenue)} ₫`} />
-              </Row>
-            )
-          }
-        />
+        <PageHeader title="Bán hàng" />
         {pendingCount > 0 && !pendingQr && (
           <Alert tone="warning">
             <span className="row" style={{ gap: 12 }}>

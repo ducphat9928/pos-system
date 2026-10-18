@@ -138,7 +138,7 @@ describe('Danh mục và tuỳ chọn món', () => {
     assert.throws(() => addTableItems(t1, [{ productId: tsTranChau, qty: 1, options: [{ group: 'Size', name: '', price: 0 }] }]), /không hợp lệ/);
 
     const k = unsentLines(d.order.id);
-    assert.equal(k.lines.find((l) => l.qty === 2)?.note, 'Size L, Trân châu');
+    assert.equal(k.lines.find((l) => l.qty === 2)?.options, 'Size L, Trân châu');
     markSent(k.ids);
     // Gọi thêm món đã gửi bếp → dòng mới giữ nguyên tuỳ chọn
     d = updateTableItem(big.id, { qty: 3 }).detail!;
@@ -147,7 +147,7 @@ describe('Danh mục và tuỳ chọn món', () => {
     assert.equal(extra.unitPrice, 41_000);
     // Giảm món đã gửi → phiếu huỷ có tuỳ chọn
     const { cancelled } = updateTableItem(big.id, { qty: 1 });
-    assert.equal(cancelled[0]?.note, 'Size L, Trân châu');
+    assert.equal(cancelled[0]?.options, 'Size L, Trân châu');
 
     const paid = payDraft({ orderId: d.order.id, customerId: null, discount: 0, payment: { method: 'cash', received: 500_000 } });
     assert.equal(paid.order.status, 'paid');

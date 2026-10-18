@@ -1,4 +1,4 @@
-import { cleanItemOptions, optionsTotal, optionsWithNote, parseItemOptions, type DiningTable, type ID, type OrderItemOption } from '@pos/shared-types';
+import { cleanItemOptions, optionsLabel, optionsTotal, parseItemOptions, type DiningTable, type ID, type OrderItemOption } from '@pos/shared-types';
 import type { OrderDetail, TableInput, TableItemInput, TableItemUpdate, TableView, TimerView } from '@shared/ipc';
 import type { KitchenLine } from '@shared/kitchen';
 import { getDb, getDeviceId, newSyncMeta, nowIso, SYNC_SELECT, syncMetaFromRow, transaction, type SyncRow } from '../db/database';
@@ -361,7 +361,7 @@ export function updateTableItem(itemId: ID, patch: TableItemUpdate): { detail: O
 
     let keepQty = qty;
     const options = parseItemOptions(item.options);
-    if (sent && qty < item.qty) cancelled.push({ name: item.product_name, qty: item.qty - qty, note: optionsWithNote(options, item.note) });
+    if (sent && qty < item.qty) cancelled.push({ name: item.product_name, qty: item.qty - qty, options: optionsLabel(options) || null, note: item.note });
     if (sent && qty > item.qty) {
       // Gọi thêm món đã gửi bếp → dòng mới chưa gửi, phiếu bếp lần sau chỉ in phần thêm
       insertItem(item.order_id, { id: item.product_id, name: item.product_name, warrantyMonths: item.warranty_months }, qty - item.qty, unitPrice, item.note, options);
@@ -394,7 +394,7 @@ export function unsentLines(orderId: ID): { ids: ID[]; lines: KitchenLine[]; cod
   const items = detail.items.filter((i) => i.kitchenSentAt === null && i.timeSessionId === null);
   return {
     ids: items.map((i) => i.id),
-    lines: items.map((i) => ({ name: i.productName, qty: i.qty, note: optionsWithNote(i.options, i.note) })),
+    lines: items.map((i) => ({ name: i.productName, qty: i.qty, options: optionsLabel(i.options) || null, note: i.note })),
     code: detail.order.code,
     tableName: detail.tableName,
   };
@@ -466,7 +466,7 @@ export function cancelTableOrder(tableId: ID, reason: string | null = null): { c
       tableName: table.name,
       cancelled: detail.items
         .filter((i) => i.kitchenSentAt !== null && i.timeSessionId === null)
-        .map((i) => ({ name: i.productName, qty: i.qty, note: optionsWithNote(i.options, i.note) })),
+        .map((i) => ({ name: i.productName, qty: i.qty, options: optionsLabel(i.options) || null, note: i.note })),
     };
   });
 }
