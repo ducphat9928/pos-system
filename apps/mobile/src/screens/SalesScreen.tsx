@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Banknote, Minus, Plus, Printer, QrCode, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react';
-import type { Category, Customer, Product, ProductSerial } from '@pos/shared-types';
+import { groupsForProduct, optionsLabel, type Category, type Customer, type OptionGroup, type Product, type ProductSerial } from '@pos/shared-types';
 import { Alert, Button, formatVnd, Input, Modal, MoneyInput, useDebouncedValue, useToast } from '@pos/ui';
 import type { CheckoutResult, LicenseState, OrderDetail, ShopSettings } from '@shared/ipc';
 import { CustomerPicker } from '../../../desktop/src/renderer/src/features/sales/CustomerPicker';
-import { lineTotal, useCart, type Cart } from '../../../desktop/src/renderer/src/features/sales/useCart';
+import { OptionPickerModal } from '../../../desktop/src/renderer/src/features/sales/OptionPickerModal';
+import { lineTotal, useCart, type Cart, type CartLine } from '../../../desktop/src/renderer/src/features/sales/useCart';
 import { pos } from '../api';
 import { LicenseNotice, lockReason } from '../components/LicenseNotice';
 import { Scanner } from '../components/Scanner';
@@ -47,6 +48,9 @@ export function SalesScreen({
   const [cartOpen, setCartOpen] = useState(false);
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [groups, setGroups] = useState<OptionGroup[]>([]);
+  /** Món có nhóm tuỳ chọn (size, độ dài móng…) đang chờ chọn trước khi vào giỏ / dòng giỏ đang sửa tuỳ chọn. */
+  const [pickOptions, setPickOptions] = useState<{ product: Product; serial: ProductSerial | null; line?: CartLine } | null>(null);
   /** '' = tất cả, '__none' = chưa phân loại. */
   const [categoryId, setCategoryId] = useState('');
   const query = useDebouncedValue(text.trim(), 150);
@@ -58,7 +62,10 @@ export function SalesScreen({
       setProducts(sellable);
     });
     void pos.categories.list().then(setCategories);
+    // Không tải được nhóm tuỳ chọn thì bán như món không có tuỳ chọn
+    void pos.options.list().then(setGroups, () => undefined);
   }, []);
+  const groupsFor = useCallback((p: Pick<Product, 'id' | 'categoryId'>) => groupsForProduct(groups, p), [groups]);
 
   /** Máy mới đăng nhập: lần đồng bộ đầu chưa xong (lastSyncAt null) → báo đang tải, xong là hiện sản phẩm ngay. */
   const [firstSync, setFirstSync] = useState(false);
@@ -105,10 +112,11 @@ export function SalesScreen({
         const r = await pos.license.beginSale();
         if (!r.ok) return toast.error(r.reason ?? 'Chưa được bán hàng');
       }
-      cart.add(product, serial);
       navigator.vibrate?.(20);
+      if (groupsFor(product).length > 0) return setPickOptions({ product, serial });
+      cart.add(product, serial);
     },
-    [canSell, cart, toast, license],
+    [canSell, cart, toast, license, groupsFor],
   );
 
   /** Mã quét / gõ: serial → mã vạch / SKU khớp chính xác → kết quả duy nhất (giống ô quét desktop). */
@@ -234,7 +242,36 @@ export function SalesScreen({
           }}
         />
       )}
-      {cartOpen && <CheckoutSheet cart={cart} settings={settings} onClose={() => setCartOpen(false)} onDone={loadProducts} />}
+      {cartOpen && (
+        <CheckoutSheet
+          cart={cart}
+          settings={settings}
+          canEditOptions={(l) => !l.serial && groupsFor(l.product).length > 0}
+          onEditOptions={(l) => setPickOptions({ product: l.product, serial: null, line: l })}
+          onClose={() => setCartOpen(false)}
+          onDone={loadProducts}
+        />
+      )}
+      {pickOptions && (
+        <OptionPickerModal
+          productName={pickOptions.product.name}
+          basePrice={pickOptions.product.salePrice}
+          groups={groupsFor(pickOptions.product)}
+          current={pickOptions.line?.options}
+          currentNote={pickOptions.line?.note}
+          confirmLabel={pickOptions.line ? 'Lưu' : 'Thêm vào đơn'}
+          onConfirm={(options, note) => {
+            if (pickOptions.line) cart.setOptions(pickOptions.line.key, options, note);
+            else cart.add(pickOptions.product, pickOptions.serial, options, note);
+            setPickOptions(null);
+          }}
+          onClose={() => {
+            // Huỷ món đầu tiên của đơn → trả "suất bán" như lúc đóng giỏ trống
+            if (!pickOptions.line && cart.lines.length === 0) void pos.license.endSale();
+            setPickOptions(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -265,7 +302,21 @@ function SerialSheet({ product, exclude, onPick, onClose }: { product: Product; 
 
 type Step = { kind: 'cart' } | { kind: 'qr'; detail: OrderDetail } | { kind: 'done'; result: CheckoutResult | OrderDetail; received?: number };
 
-function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settings: ShopSettings; onClose: () => void; onDone: () => void }) {
+function CheckoutSheet({
+  cart,
+  settings,
+  canEditOptions,
+  onEditOptions,
+  onClose,
+  onDone,
+}: {
+  cart: Cart;
+  settings: ShopSettings;
+  canEditOptions: (l: CartLine) => boolean;
+  onEditOptions: (l: CartLine) => void;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const toast = useToast();
   const [step, setStep] = useState<Step>({ kind: 'cart' });
   const [discount, setDiscount] = useState(0);
@@ -398,6 +449,18 @@ function CheckoutSheet({ cart, settings, onClose, onDone }: { cart: Cart; settin
                 <div className="m-muted m-small">
                   {l.serial ? <span className="mono">S/N {l.serial.serial}</span> : `${formatVnd(l.unitPrice)} ₫`}
                 </div>
+                {canEditOptions(l) ? (
+                  <button type="button" className="m-cart__options" onClick={() => onEditOptions(l)}>
+                    {l.options.length > 0 ? `+ ${optionsLabel(l.options)}` : '+ Chọn tuỳ chọn'}
+                    {l.note ? ` · ${l.note}` : ''}
+                  </button>
+                ) : (
+                  (l.options.length > 0 || l.note) && (
+                    <div className="m-muted m-small">
+                      {[l.options.length ? `+ ${optionsLabel(l.options)}` : null, l.note].filter(Boolean).join(' · ')}
+                    </div>
+                  )
+                )}
               </div>
               {l.serial ? (
                 <button type="button" className="m-icon-btn" onClick={() => cart.remove(l.key)} aria-label="Bỏ">

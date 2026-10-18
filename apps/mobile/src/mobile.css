@@ -370,6 +370,18 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Tuỳ chọn món (size, độ dài móng…) — bấm để đổi */
+.m-cart__options {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  text-align: left;
+}
 .m-cart__total {
   min-width: 72px;
   text-align: right;
