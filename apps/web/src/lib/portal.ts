@@ -40,6 +40,7 @@ export interface OwnerMe {
   id: string;
   email: string;
   name: string;
+  role: 'owner' | 'cashier';
   mustChangePassword: boolean;
   tenantName: string;
   tenantCode: string;

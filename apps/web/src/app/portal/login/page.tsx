@@ -15,7 +15,7 @@ export default async function PortalLoginPage({ searchParams }: { searchParams: 
         <div className="login__head">
           <BrandMark size={48} />
           <h1>Cổng chủ cửa hàng</h1>
-          <p className="muted">Xem doanh thu, gói cước, hoá đơn & thiết bị của shop</p>
+          <p className="muted">Chủ shop: doanh thu, gói cước, nhân viên. Thu ngân: tải app bán hàng</p>
         </div>
         {zalo_error && <Alert className="login__zalo-error">{zalo_error}</Alert>}
         <PortalLoginForm expired={expired === '1'} />

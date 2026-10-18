@@ -1625,13 +1625,18 @@ describe('Cổng chủ shop /portal', () => {
     assert.equal(r.body.user.mustChangePassword, true);
   });
 
-  test('chủ shop tạo thu ngân; thu ngân không vào cổng chủ shop', async () => {
+  test('chủ shop tạo thu ngân; thu ngân vào cổng chỉ để tải app / đổi mật khẩu', async () => {
     const r = await portal(owner.token, 'POST', '/portal/staff', { email: `zzt-cashier-${Date.now()}@example.com`, name: 'Thu ngân Lan' });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     cashier = { email: r.body.email, password: r.body.password, id: r.body.id };
     const list = (await portal(owner.token, 'GET', '/portal/staff')).body;
     assert.equal(list.find((u: any) => u.id === cashier.id).role, 'cashier');
-    assert.equal((await portal('', 'POST', '/portal/auth/login', { email: cashier.email, password: cashier.password })).status, 403);
+    const l = await portal('', 'POST', '/portal/auth/login', { email: cashier.email, password: cashier.password });
+    assert.equal(l.status, 200, JSON.stringify(l.body));
+    assert.equal(l.body.user.role, 'cashier');
+    assert.equal((await portal(l.body.token, 'GET', '/portal/me')).body.role, 'cashier');
+    for (const path of ['/portal/overview', '/portal/staff', '/portal/reports/sales', '/portal/cash-entries'])
+      assert.equal((await portal(l.body.token, 'GET', path)).status, 403, path);
     assert.equal((await portal(otherToken, 'POST', `/portal/staff/${cashier.id}/reset-password`)).status, 404, 'shop khác không đụng được');
   });
 

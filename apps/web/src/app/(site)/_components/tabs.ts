@@ -5,5 +5,4 @@ export const TABS = [
   { href: '/bang-gia', label: 'Bảng giá' },
   { href: '/thiet-bi', label: 'Thiết bị bán hàng' },
   { href: '/cham-soc-khach-hang', label: 'Chăm sóc khách hàng' },
-  { href: '/tai-app', label: 'Tải app' },
 ] as const;
