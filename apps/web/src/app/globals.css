@@ -466,46 +466,255 @@ a.row-link {
   color: inherit;
   font-weight: 500;
 }
-.overview-statuses {
+/* Bộ lọc gói: một hàng chip phía trên mọi số liệu */
+.plan-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-}
-/* Chip trạng thái (nền màu của badge) + số cửa hàng trong vòng tròn đặc cùng tông */
-.overview-status {
-  height: 30px;
   gap: 8px;
-  padding: 0 4px 0 12px;
-  font-size: 13px;
-  text-decoration: none;
-  transition: filter 0.15s;
 }
-.overview-status:hover {
-  filter: brightness(0.95);
-}
-.overview-status__count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
+.plan-filter__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--primary);
-  color: #fff;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.plan-filter__chip:hover {
+  background: var(--surface-hover);
+}
+.plan-filter__chip--on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.plan-filter__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.overview-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+}
+.overview-charts__wide {
+  grid-column: 1 / -1;
+}
+
+/* Chú thích màu (hình vuông = cột) */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Biểu đồ cột theo tháng */
+.vchart__plot {
+  position: relative;
+  height: 200px;
+  margin-left: 40px;
+}
+.vchart__grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+.vchart__grid:first-child {
+  border-top-color: var(--border-strong);
+}
+.vchart__grid span {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: -8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vchart__cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.vchart__col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.vchart__col--on {
+  background: var(--surface-hover);
+}
+.vchart__col:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.vchart__stack {
+  width: min(24px, 60%);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.vchart__stack > span {
+  flex-basis: 0;
+  min-height: 2px;
+}
+.vchart__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.vchart__x {
+  display: flex;
+  margin: 6px 0 0 40px;
+}
+.vchart__x span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+/* Màn hẹp: chỉ ghi nhãn tháng xen kẽ, giữ tháng này (cột cuối) */
+@media (max-width: 480px) {
+  .vchart__x span:nth-last-child(even) {
+    visibility: hidden;
+  }
+}
+
+/* Ô thông tin khi rê chuột: số trước, tên gói sau */
+.chart-tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  min-width: 150px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.chart-tip__title {
+  color: var(--muted);
   font-size: 12px;
+}
+.chart-tip__total {
+  font-size: 15px;
   font-weight: 700;
+  margin-bottom: 2px;
 }
-.overview-status.ui-badge--neutral .overview-status__count {
-  background: var(--text-2);
+.chart-tip__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
-.overview-status.ui-badge--success .overview-status__count {
-  background: var(--success);
+.chart-tip__key {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  flex-shrink: 0;
 }
-.overview-status.ui-badge--warning .overview-status__count {
-  background: var(--warning);
+
+.chart-table {
+  margin-top: 12px;
+  font-size: 13px;
 }
-.overview-status.ui-badge--danger .overview-status__count {
-  background: var(--danger);
+.chart-table summary {
+  cursor: pointer;
+  color: var(--muted);
+  width: fit-content;
+}
+.chart-table summary:hover {
+  color: var(--text);
+}
+.chart-table .ui-table-wrap {
+  margin-top: 8px;
+  max-height: 320px;
+}
+
+/* Biểu đồ thanh ngang: nhãn · thanh · số */
+.hbars {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hbars__row {
+  display: grid;
+  grid-template-columns: minmax(90px, 38%) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+}
+a.hbars__row:hover {
+  background: var(--surface-hover);
+}
+.hbars__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.hbars__track {
+  height: 12px;
+}
+.hbars__bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+.hbars__value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .portal-grid {

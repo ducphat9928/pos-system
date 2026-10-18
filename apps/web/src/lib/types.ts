@@ -348,8 +348,20 @@ export interface OwnerAccount {
 }
 
 /** GET /admin/overview */
+/** Một ô số liệu biểu đồ: tháng (YYYY-MM) × gói (null = không thuộc gói nào). */
+export interface OverviewTrendPoint {
+  month: string;
+  planId: string | null;
+  value: number;
+}
+
 export interface Overview {
+  /** Mọi gói (theo thứ tự hiển thị) — làm bộ lọc và giữ màu cố định cho từng gói. */
+  plans: { id: string; code: string; name: string }[];
+  /** Mã gói đang lọc, null = tất cả. */
+  plan: string | null;
   mrr: number;
+  mrrByPlan: { planId: string; mrr: number; tenants: number }[];
   /** Phần MRR của shop đang ân hạn / khoá mềm. */
   mrrAtRisk: number;
   payingTenants: number;
@@ -370,6 +382,8 @@ export interface Overview {
     hasOpenInvoice: boolean;
   }[];
   alerts: { failedMessages: number; repairOverdue: number; warrantySoon: number };
+  /** 12 tháng gần nhất, tháng cuối là tháng này. */
+  trend: { months: string[]; revenue: OverviewTrendPoint[]; newTenants: OverviewTrendPoint[] };
 }
 
 /** GET /admin/users */

@@ -2180,6 +2180,39 @@ describe('Tổng quan Admin', () => {
     assert.equal(soon.hasOpenInvoice, false);
   });
 
+  test('lọc theo gói: số liệu và biểu đồ 12 tháng chỉ tính shop / hoá đơn của gói đó', async () => {
+    const plans = (await api('GET', '/admin/plans')).body;
+    const basic = plans.find((p: any) => p.code === 'retail_basic');
+    const pro = plans.find((p: any) => p.code === 'retail_pro');
+    const before = (await api('GET', '/admin/overview?plan=retail_pro')).body;
+    const beforeBasic = (await api('GET', '/admin/overview?plan=retail_basic')).body;
+
+    const id = (await api('POST', '/admin/tenants', { code: 'ZZTPLAN1', name: 'Shop gói Nâng cao' })).body.id;
+    const inv = (await api('POST', `/admin/tenants/${id}/subscription`, { planId: pro.id, billingCycle: 'monthly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+
+    const r = (await api('GET', '/admin/overview?plan=retail_pro')).body;
+    assert.equal(r.plan, 'retail_pro');
+    assert.ok(r.plans.some((p: any) => p.id === basic.id), 'danh sách gói để làm bộ lọc');
+    assert.equal(r.mrr - before.mrr, pro.priceMonthly);
+    assert.equal(r.revenue.thisMonth - before.revenue.thisMonth, inv.total);
+    assert.equal(r.revenue.newTenants - before.revenue.newTenants, 1);
+    assert.equal(r.trend.months.length, 12);
+    const thisMonth = r.trend.months.at(-1);
+    const paidNow = r.trend.revenue.find((x: any) => x.month === thisMonth && x.planId === pro.id);
+    assert.ok(paidNow && paidNow.value >= inv.total);
+    assert.ok(r.trend.revenue.every((x: any) => x.planId === pro.id), 'chỉ còn dòng của gói đang lọc');
+    assert.ok(r.mrrByPlan.every((x: any) => x.planId === pro.id));
+
+    // Gói khác không bị ảnh hưởng; mã gói lạ → không lọc
+    const rb = (await api('GET', '/admin/overview?plan=retail_basic')).body;
+    assert.equal(rb.mrr, beforeBasic.mrr);
+    assert.equal(rb.revenue.newTenants, beforeBasic.revenue.newTenants);
+    const all = (await api('GET', '/admin/overview?plan=khong_co')).body;
+    assert.equal(all.plan, null);
+    assert.ok(all.mrr >= r.mrr);
+  });
+
   test('chưa đăng nhập → 401', async () => {
     assert.equal((await api('GET', '/admin/overview', undefined, false)).status, 401);
   });
