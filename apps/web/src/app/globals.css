@@ -59,6 +59,18 @@
   background: var(--primary);
   color: #fff;
 }
+.sidebar__dot {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.sidebar__item--active .sidebar__dot {
+  box-shadow: 0 0 0 2px #fff;
+}
 .sidebar__foot {
   margin-top: auto;
   padding: 12px 8px 0;
