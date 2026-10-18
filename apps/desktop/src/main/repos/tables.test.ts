@@ -183,4 +183,29 @@ describe('Bàn và order tại bàn', () => {
     removeTable(t1);
     assert.ok(!listTables().some((t) => t.id === t1));
   });
+
+  test('đổi tuỳ chọn món (thêm trân châu lúc thanh toán): giá tính lại; đã gửi bếp → phiếu huỷ dòng cũ, dòng thành chưa gửi', () => {
+    const t = saveTable(null, { name: 'Bàn tuỳ chọn', area: null }).id;
+    const sizeL = { group: 'Size', name: 'Size L', price: 6_000 };
+    const pearl = { group: 'Topping', name: 'Trân châu', price: 5_000 };
+    const d = addTableItems(t, [{ productId: coffee, qty: 2, options: [sizeL] }]);
+    const line = d.items[0]!;
+    assert.equal(line.unitPrice, 31_000);
+
+    const up = updateTableItem(line.id, { options: [sizeL, pearl], note: 'Ít đá' });
+    assert.equal(up.cancelled.length, 0);
+    const edited = up.detail!.items[0]!;
+    assert.equal(edited.unitPrice, 36_000);
+    assert.equal(edited.lineTotal, 72_000);
+    assert.equal(edited.note, 'Ít đá');
+    assert.equal(up.detail!.order.total, 72_000);
+
+    markSent([line.id]);
+    const again = updateTableItem(line.id, { options: [pearl] });
+    assert.deepEqual(again.cancelled, [{ name: 'Cà phê sữa', qty: 2, options: 'Size L, Trân châu', note: 'Ít đá' }]);
+    assert.equal(again.detail!.items[0]!.kitchenSentAt, null);
+    assert.equal(again.detail!.order.total, 2 * 30_000);
+    cancelTableOrder(t, 'Xong test');
+  });
 });
+

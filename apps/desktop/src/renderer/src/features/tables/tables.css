@@ -411,3 +411,40 @@
   font-size: 13px;
   color: var(--primary);
 }
+
+/* Thêm món / dịch vụ ngay trong cửa sổ Thanh toán của bàn */
+.table-pay__add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.table-pay__items {
+  max-height: 132px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.table-pay__items li {
+  border-bottom: 1px dashed var(--border);
+}
+.table-pay__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.table-pay__item:hover:not(:disabled) {
+  background: var(--surface-2, rgba(0, 0, 0, 0.04));
+}
+.table-pay__item:disabled {
+  cursor: default;
+}
