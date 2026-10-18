@@ -214,6 +214,8 @@ const shopSettingsSchema = z.object({
     expiryWarnDays: z.number().int().min(1).max(365).optional(),
     // Ghi chú nhanh khi chọn món — máy POS bản cũ không gửi
     quickNotes: z.array(z.string().max(60)).max(50).optional(),
+    // Mục thanh bên chủ shop ẩn — máy POS bản cũ không gửi
+    hiddenNav: z.array(z.string().max(30)).max(30).optional(),
     // Tích điểm / hạng thẻ: máy POS tự kiểm (shared/loyalty.ts cleanLoyalty), máy chủ chỉ giữ nguyên để chia cho các máy
     loyalty: z.looseObject({}).optional(),
   }),

@@ -11,7 +11,7 @@ const SAMPLE = bankVoiceClips(150_000);
 
 /**
  * Cài đặt loa đọc tiền + trạng thái kết nối ngân hàng (theo từng máy). Kết nối ngân hàng là dịch vụ thêm (phí bên trung gian
- * do shop trả) → chỉ hiện khi gói của shop có bankWebhook / tts (DevicesPage), không quảng cáo nâng gói ở đây.
+ * do shop trả) → chỉ hiện khi gói của shop có bankWebhook / tts (Cài đặt → Thiết bị quầy), không quảng cáo nâng gói ở đây.
  */
 export function SpeakerSettingsCard() {
   const [prefs, setPrefs] = useState<SpeakerPrefs>(getSpeakerPrefs);
