@@ -6,6 +6,7 @@ import { BarChart3, BookOpenCheck, CalendarClock, Download, KeyRound, LayoutDash
 import { Alert, BrandMark, Button, cx } from '@pos/ui';
 import { portalLogout } from '../actions';
 
+/** `cashier`: thu ngân cũng thấy (chỉ tải app + đổi mật khẩu); còn lại chỉ chủ shop. */
 const NAV = [
   { href: '/portal', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/portal/reports', label: 'Doanh thu', icon: BarChart3 },
@@ -13,13 +14,24 @@ const NAV = [
   { href: '/portal/staff', label: 'Nhân viên', icon: Users },
   { href: '/portal/attendance', label: 'Chấm công', icon: CalendarClock },
   { href: '/portal/payroll', label: 'Lương', icon: Wallet },
-  { href: '/portal/download', label: 'Tải app', icon: Download },
+  { href: '/portal/download', label: 'Tải app', icon: Download, cashier: true },
   { href: '/portal/support', label: 'Hỗ trợ', icon: LifeBuoy },
-  { href: '/portal/password', label: 'Bảo mật', icon: KeyRound },
+  { href: '/portal/password', label: 'Bảo mật', icon: KeyRound, cashier: true },
 ];
 
-export function PortalNav({ shopName, userName, mustChangePassword }: { shopName: string; userName: string; mustChangePassword: boolean }) {
+export function PortalNav({
+  shopName,
+  userName,
+  role,
+  mustChangePassword,
+}: {
+  shopName: string;
+  userName: string;
+  role: 'owner' | 'cashier';
+  mustChangePassword: boolean;
+}) {
   const pathname = usePathname();
+  const nav = role === 'owner' ? NAV : NAV.filter((n) => n.cashier);
   return (
     <>
       <header className="portal__bar">
@@ -33,7 +45,7 @@ export function PortalNav({ shopName, userName, mustChangePassword }: { shopName
           </div>
         </div>
         <nav className="portal__nav">
-          {NAV.map(({ href, label, icon: Icon }) => (
+          {nav.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={cx('portal__link', pathname === href && 'portal__link--active')}>
               <Icon size={17} />
               <span>{label}</span>

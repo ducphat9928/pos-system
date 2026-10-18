@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Download, Globe, Monitor, Smartphone } from 'lucide-react';
 import { Alert, Card, PageHeader } from '@pos/ui';
 import { androidRelease, formatSize, windowsRelease, type Release } from '@/lib/releases';
+import { portalBackend, type OwnerMe } from '@/lib/portal';
 import { WEB_URL } from '@/lib/zalo';
 
 export const metadata: Metadata = { title: 'Tải app' };
@@ -36,7 +37,8 @@ function Steps({ items }: { items: ReactNode[] }) {
 }
 
 export default async function DownloadPage() {
-  const [win, android] = await Promise.all([windowsRelease(), androidRelease()]);
+  const [win, android, me] = await Promise.all([windowsRelease(), androidRelease(), portalBackend<OwnerMe>('/portal/me')]);
+  const owner = me.role === 'owner';
   const webApp = `${WEB_URL}/app/`;
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -55,10 +57,14 @@ export default async function DownloadPage() {
             <Steps
               items={[
                 'Mở file vừa tải, bấm Cài đặt (Windows 10/11).',
-                'Mở app Mở Hàng, nhập mã kích hoạt dạng TÊNSHOP-XXXXXX.',
-                <>
-                  Chưa có mã? Gửi yêu cầu ở mục <Link href="/portal/support">Hỗ trợ</Link>, kèm mã máy hiện dưới ô nhập.
-                </>,
+                'Mở app Mở Hàng, đăng nhập bằng email chủ shop hoặc tài khoản thu ngân — máy tự kích hoạt.',
+                ...(owner
+                  ? [
+                      <>
+                        Hoặc nhập mã kích hoạt dạng TÊNSHOP-XXXXXX — chưa có mã thì gửi yêu cầu ở mục <Link href="/portal/support">Hỗ trợ</Link>.
+                      </>,
+                    ]
+                  : []),
               ]}
             />
           </div>
@@ -108,9 +114,11 @@ export default async function DownloadPage() {
           </div>
         </Card>
       </div>
-      <p className="muted" style={{ fontSize: 13 }}>
-        Số máy dùng cùng lúc tuỳ theo gói cước. Tạo tài khoản cho thu ngân ở mục <Link href="/portal/staff">Nhân viên</Link>.
-      </p>
+      {owner && (
+        <p className="muted" style={{ fontSize: 13 }}>
+          Số máy dùng cùng lúc tuỳ theo gói cước. Tạo tài khoản cho thu ngân ở mục <Link href="/portal/staff">Nhân viên</Link>.
+        </p>
+      )}
     </div>
   );
 }

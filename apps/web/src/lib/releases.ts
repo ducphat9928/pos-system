@@ -1,4 +1,4 @@
-/** Bản cài mới nhất do backend phục vụ ở /updates — dùng cho trang Tải app (cổng chủ shop + trang công khai /tai-app). */
+/** Bản cài mới nhất do backend phục vụ ở /updates — dùng cho trang Tải app trong cổng (chủ shop + thu ngân). */
 const BACKEND_URL = (process.env['BACKEND_URL'] ?? 'http://localhost:4000').replace(/\/+$/, '');
 const PUBLIC_BACKEND_URL = (process.env['PUBLIC_BACKEND_URL'] || BACKEND_URL).replace(/\/+$/, '');
 

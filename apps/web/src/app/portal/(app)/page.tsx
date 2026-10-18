@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { Alert, Badge, Card, PageHeader, VietQrImage } from '@pos/ui';
 import { formatVnd } from '@pos/ui/utils';
-import { portalBackend } from '@/lib/portal';
+import { redirect } from 'next/navigation';
+import { portalBackend, type OwnerMe } from '@/lib/portal';
 import { CYCLE_LABEL, DEVICE_STATUS, DEVICE_TYPE, TENANT_STATUS, type DeviceStatus, type DeviceType, type TenantStatus } from '@/lib/types';
 import { SerialText } from '@/components/SerialText';
 
@@ -48,6 +49,8 @@ function daysLeft(iso: string | null): number | null {
 }
 
 export default async function PortalHome() {
+  // Thu ngân không xem tổng quan shop → vào thẳng trang tải app
+  if ((await portalBackend<OwnerMe>('/portal/me')).role !== 'owner') redirect('/portal/download');
   const [o, invoices] = await Promise.all([portalBackend<Overview>('/portal/overview'), portalBackend<InvoiceRow[]>('/portal/invoices')]);
   const t = o.tenant;
   const st = TENANT_STATUS[t.status];

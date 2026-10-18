@@ -1,6 +1,7 @@
 /**
  * Cổng chủ shop (bước H) — đăng nhập bằng tài khoản tenant_users, chỉ thấy dữ liệu shop mình (withTenant + lọc tenant_id).
- * - POST /portal/auth/login, GET /portal/me, POST /portal/password
+ * - POST /portal/auth/login, GET /portal/me, POST /portal/password — thu ngân cũng đăng nhập được, nhưng chỉ dùng 2 đường này
+ *   (trang Tải app, đổi mật khẩu); mọi đường khác chỉ chủ shop
  * - GET  /portal/overview     gói & hạn, hoá đơn chờ thanh toán (kèm VietQR), máy POS, thiết bị & bảo hành, đồng bộ
  * - GET  /portal/invoices     lịch sử hoá đơn
  * - GET  /portal/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD   doanh thu từ dữ liệu máy POS đã đồng bộ (tối đa 366 ngày)
@@ -64,16 +65,15 @@ portalRouter.post(
       failures.set(key, { count: cur + 1, until: Date.now() + WINDOW_MS });
       throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
     }
-    // Thu ngân chỉ dùng app bán hàng — không xem doanh thu / hoá đơn cước trên cổng
-    if (u.role !== 'owner') throw new HttpError(403, 'Tài khoản thu ngân chỉ đăng nhập app bán hàng');
     failures.delete(key);
     await pool.query('UPDATE tenant_users SET last_login_at = now() WHERE id = $1', [u.id]);
     const token = await signOwnerToken({ sub: u.id, tenantId: u.tenant_id, email: u.email });
-    res.json({ token, user: { id: u.id, email: u.email, name: u.name, mustChangePassword: u.must_change_password } });
+    res.json({ token, user: { id: u.id, email: u.email, name: u.name, role: u.role, mustChangePassword: u.must_change_password } });
   }),
 );
 
-export async function requireOwner(req: Request, _res: Response, next: NextFunction) {
+/** Chủ shop hoặc thu ngân đang đăng nhập cổng; `ownerOnly` chặn thu ngân (không xem doanh thu, nhân viên, hoá đơn cước…). */
+async function requirePortalUser(req: Request, next: NextFunction, ownerOnly: boolean) {
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return next(new HttpError(401, 'Chưa đăng nhập'));
@@ -83,19 +83,30 @@ export async function requireOwner(req: Request, _res: Response, next: NextFunct
     return next(new HttpError(401, 'Phiên đăng nhập hết hạn hoặc không hợp lệ'));
   }
   // Tài khoản bị khoá sau khi đã cấp token → chặn ngay
-  const r = await pool.query<{ is_active: boolean }>('SELECT is_active FROM tenant_users WHERE id = $1 AND tenant_id = $2', [req.owner.sub, req.owner.tenantId]);
+  const r = await pool.query<{ is_active: boolean; role: string }>('SELECT is_active, role FROM tenant_users WHERE id = $1 AND tenant_id = $2', [
+    req.owner.sub,
+    req.owner.tenantId,
+  ]);
   if (!r.rows[0]?.is_active) return next(new HttpError(401, 'Tài khoản đã bị khoá'));
+  if (ownerOnly && r.rows[0].role !== 'owner') return next(new HttpError(403, 'Chỉ chủ shop xem được mục này'));
   next();
 }
 
-portalRouter.use((req, res, next) => (req.path === '/auth/login' ? next() : void requireOwner(req, res, next).catch(next)));
+export const requireOwner = (req: Request, _res: Response, next: NextFunction) => requirePortalUser(req, next, true);
+
+/** Đường thu ngân dùng được trên cổng. */
+const SHOP_USER_PATHS = new Set(['/me', '/password']);
+
+portalRouter.use((req, _res, next) =>
+  req.path === '/auth/login' ? next() : void requirePortalUser(req, next, !SHOP_USER_PATHS.has(req.path)).catch(next),
+);
 
 portalRouter.get(
   '/me',
   route(async (req, res) => {
     const o = req.owner!;
     const r = await pool.query(
-      `SELECT u.id, u.email, u.name, u.phone, u.must_change_password AS "mustChangePassword", t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
+      `SELECT u.id, u.email, u.name, u.phone, u.role, u.must_change_password AS "mustChangePassword", t.id AS "tenantId", t.name AS "tenantName", t.code AS "tenantCode"
        FROM tenant_users u JOIN tenants t ON t.id = u.tenant_id WHERE u.id = $1`,
       [o.sub],
     );

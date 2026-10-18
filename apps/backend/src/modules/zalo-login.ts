@@ -370,10 +370,9 @@ zaloLoginRouter.post(
       if (!f.device) throw new HttpError(400, 'Thiếu thông tin máy');
       return res.json({ app: f.app, ...(await loginDevice(u, f.device, 'zalo', req.ip)) });
     }
-    if (u.role !== 'owner') throw new HttpError(403, 'Tài khoản thu ngân chỉ đăng nhập app bán hàng');
     await pool.query('UPDATE tenant_users SET last_login_at = now() WHERE id = $1', [u.id]);
     const token = await signOwnerToken({ sub: u.id, tenantId: u.tenant_id, email: u.email });
-    res.json({ app: f.app, token, user: { id: u.id, email: u.email, name: u.name, mustChangePassword: u.must_change_password } });
+    res.json({ app: f.app, token, user: { id: u.id, email: u.email, name: u.name, role: u.role, mustChangePassword: u.must_change_password } });
   }),
 );
 

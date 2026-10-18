@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   const secure = process.env.NODE_ENV === 'production';
   if (app === 'portal') {
     (await cookies()).set(OWNER_COOKIE, r.token, { httpOnly: true, sameSite: 'lax', secure, path: '/portal', maxAge: 12 * 60 * 60 });
-    return to(r.user.mustChangePassword ? '/portal/password' : '/portal');
+    return to(r.user.mustChangePassword ? '/portal/password' : r.user.role === 'owner' ? '/portal' : '/portal/download');
   }
   (await cookies()).set(TOKEN_COOKIE, r.token, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 12 * 60 * 60 });
   return to(r.user.role === 'technician' ? '/tech' : '/admin/overview');

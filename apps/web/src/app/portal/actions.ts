@@ -9,14 +9,14 @@ import { OWNER_COOKIE, portalBackend } from '@/lib/portal';
 
 export async function portalLogin(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const email = String(form.get('email') ?? '');
-  let mustChange = false;
+  let home = '/portal';
   try {
-    const r = await portalBackend<{ token: string; user: { mustChangePassword: boolean } }>('/portal/auth/login', {
+    const r = await portalBackend<{ token: string; user: { role: string; mustChangePassword: boolean } }>('/portal/auth/login', {
       method: 'POST',
       auth: false,
       body: { email, password: String(form.get('password') ?? '') },
     });
-    mustChange = r.user.mustChangePassword;
+    home = r.user.mustChangePassword ? '/portal/password' : r.user.role === 'owner' ? '/portal' : '/portal/download';
     (await cookies()).set(OWNER_COOKIE, r.token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -28,7 +28,7 @@ export async function portalLogin(_prev: ActionResult | null, form: FormData): P
     if (err instanceof BackendError) return { ...toActionError(err), ok: false, error: err.status === 400 ? 'Nhập email và mật khẩu hợp lệ' : err.message, values: { email } };
     throw err;
   }
-  redirect(mustChange ? '/portal/password' : '/portal');
+  redirect(home);
 }
 
 export async function portalLogout(): Promise<void> {
