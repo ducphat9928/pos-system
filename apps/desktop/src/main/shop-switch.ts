@@ -123,3 +123,33 @@ export function bindShop(tenantId: string): boolean {
   for (const k of SIGN_IN_KEYS) del.run(k);
   return true;
 }
+
+/** Số bản ghi trên máy chưa đẩy lên máy chủ (gồm thông tin cửa hàng sửa ở máy này). */
+export function unsyncedCount(db: DatabaseSync = getDb()): number {
+  const rows = ENTITIES.reduce((n, e) => n + (db.prepare(`SELECT COUNT(*) AS n FROM ${e} WHERE dirty = 1`).get() as { n: number }).n, 0);
+  return rows + (settingsOf(db, ['shop_settings_dirty'])['shop_settings_dirty'] === '1' ? 1 : 0);
+}
+
+/**
+ * "Tải lại dữ liệu từ máy chủ": file đang mở của cửa hàng này bị lẫn dữ liệu (vd bản cũ dùng chung file với cửa hàng trước)
+ * → mở file trống mới cho cửa hàng, lần mở sau kéo lại từ đầu. Chỉ khi đã kéo về ít nhất một lần và mọi thứ đã đồng bộ —
+ * không thì mất đơn / sửa đổi chưa lên máy chủ. File cũ để nguyên trên đĩa (ra khỏi sổ) phòng cần cứu.
+ * Người gọi khởi động lại app.
+ */
+export function resetShopFile(): void {
+  if (!files) throw new Error('Chưa mở file dữ liệu cửa hàng');
+  const f = files;
+  const db = getDb();
+  const tenantId = boundTenant();
+  if (!tenantId) throw new Error('Máy chưa gắn với cửa hàng nào — đăng nhập trước');
+  if (!Number(settingsOf(db, [CURSOR_KEY])[CURSOR_KEY] ?? 0)) throw new Error('Máy chưa từng tải dữ liệu từ máy chủ — không có gì để tải lại');
+  const n = unsyncedCount(db);
+  if (n) throw new Error(`Còn ${n} thay đổi chưa đồng bộ lên máy chủ — bấm "Đồng bộ ngay" cho xong rồi thử lại`);
+  const reg = readRegistry(f);
+  // Tên mới (kèm thời điểm) để không mở lại đúng file cũ
+  const target = f.fileFor(`${tenantId}-${Date.now()}`);
+  // Vẫn là cửa hàng này → mang theo cả mã mở khoá / dùng tạm hôm nay
+  const machine = settingsOf(db, [...MACHINE_KEYS, 'license_unlock_token', 'license_soft_bypass_date']);
+  const carry = { machine: { ...machine, [BOUND_KEY]: tenantId }, hardware: settingsOf(db, HARDWARE_KEYS) };
+  writeRegistry(f, { active: target, tenants: { ...reg.tenants, [tenantId]: target }, carry });
+}

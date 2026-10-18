@@ -1038,6 +1038,8 @@ export interface PosApi {
   sync: {
     status(): Promise<SyncStatus>;
     now(): Promise<SyncStatus>;
+    /** Bỏ dữ liệu trên máy (đã đồng bộ hết) và tải lại từ máy chủ — app tự khởi động lại. */
+    reloadFromServer(): Promise<void>;
   };
   bank: {
     status(): Promise<BankFeedStatus>;
@@ -1195,7 +1197,7 @@ export const IPC_CHANNELS = {
   tables: ['list', 'save', 'createMany', 'remove', 'order', 'addItems', 'updateItem', 'sendToKitchen', 'move', 'cancel', 'pay', 'getKitchenPrinter', 'updateKitchenPrinter', 'printKitchenTest', 'rates', 'saveRate', 'removeRate', 'timer', 'startTimer', 'pauseTimer', 'resumeTimer', 'stopTimer'],
   settings: ['get', 'update'],
   cashbook: ['list', 'create', 'remove', 'review', 'summary'],
-  sync: ['status', 'now'],
+  sync: ['status', 'now', 'reloadFromServer'],
   bank: ['status', 'poke'],
   license: ['get', 'activate', 'login', 'logout', 'user', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
   update: ['state', 'check', 'installNow'],

@@ -65,7 +65,7 @@ import {
   useSoftLockToday,
 } from './license';
 import { checkForUpdates, getUpdateState, installUpdateNow } from './updater';
-import { bindShop } from './shop-db';
+import { bindShop, resetShopFile } from './shop-db';
 import { listBatches, listExpiringBatches } from './repos/batches';
 import { setProductImage } from './product-images';
 import { dayReport, salesReport } from './repos/reports';
@@ -275,6 +275,13 @@ export function registerIpc(dbPath: string): void {
     sync: {
       status: getSyncStatus,
       now: syncNow,
+      reloadFromServer: () => {
+        resetShopFile();
+        setTimeout(() => {
+          app.relaunch();
+          app.exit(0);
+        }, 300);
+      },
     },
     bank: {
       status: getBankFeedStatus,
