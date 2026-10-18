@@ -132,5 +132,6 @@ Get-Content apps\mobile\keystore\keystore.properties -Raw | gh secret set ANDROI
 # Get-Content apps\mobile\android\app\google-services.json -Raw | gh secret set GOOGLE_SERVICES_JSON
 ```
 
-Không có `gh`: chạy dòng đầu với `| Set-Clipboard` thay cho `| gh secret set ...`, dán vào Settings → Secrets and variables → Actions.
+Không có `gh`: thay `| gh secret set ...` bằng `| Set-Clipboard`, kiểm `(Get-Clipboard -Raw).Length` (khoá: vài nghìn; properties: ~100–150)
+rồi dán **ngay** vào Settings → Secrets and variables → Actions — gõ tay tên secret, copy tên sẽ ghi đè clipboard.
 Thiếu secret thì job chỉ báo cảnh báo, không làm hỏng lần triển khai.
