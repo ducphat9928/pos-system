@@ -454,6 +454,53 @@
   background: var(--primary-soft);
   color: var(--primary);
 }
+.note-chip-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  cursor: default;
+}
+.note-chip-edit button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.note-chip-edit button:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.note-quick-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+.note-quick-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.note-quick-add > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.note-quick-none {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.note-quick-empty {
+  color: var(--text-2);
+  font-size: 13px;
+}
 .cart-note {
   color: var(--warning);
 }

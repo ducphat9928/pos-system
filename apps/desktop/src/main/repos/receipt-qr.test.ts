@@ -81,6 +81,14 @@ describe('QR chuyển khoản trên hoá đơn', () => {
     assert.deepEqual([saved.wifiName, saved.wifiPassword], ['TraSuaMoHang', 'Ab12345678']);
   });
 
+  test('ghi chú nhanh: mặc định trống (chủ shop tự tạo), bỏ trống / trùng / dấu phẩy', () => {
+    assert.deepEqual(getSettings().quickNotes, []);
+    const saved = updateSettings({ ...getSettings(), quickNotes: [' Ít đá ', '', 'ít đá', 'Sơn gel, đính đá', 'Không hành'] });
+    assert.deepEqual(saved.quickNotes, ['Ít đá', 'Sơn gel đính đá', 'Không hành']);
+    assert.deepEqual(getSettings().quickNotes, saved.quickNotes);
+    updateSettings({ ...getSettings(), quickNotes: [] });
+  });
+
   test('chủ shop bỏ chọn thông tin nào thì hoá đơn không in thông tin đó; cài đặt lưu theo máy', () => {
     const detail = getOrder(draftId)!;
     const shop = { ...getSettings(), shopName: 'Quán Test', address: '1 Lê Lợi', phone: '0901234567', wifiName: 'QuanTest', receiptFooter: 'Hẹn gặp lại!' };

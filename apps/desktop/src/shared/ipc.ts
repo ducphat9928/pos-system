@@ -350,6 +350,8 @@ export interface ShopSettings {
   wifiPassword: string;
   /** Mặc định cảnh báo trước hạn dùng bao nhiêu ngày (sản phẩm có thể đặt riêng). */
   expiryWarnDays: number;
+  /** Ghi chú nhanh khi chọn món (Ít đá, Không hành…) — chủ shop tự tạo, trống = chưa có. */
+  quickNotes: string[];
   /** Tích điểm / hạng thẻ thành viên (dùng chung mọi máy của shop). */
   loyalty: LoyaltySettings;
 }

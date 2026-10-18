@@ -13,6 +13,19 @@ function put(key: string, value: string): void {
   getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
 }
 
+const QUICK_NOTE_MAX = 40;
+const QUICK_NOTES_LIMIT = 30;
+
+/** Bỏ trống / trùng (không phân biệt hoa thường), cắt độ dài; dấu phẩy dùng để ngăn cách ghi chú nên bỏ đi. */
+function cleanQuickNotes(list: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of list ?? []) {
+    const q = raw.replace(/,/g, ' ').replace(/\s+/g, ' ').trim().slice(0, QUICK_NOTE_MAX);
+    if (q && !out.some((x) => x.toLowerCase() === q.toLowerCase())) out.push(q);
+  }
+  return out.slice(0, QUICK_NOTES_LIMIT);
+}
+
 const DEFAULTS: ShopSettings = {
   shopName: '',
   phone: '',
@@ -24,6 +37,7 @@ const DEFAULTS: ShopSettings = {
   wifiName: '',
   wifiPassword: '',
   expiryWarnDays: 30,
+  quickNotes: [],
   loyalty: LOYALTY_DEFAULTS,
 };
 
@@ -50,6 +64,7 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     wifiName: (input.wifiName ?? '').trim().slice(0, 64),
     wifiPassword: (input.wifiPassword ?? '').trim().slice(0, 64),
     expiryWarnDays: input.expiryWarnDays ?? DEFAULTS.expiryWarnDays,
+    quickNotes: cleanQuickNotes(input.quickNotes),
     loyalty: cleanLoyalty(input.loyalty),
   };
   if (!Number.isInteger(s.expiryWarnDays) || s.expiryWarnDays < 1 || s.expiryWarnDays > 365) {
