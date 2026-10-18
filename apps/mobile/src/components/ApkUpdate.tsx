@@ -34,13 +34,20 @@ interface Update {
   required: boolean;
 }
 
-async function checkUpdate(serverUrl: string): Promise<Update | null> {
+/** Bản APK mới nhất trên máy chủ (null nếu chưa phát hành). Dùng chung với thẻ tải APK của bản web (AndroidApkHint). */
+export async function latestApk(serverUrl: string): Promise<(ApkRelease & { url: string }) | null> {
   const base = `${serverUrl.replace(/\/+$/, '')}/updates/android/`;
   const res = await fetch(`${base}latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
   if (!res.ok) return null;
   const r = (await res.json()) as ApkRelease;
-  if (!r.version || compareVersions(r.version, __APP_VERSION__) <= 0) return null;
-  return { version: r.version, url: base + encodeURIComponent(r.file), required: compareVersions(__APP_VERSION__, r.minVersion ?? '0.0.0') < 0 };
+  if (!r.version || !r.file) return null;
+  return { ...r, url: base + encodeURIComponent(r.file) };
+}
+
+async function checkUpdate(serverUrl: string): Promise<Update | null> {
+  const r = await latestApk(serverUrl);
+  if (!r || compareVersions(r.version, __APP_VERSION__) <= 0) return null;
+  return { version: r.version, url: r.url, required: compareVersions(__APP_VERSION__, r.minVersion ?? '0.0.0') < 0 };
 }
 
 export function ApkUpdateGate({ serverUrl, children }: { serverUrl: string; children: ReactNode }) {
