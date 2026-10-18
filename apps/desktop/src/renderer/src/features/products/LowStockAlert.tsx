@@ -27,7 +27,7 @@ export function LowStockAlert({ reloadKey, onOpenProduct }: { reloadKey: unknown
 
   return (
     <>
-      <Alert tone={out ? 'danger' : 'warning'} className="mb">
+      <Alert tone={out ? 'danger' : 'warning'} className="mb ui-alert--center">
         <span className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <span style={{ flex: 1 }}>
             {out > 0 && <b>{out} sản phẩm đã hết hàng. </b>}

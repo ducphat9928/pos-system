@@ -381,6 +381,17 @@
   flex-shrink: 0;
   margin-top: 1px;
 }
+.ui-alert > div {
+  flex: 1;
+  min-width: 0;
+}
+/* Cảnh báo một dòng có nút: căn giữa icon theo chiều dọc */
+.ui-alert--center {
+  align-items: center;
+}
+.ui-alert--center svg {
+  margin-top: 0;
+}
 .ui-alert--danger {
   background: var(--danger-soft);
   border-color: var(--danger-border);
