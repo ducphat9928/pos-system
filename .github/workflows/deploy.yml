@@ -55,3 +55,104 @@ jobs:
           DEPLOY_HOST: root@${{ secrets.VPS_HOST }}
           DEPLOY_WAIT: '1'
         run: sh scripts/deploy-vps.sh
+
+  # APK app bán hàng: chỉ build + phát hành khi version trong apps/mobile/package.json mới hơn bản đang có trên VPS.
+  # Máy đã cài tự thấy bản mới qua /updates/android/latest.json (apps/mobile/src/components/ApkUpdate.tsx).
+  # Secrets: ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PROPERTIES (+ GOOGLE_SERVICES_JSON tuỳ chọn) — docs/DEPLOY.md mục 8.
+  android:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      UPDATES: /root/pos-system/deploy/updates/android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Khoá SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+      - name: Kiểm bản mới
+        id: check
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' && secrets.ANDROID_KEYSTORE_PROPERTIES != '' }}
+        run: |
+          version=$(node -p "require('./apps/mobile/package.json').version")
+          mkdir -p "$RUNNER_TEMP/apk-out/android"
+          # latest.json hiện tại: lấy version để so + giữ minVersion của lần phát hành trước
+          ssh -o BatchMode=yes "root@$VPS_HOST" "cat $UPDATES/latest.json 2>/dev/null || true" > "$RUNNER_TEMP/apk-out/android/latest.json"
+          [ -s "$RUNNER_TEMP/apk-out/android/latest.json" ] || rm "$RUNNER_TEMP/apk-out/android/latest.json"
+          current=$(node -p "try{require('$RUNNER_TEMP/apk-out/android/latest.json').version}catch{'0.0.0'}")
+          if [ "$version" = "$current" ] || [ "$(printf '%s\n%s\n' "$version" "$current" | sort -V | tail -1)" != "$version" ]; then
+            echo "APK $version — VPS đang có $current, không phát hành (tăng version trong apps/mobile/package.json để phát hành)."
+            echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            echo "::warning::Có APK $version mới hơn $current nhưng thiếu secret ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PROPERTIES — bỏ qua."
+            echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          api=$(ssh -o BatchMode=yes "root@$VPS_HOST" "grep -E '^API_DOMAIN=' /root/pos-system/deploy/.env | cut -d= -f2- | tr -d '\"\r '")
+          [ -n "$api" ] || { echo "::error::Không đọc được API_DOMAIN trong deploy/.env trên VPS"; exit 1; }
+          echo "APK $version mới hơn $current → build cho https://$api"
+          { echo "publish=true"; echo "version=$version"; echo "server=https://$api"; } >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.publish == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.publish == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        if: steps.check.outputs.publish == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Build APK
+        if: steps.check.outputs.publish == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          POS_SERVER_URL: ${{ steps.check.outputs.server }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          pnpm install --frozen-lockfile --filter @pos/mobile...
+          pnpm build:types
+          install -m 700 -d apps/mobile/keystore
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > apps/mobile/keystore/release.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" | tr -d '\r' > apps/mobile/keystore/keystore.properties
+          [ -z "$GOOGLE_SERVICES_JSON" ] || printf '%s\n' "$GOOGLE_SERVICES_JSON" > apps/mobile/android/app/google-services.json
+          pnpm --filter @pos/mobile apk
+          rm -rf apps/mobile/keystore
+
+      - name: Phát hành lên VPS
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          out="$RUNNER_TEMP/apk-out"
+          pnpm --filter @pos/mobile release:publish "$out"
+          file=$(node -p "require('$out/android/latest.json').file")
+          ssh -o BatchMode=yes "root@$VPS_HOST" "mkdir -p $UPDATES"
+          # APK trước, latest.json sau cùng (đổi tên nguyên tử) → máy không bao giờ thấy bản mới khi file chưa chép xong
+          scp -o BatchMode=yes "$out/android/$file" "root@$VPS_HOST:$UPDATES/$file"
+          scp -o BatchMode=yes "$out/android/latest.json" "root@$VPS_HOST:$UPDATES/latest.json.tmp"
+          ssh -o BatchMode=yes "root@$VPS_HOST" "mv $UPDATES/latest.json.tmp $UPDATES/latest.json
+            # giữ 3 bản APK gần nhất (máy đang tải dở bản cũ vẫn tải xong)
+            ls -1t $UPDATES/pos-banhang-*.apk | tail -n +4 | xargs -r rm -f"
+          cat "$out/android/latest.json"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.publish == 'true'
+        with:
+          name: pos-banhang-${{ steps.check.outputs.version }}
+          path: apps/mobile/release/pos-banhang-${{ steps.check.outputs.version }}.apk
+          retention-days: 30

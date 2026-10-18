@@ -110,3 +110,27 @@ Làm một lần (sau khi đã chạy được mục 2 — VPS phải có sẵn 
 - Triển khai tay không qua GitHub: `DEPLOY_HOST=root@<ip-vps> sh scripts/deploy-vps.sh` (Git Bash).
 - Repo private có 2.000 phút Actions miễn phí/tháng; mỗi lần triển khai tốn bằng thời gian VPS build (~10–20 phút trên 1 core).
 - Mất máy dev / lộ khoá: xoá dòng `github-actions-deploy` trong `/root/.ssh/authorized_keys` trên VPS, tạo khoá mới.
+
+## 8. APK Android tự phát hành (GitHub Actions)
+
+Cùng workflow `deploy.yml`, sau khi VPS triển khai xong, job `android` so `version` trong `apps/mobile/package.json` với
+`deploy/updates/android/latest.json` trên VPS. **Mới hơn** → build APK (ký khoá phát hành, máy chủ điền sẵn `https://API_DOMAIN`) →
+chép lên `deploy/updates/android/` (APK trước, `latest.json` sau cùng; giữ 3 bản gần nhất) → app trên máy khách thấy thanh "Tải về"
+lúc mở / mỗi 6 giờ. Bằng hoặc cũ hơn → bỏ qua (vài giây). APK cũng tải được ở tab Actions → lần chạy → Artifacts (30 ngày).
+
+**Phát hành bản mới:** tăng `version` trong `apps/mobile/package.json` (vd `0.1.0` → `0.1.1`), merge vào `master`, push. Hết.
+Bản bắt buộc (backend đổi API, máy cũ phải chặn): đặt thêm `"apkMinVersion": "<version mới>"` cùng file — máy dưới mốc này
+hiện màn "Cần cập nhật app". Sửa giao diện mobile mà không tăng version → bản web `/app/` cập nhật ngay, APK giữ bản cũ.
+
+Làm một lần — đưa khoá ký lên GitHub (**đúng khoá** ở `apps/mobile/keystore/`, không tạo khoá mới: khác khoá thì máy khách không cài đè được).
+PowerShell ở thư mục repo trên máy dev, có `gh` đã đăng nhập:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps\mobile\keystore\release.jks")) | gh secret set ANDROID_KEYSTORE_B64
+Get-Content apps\mobile\keystore\keystore.properties -Raw | gh secret set ANDROID_KEYSTORE_PROPERTIES
+# tuỳ chọn — loa báo tiền khi app chạy nền:
+# Get-Content apps\mobile\android\app\google-services.json -Raw | gh secret set GOOGLE_SERVICES_JSON
+```
+
+Không có `gh`: chạy dòng đầu với `| Set-Clipboard` thay cho `| gh secret set ...`, dán vào Settings → Secrets and variables → Actions.
+Thiếu secret thì job chỉ báo cảnh báo, không làm hỏng lần triển khai.
