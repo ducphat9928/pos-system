@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ID } from '@pos/shared-types';
 import { useToast } from '@pos/ui';
 import type { AutoCupLabels } from '@shared/ipc';
+import { useShopType } from '../../hooks/useLicense';
 
-/** Tem dán ly: đã bật trên máy này chưa + in tem cả đơn / vài món kèm thông báo. */
+/** Tem dán ly: đã bật trên máy này chưa (và loại hình có bán đồ uống) + in tem cả đơn / vài món kèm thông báo. */
 export function useCupLabels() {
   const toast = useToast();
+  const shopType = useShopType();
   const [enabled, setEnabled] = useState(false);
   const [printingCups, setPrinting] = useState(false);
 
@@ -36,5 +38,6 @@ export function useCupLabels() {
     [toast],
   );
 
-  return { cupLabelsEnabled: enabled, printingCups, printCups, reportAuto };
+  // Nail / bán lẻ… không có tem ly kể cả khi máy từng bật (main cũng chặn — đây để ẩn nút ngay khi license đổi loại hình)
+  return { cupLabelsEnabled: enabled && shopType.cupLabels, printingCups, printCups, reportAuto };
 }
