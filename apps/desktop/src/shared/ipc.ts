@@ -729,6 +729,8 @@ export interface TableItemInput {
 export interface TableItemUpdate {
   qty?: number;
   note?: string | null;
+  /** Đổi tuỳ chọn (size, topping…): giá tính lại = giá gốc + tuỳ chọn mới. Không đi cùng qty / unitPrice. */
+  options?: OrderItemOption[];
   unitPrice?: VND;
   discount?: VND;
 }

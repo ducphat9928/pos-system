@@ -345,6 +345,7 @@ export function updateTableItem(itemId: ID, patch: TableItemUpdate): { detail: O
   return transaction(() => {
     const db = getDb();
     const item = editableItem(itemId);
+    if (patch.options !== undefined) return updateItemOptions(item, patch.options, patch.note);
     if (item.time_session_id && patch.qty !== undefined && patch.qty !== 0 && patch.qty !== item.qty) throw new Error('Tiền giờ không đổi số lượng — bỏ dòng hoặc sửa giá');
     if (item.time_session_id && patch.qty === 0) dropSessionOfItem(item.id);
     const qty = patch.qty ?? item.qty;
@@ -385,6 +386,32 @@ export function updateTableItem(itemId: ID, patch: TableItemUpdate): { detail: O
     const alive = recalc(item.order_id);
     return { detail: alive ? getOrder(item.order_id) : null, cancelled };
   });
+}
+
+/**
+ * Đổi tuỳ chọn (+ ghi chú) một dòng — vd khách thêm trân châu lúc thanh toán. Giá gốc giữ như lúc gọi (kể cả đã sửa giá).
+ * Món đã gửi bếp mà đổi tuỳ chọn: in phiếu huỷ dòng cũ, dòng thành chưa gửi để bếp / bar làm lại theo tuỳ chọn mới.
+ * Gọi trong transaction của updateTableItem.
+ */
+function updateItemOptions(item: ReturnType<typeof editableItem>, input: OrderItemOption[], noteInput: string | null | undefined) {
+  if (item.time_session_id) throw new Error('Tiền giờ không có tuỳ chọn');
+  const old = parseItemOptions(item.options);
+  const next = cleanItemOptions(input);
+  const changed = JSON.stringify(old) !== JSON.stringify(next);
+  const sent = item.kitchen_sent_at !== null;
+  const resend = sent && changed;
+  const unitPrice = item.unit_price - optionsTotal(old) + optionsTotal(next);
+  if (!isMoney(unitPrice)) throw new Error('Đơn giá không hợp lệ');
+  const discount = Math.min(item.discount, item.qty * unitPrice);
+  // Đã gửi bếp mà không đổi tuỳ chọn → giữ ghi chú như trên phiếu đã in
+  const note = noteInput === undefined || (sent && !resend) ? item.note : cleanNote(noteInput);
+  const cancelled: KitchenLine[] = resend ? [{ name: item.product_name, qty: item.qty, options: optionsLabel(old) || null, note: item.note }] : [];
+  const now = nowIso();
+  getDb()
+    .prepare(`UPDATE order_items SET options = ?, unit_price = ?, discount = ?, line_total = ?, note = ?, kitchen_sent_at = ?, ${BUMP} WHERE id = ?`)
+    .run(next.length ? JSON.stringify(next) : null, unitPrice, discount, item.qty * unitPrice - discount, note, resend ? null : item.kitchen_sent_at, now, getDeviceId(), item.id);
+  const alive = recalc(item.order_id);
+  return { detail: alive ? getOrder(item.order_id) : null, cancelled };
 }
 
 /** Các món chưa gửi bếp của đơn (để in phiếu bếp). */

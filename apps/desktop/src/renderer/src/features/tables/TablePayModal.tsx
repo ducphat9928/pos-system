@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Customer } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail, Voucher } from '@shared/ipc';
+import { optionsLabel, type Customer, type Product } from '@pos/shared-types';
+import type { CheckoutResult, OrderDetail, OrderItemDetail, Voucher } from '@shared/ipc';
 import { Alert, formatVnd, Modal, Stack, useToast } from '@pos/ui';
+import { useShopWords } from '../../hooks/useLicense';
 import { CustomerPicker } from '../sales/CustomerPicker';
+import { ProductSearch } from '../sales/ProductSearch';
 import { PaymentPanel, type PayMethod } from '../sales/PaymentPanel';
 import { useLoyalty } from '../sales/useLoyalty';
 import { displayPaid } from '../../lib/display';
@@ -13,11 +15,18 @@ interface Props {
   onOpenSettings: () => void;
   onClose: () => void;
   onPaid: (result: CheckoutResult) => void;
+  /** Thêm món / dịch vụ ngay lúc thanh toán (khách mua thêm) — dùng hàm thêm của màn bàn, `detail` cập nhật theo. */
+  onAddItem?: (product: Product) => void;
+  /** Bấm một dòng → sửa tuỳ chọn (thêm trân châu…) / ghi chú. */
+  onEditItem?: (item: OrderItemDetail) => void;
 }
 
+const NO_SERIALS = new Set<string>();
+
 /** Thanh toán đơn của bàn: dùng lại khung thanh toán của màn Bán hàng. */
-export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPaid }: Props) {
+export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPaid, onAddItem, onEditItem }: Props) {
   const toast = useToast();
+  const w = useShopWords();
   const [customer, setCustomer] = useState<Customer | null>(detail.customer);
   const [discount, setDiscount] = useState(0);
   const [voucher, setVoucher] = useState<Voucher | null>(null);
@@ -63,6 +72,26 @@ export function TablePayModal({ detail, bankReady, onOpenSettings, onClose, onPa
   return (
     <Modal title={`Thanh toán · ${detail.tableName ?? detail.order.code}`} size="sm" dismissable={false} onClose={onClose} hotkeys={{ F9: () => void pay() }}>
       <Stack gap={16}>
+        {onAddItem && (
+          <div className="table-pay__add">
+            <span className="ui-field__label">Thêm {w.item}</span>
+            <ProductSearch compact serialIdsInCart={NO_SERIALS} onAdd={(p) => onAddItem(p)} onError={(m) => toast.error(m)} />
+            <ul className="table-pay__items">
+              {detail.items.map((i) => (
+                <li key={i.id}>
+                  <button type="button" className="table-pay__item" disabled={!onEditItem || !!i.timeSessionId} onClick={() => onEditItem?.(i)} title="Bấm để thêm tuỳ chọn / ghi chú">
+                    <span>
+                      {i.qty} × {i.productName}
+                      {i.options.length > 0 && <span className="muted"> · {optionsLabel(i.options)}</span>}
+                      {i.note && <span className="muted"> · {i.note}</span>}
+                    </span>
+                    <span className="muted">{formatVnd(i.lineTotal)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <CustomerPicker customer={customer} onChange={setCustomer} member={loyalty.member} />
         {deposit && method === 'vietqr' && (
           <Alert tone="warning">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRightLeft, ChefHat, CupSoda, Minus, Plus, Printer, ShoppingBag, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
-import { optionsLabel, type OrderItemOption, type Product } from '@pos/shared-types';
-import type { CheckoutResult, OrderDetail, OrderItemDetail, TableView, TimerView } from '@shared/ipc';
+import { ArrowLeft, ArrowRightLeft, ChefHat, CupSoda, Minus, Pencil, Plus, Printer, ShoppingBag, StickyNote, Trash2, Wallet, XCircle } from 'lucide-react';
+import { optionsLabel, optionsTotal, type OptionGroup, type OrderItemOption, type Product } from '@pos/shared-types';
+import type { CheckoutResult, OrderDetail, OrderItemDetail, TableItemUpdate, TableView, TimerView } from '@shared/ipc';
 import { Alert, Badge, Button, EmptyState, formatVnd, IconButton, Modal, useHotkeys, useToast } from '@pos/ui';
 import { useFeature, useShopWords } from '../../hooks/useLicense';
 import { hasBankAccount, useShopSettings } from '../../hooks/useShopSettings';
@@ -54,6 +54,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
   const [moving, setMoving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [editOptions, setEditOptions] = useState<{ item: OrderItemDetail; groups: OptionGroup[] } | null>(null);
   const [pendingQr, setPendingQr] = useState<OrderDetail | null>(null);
   const [done, setDone] = useState<CheckoutResult | null>(null);
   const [pickOptionsFor, setPickOptionsFor] = useState<Product | null>(null);
@@ -88,6 +89,15 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
     }
   };
 
+  /** Sửa chi tiết một dòng: món có nhóm tuỳ chọn → chọn lại tuỳ chọn + ghi chú; không có → chỉ ghi chú. */
+  const editDetail = async (item: OrderItemDetail) => {
+    const product = await window.pos.products.get(item.productId);
+    const groups = product ? groupsFor(product) : [];
+    if (groups.length) setEditOptions({ item, groups });
+    else if (item.kitchenSentAt === null) setNoteFor(item);
+    else toast.show({ tone: 'info', title: `${w.Item} đã gửi bếp — không sửa ghi chú được` });
+  };
+
   const add = async (product: Product, options?: OrderItemOption[], note?: string | null) => {
     if (product.trackingMode === 'serial') return toast.error('Hàng quản lý theo serial', 'Bán ở màn Bán hàng.');
     // Món có size / topping… → chọn trước rồi mới gọi
@@ -97,10 +107,11 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
       setDetail(d);
       onOrdersChanged();
     }
-    setTimeout(() => searchRef.current?.focus(), 0);
+    // Thêm từ cửa sổ Thanh toán: giữ con trỏ ở cửa sổ đó, không nhảy về ô tìm phía sau
+    if (!paying) setTimeout(() => searchRef.current?.focus(), 0);
   };
 
-  const update = async (item: OrderItemDetail, patch: { qty?: number; note?: string | null }) => {
+  const update = async (item: OrderItemDetail, patch: TableItemUpdate) => {
     const d = await run(() => window.pos.tables.updateItem(item.id, patch), `Không sửa được ${w.item}`);
     if (d !== undefined) setDetail(d);
   };
@@ -271,7 +282,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
                   <div className="order-line__total">{formatVnd(i.lineTotal)}</div>
                   {isDraft && (
                     <div className="order-line__actions">
-                      {!sent && <IconButton size="sm" variant="ghost" icon={StickyNote} label={`Ghi chú ${w.item}`} onClick={() => setNoteFor(i)} />}
+                      <IconButton size="sm" variant="ghost" icon={i.options.length || sent ? Pencil : StickyNote} label={`Chi tiết ${w.item} (tuỳ chọn, ghi chú)`} onClick={() => void editDetail(i)} />
                       <IconButton
                         size="sm"
                         variant="danger-ghost"
@@ -453,12 +464,31 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
         </Modal>
       )}
 
+      {editOptions && (
+        <OptionPickerModal
+          productName={editOptions.item.productName}
+          basePrice={editOptions.item.unitPrice - optionsTotal(editOptions.item.options)}
+          groups={editOptions.groups}
+          current={editOptions.item.options}
+          currentNote={editOptions.item.note}
+          confirmLabel="Lưu"
+          onConfirm={(options, note) => {
+            const item = editOptions.item;
+            setEditOptions(null);
+            void update(item, { options, note });
+          }}
+          onClose={() => setEditOptions(null)}
+        />
+      )}
+
       {paying && detail && (
         <TablePayModal
           detail={detail}
           bankReady={hasBankAccount(settings)}
           onOpenSettings={onOpenSettings}
           onClose={() => setPaying(false)}
+          onAddItem={(p) => void add(p)}
+          onEditItem={(i) => void editDetail(i)}
           onPaid={(res) => {
             setPaying(false);
             if (res.order.status === 'pending_payment') {

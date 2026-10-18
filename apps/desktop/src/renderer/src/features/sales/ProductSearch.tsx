@@ -16,13 +16,15 @@ interface Props {
   onMemberScan?: (code: string) => Promise<boolean>;
   /** Không phải sản phẩm → thử như mã voucher; false = không có mã đó (báo không tìm thấy sản phẩm). */
   onVoucherScan?: (code: string) => Promise<boolean>;
+  /** Ô nhỏ trong cửa sổ khác (vd Thanh toán): không tự focus, không có phím F2. */
+  compact?: boolean;
 }
 
 /**
  * Ô quét/tìm sản phẩm. Enter xử lý theo thứ tự:
  * dòng đang chọn bằng phím mũi tên → serial → mã vạch/SKU khớp chính xác → kết quả duy nhất.
  */
-export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan, onVoucherScan }, ref) {
+export const ProductSearch = forwardRef<HTMLInputElement, Props>(function ProductSearch({ serialIdsInCart, onAdd, onError, onMemberScan, onVoucherScan, compact }, ref) {
   const shop = useShopType();
   const [text, setText] = useState('');
   const [results, setResults] = useState<Product[]>([]);
@@ -89,10 +91,10 @@ export const ProductSearch = forwardRef<HTMLInputElement, Props>(function Produc
     <div style={{ position: 'relative' }}>
       <Input
         ref={ref}
-        autoFocus
-        size="lg"
+        autoFocus={!compact}
+        size={compact ? 'md' : 'lg'}
         icon={ScanBarcode}
-        right={<Kbd>F2</Kbd>}
+        right={compact ? undefined : <Kbd>F2</Kbd>}
         placeholder={shop.warranty ? `Quét mã vạch / serial hoặc gõ tên ${shop.itemLabel}…` : shop.barcode ? `Quét mã vạch hoặc gõ tên ${shop.itemLabel}…` : `Gõ tên ${shop.itemLabel}…`}
         value={text}
         onChange={(e) => {
