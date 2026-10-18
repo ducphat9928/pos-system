@@ -195,8 +195,8 @@ jobs:
         id: check
         run: |
           version=$(node -p "require('./apps/desktop/package.json').version")
-          current=$(ssh -o BatchMode=yes "root@$VPS_HOST" "sed -n 's/^version: *//p' $UPDATES/latest.yml 2>/dev/null" | tr -d "'\"\r ")
-          current=${current:-0.0.0}
+          current=$(ssh -o BatchMode=yes "root@$VPS_HOST" "sed -n 's/^version: *//p' $UPDATES/latest.yml 2>/dev/null || true" | tr -d "'\"\r ")
+          current=${current:-0.0.0}  # lần phát hành đầu: VPS chưa có latest.yml (sed thoát mã 2) → "|| true" ở trên
           if [ "$version" = "$current" ] || [ "$(printf '%s\n%s\n' "$version" "$current" | sort -V | tail -1)" != "$version" ]; then
             echo "Windows $version — VPS đang có $current, không phát hành (tăng version trong apps/desktop/package.json để phát hành)."
             echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
