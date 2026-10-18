@@ -228,6 +228,29 @@ export async function deleteHoliday(id: string): Promise<ActionResult> {
   return { ok: true, message: 'Đã xoá kỳ nghỉ' };
 }
 
+export async function setHolidayDisabled(id: string, disabled: boolean): Promise<ActionResult> {
+  try {
+    await backend(`/admin/holidays/${encodeURIComponent(id)}`, { method: 'PATCH', body: { disabled } });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath('/admin/holidays');
+  revalidatePath('/admin/tenants');
+  return { ok: true, message: disabled ? 'Đã tắt kỳ nghỉ' : 'Đã bật lại kỳ nghỉ' };
+}
+
+export async function syncVnHolidays(): Promise<ActionResult> {
+  let added: number;
+  try {
+    ({ added } = await backend<{ added: number }>('/admin/holidays/sync-vn', { method: 'POST' }));
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath('/admin/holidays');
+  revalidatePath('/admin/tenants');
+  return { ok: true, message: added ? `Đã thêm ${added} kỳ nghỉ lễ` : 'Lễ năm nay và năm sau đã có đủ' };
+}
+
 export async function issueEmergencyUnlock(tenantId: string): Promise<{ ok: true; token: string; expiresAt: string } | { ok: false; error: string; fields?: Record<string, string> }> {
   try {
     const r = await backend<{ token: string; expiresAt: string }>(`/admin/tenants/${encodeURIComponent(tenantId)}/emergency-unlock`, { method: 'POST' });

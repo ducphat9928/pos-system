@@ -34,7 +34,7 @@ export function computeLockFrom(periodEnd: Date, holidays: HolidayWindow[]): Dat
 export async function loadHolidays(db: Db): Promise<HolidayWindow[]> {
   const r = await db.query<HolidayWindow>(
     `SELECT to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on
-     FROM holiday_windows WHERE ends_on >= current_date - 30`,
+     FROM holiday_windows WHERE ends_on >= current_date - 30 AND NOT disabled`,
   );
   return r.rows;
 }

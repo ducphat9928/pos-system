@@ -14,6 +14,7 @@ import { classifyDescription } from './bank/match.js';
 import { runArchiveJob, warnUpcomingPurges } from './billing/archive.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
+import { lunarToSolar, vnHolidays } from './billing/vn-holidays.js';
 import { config } from './config.js';
 import { pool, superuserClient, withAdmin, withTenant } from './db/pool.js';
 import { enqueueNotification, sendQueued, setNotifyHttp, toZnsPhone } from './notify/index.js';
@@ -731,6 +732,32 @@ describe('Hết hạn: trạng thái tự động, kỳ nghỉ, mã mở khoá k
 
   test('kỳ nghỉ sai (kết thúc trước bắt đầu) → 400', async () => {
     assert.equal((await api('POST', '/admin/holidays', { name: 'Sai', startsOn: '2027-02-10', endsOn: '2027-02-01' })).status, 400);
+  });
+
+  test('lễ Việt Nam: âm lịch đúng (kể cả năm nhuận)', () => {
+    assert.equal(lunarToSolar(1, 1, 2026), '2026-02-17');
+    assert.equal(lunarToSolar(1, 1, 2027), '2027-02-06');
+    assert.equal(lunarToSolar(10, 3, 2023), '2023-04-29'); // 2023 nhuận tháng 2
+    const h = Object.fromEntries(vnHolidays(2026).map((x) => [x.key, [x.startsOn, x.endsOn]]));
+    assert.deepEqual(h['vn:2026:tet'], ['2026-02-12', '2026-02-22']);
+    assert.deepEqual(h['vn:2026:hung-kings'], ['2026-04-26', '2026-04-26']);
+    assert.deepEqual(h['vn:2026:reunification'], ['2026-04-30', '2026-05-01']);
+  });
+
+  test('đồng bộ lễ Việt Nam: thêm năm nay + năm sau, không trùng; lễ tự động chỉ tắt được, không xoá', async () => {
+    const year = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).slice(0, 4));
+    await api('POST', '/admin/holidays/sync-vn');
+    const list = (await api('GET', '/admin/holidays')).body as { id: string; name: string; auto: boolean; disabled: boolean }[];
+    const tet = list.find((x) => x.auto && x.name === `Tết Nguyên đán ${year + 1}`);
+    assert.ok(tet, 'có Tết năm sau');
+    assert.equal((await api('POST', '/admin/holidays/sync-vn')).body.added, 0, 'chạy lại không thêm trùng');
+    assert.equal((await api('DELETE', `/admin/holidays/${tet.id}`)).status, 409);
+    assert.equal((await api('PATCH', `/admin/holidays/${tet.id}`, { disabled: true })).status, 200);
+    await api('POST', '/admin/holidays/sync-vn');
+    const again = ((await api('GET', '/admin/holidays')).body as { id: string; disabled: boolean }[]).find((x) => x.id === tet.id);
+    assert.equal(again?.disabled, true, 'đồng bộ không bật lại lễ admin đã tắt');
+    // Dọn để lễ thật không làm lệch mốc khoá ở các test khác
+    await withAdmin((db) => db.query('DELETE FROM holiday_windows WHERE auto_key IS NOT NULL'));
   });
 
   test('license mang lockFrom (đã lùi theo kỳ nghỉ)', async () => {
