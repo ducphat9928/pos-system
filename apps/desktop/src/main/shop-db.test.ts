@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { closeDatabase, getDb, getDeviceId } from './db/database';
-import { bindShop, boundTenant, openShopDatabase } from './shop-db';
+import { bindShop, boundTenant, openShopDatabase, resetShopFile } from './shop-db';
 
 let dir = '';
 beforeEach(() => {
@@ -121,4 +121,39 @@ test('quay lại cửa hàng cũ: mở lại đúng file cũ, dữ liệu còn n
   assert.equal(setting('license_token'), 'token-spa');
   assert.equal(setting('printer_settings'), 'may-in-spa');
   assert.ok(existsSync(join(dir, 'pos-tap-hoa.sqlite')));
+});
+
+test('tải lại dữ liệu từ máy chủ: còn dữ liệu chưa đồng bộ / chưa từng kéo về thì chặn', () => {
+  openShopDatabase(dir);
+  bindShop('nail');
+  assert.throws(() => resetShopFile(), /chưa từng tải dữ liệu/);
+  set('sync_pull_cursor', '42');
+  addCategory('Bánh kẹo'); // dirty = 1 mặc định
+  assert.throws(() => resetShopFile(), /chưa đồng bộ/);
+  getDb().prepare('UPDATE categories SET dirty = 0').run();
+  set('shop_settings_dirty', '1');
+  assert.throws(() => resetShopFile(), /chưa đồng bộ/);
+});
+
+test('tải lại dữ liệu từ máy chủ: sang file trống của cùng cửa hàng, giữ license + máy in, file cũ còn trên đĩa', () => {
+  const first = openShopDatabase(dir);
+  bindShop('nail');
+  addCategory('Bánh kẹo');
+  getDb().prepare('UPDATE categories SET dirty = 0').run();
+  set('sync_pull_cursor', '42');
+  set('license_token', 'token-nail');
+  set('printer_settings', 'may-in');
+
+  resetShopFile();
+  const { dbPath } = relaunch();
+  assert.notEqual(dbPath, first.dbPath);
+  assert.match(dbPath, /pos-nail-\d+\.sqlite$/);
+  assert.deepEqual(categories(), []);
+  assert.equal(boundTenant(), 'nail');
+  assert.equal(setting('license_token'), 'token-nail');
+  assert.equal(setting('printer_settings'), 'may-in');
+  assert.equal(setting('sync_pull_cursor'), null);
+  assert.ok(existsSync(first.dbPath));
+  // Đăng nhập lại đúng cửa hàng: vẫn ở file mới
+  assert.equal(bindShop('nail'), false);
 });

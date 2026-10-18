@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
-import { CloudUpload, RefreshCw } from 'lucide-react';
+import { CloudDownload, CloudUpload, RefreshCw } from 'lucide-react';
 import type { SyncStatus } from '@shared/ipc';
 import { Alert, Badge, Button, Card, Stack, useToast } from '@pos/ui';
 import { formatDateTime } from '../../lib/format';
 
 const MERGE_ENTITY: Record<string, string> = { products: 'Sản phẩm', product_serials: 'Serial', customers: 'Khách hàng', categories: 'Danh mục' };
+
+export const RELOAD_CONFIRM = [
+  'Xoá dữ liệu bán hàng trên máy này và tải lại từ máy chủ?',
+  '',
+  'Dùng khi máy hiện lẫn sản phẩm / đơn của cửa hàng khác. Mọi thứ đã đồng bộ nên không mất gì — app sẽ khởi động lại và tải lại trong vài phút.',
+].join('\n');
 
 /** Trạng thái đồng bộ dữ liệu máy này lên cloud (để chủ shop xem báo cáo, máy khác của shop dùng chung dữ liệu). */
 export function SyncCard() {
@@ -27,6 +33,19 @@ export function SyncCard() {
       if (r.lastError) toast.error('Chưa đồng bộ được', r.lastError);
       else if (!r.blocked) toast.success('Đã đồng bộ', r.pending ? `Còn ${r.pending} bản ghi` : 'Dữ liệu đã lên cloud đầy đủ');
     } finally {
+      setBusy(false);
+    }
+  };
+
+  // Máy lẫn dữ liệu cửa hàng khác (bản cũ dùng chung file) → bỏ dữ liệu trên máy, kéo lại từ máy chủ. Main tự chặn khi còn dữ liệu chưa đồng bộ.
+  const reload = async () => {
+    if (!confirm(RELOAD_CONFIRM)) return;
+    setBusy(true);
+    try {
+      await window.pos.sync.reloadFromServer();
+      toast.success('Đang khởi động lại để tải dữ liệu…');
+    } catch (e) {
+      toast.error('Chưa tải lại được', (e as Error).message);
       setBusy(false);
     }
   };
@@ -79,6 +98,16 @@ export function SyncCard() {
           <Alert tone="warning">
             {s.conflicts} bản ghi từ máy khác trùng mã không gộp được (vd trùng mã đơn hàng) nên đã bỏ qua — gửi log cho hỗ trợ để kiểm tra.
           </Alert>
+        )}
+        {s.enabled && s.lastSyncAt && (
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <Button size="sm" variant="ghost" icon={CloudDownload} disabled={busy || s.running || s.pending > 0} onClick={() => void reload()}>
+              Tải lại dữ liệu từ máy chủ
+            </Button>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {s.pending > 0 ? 'Đồng bộ hết trước rồi mới tải lại được.' : 'Khi máy hiện lẫn sản phẩm / đơn của cửa hàng khác.'}
+            </span>
+          </div>
         )}
       </Stack>
     </Card>

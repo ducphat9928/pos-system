@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CalendarDays, ChevronRight, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronRight, CloudDownload, LogOut, RefreshCw, Tags, Ticket, Users, Wallet } from 'lucide-react';
 import type { PlanFeatures } from '@pos/shared-types';
 import { Alert, Badge, Button, Card, formatVnd, Stack, Stat, useToast } from '@pos/ui';
 import type { LicenseState, SalesSummary, ShopSettings, SyncStatus } from '@shared/ipc';
@@ -7,6 +7,7 @@ import type { PosUser } from '../rpc';
 import { pos as api } from '../api';
 import { ShopSettingsCard } from './ShopSettingsCard';
 import { SupportCard } from '../../../desktop/src/renderer/src/features/settings/SupportCard';
+import { RELOAD_CONFIRM } from '../../../desktop/src/renderer/src/features/settings/SyncCard';
 import '../../../desktop/src/renderer/src/features/settings/settings.css';
 import { IosInstallHint } from '../components/IosInstallHint';
 import { AndroidApkHint } from '../components/AndroidApkHint';
@@ -97,6 +98,16 @@ export function HomeScreen({
     }
   }
 
+  // Máy lẫn dữ liệu cửa hàng khác → bỏ dữ liệu trên máy, kéo lại từ máy chủ (worker tự chặn khi còn dữ liệu chưa đồng bộ)
+  async function reloadData() {
+    if (!confirm(RELOAD_CONFIRM)) return;
+    try {
+      await api.sync.reloadFromServer();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }
+
   async function logout() {
     if (sync && sync.pending > 0 && !confirm(`Còn ${sync.pending} thay đổi chưa đồng bộ — vẫn giữ trên máy và gửi sau khi đăng nhập lại. Đăng xuất?`)) return;
     onChange(await api.license.logout());
@@ -163,6 +174,11 @@ export function HomeScreen({
               </div>
               {sync.blocked && <Alert tone="warning">{sync.blocked}</Alert>}
               {sync.lastError && <div className="m-muted">Chưa kết nối được: {sync.lastError}. Vẫn bán bình thường, có mạng sẽ tự gửi.</div>}
+              {sync.enabled && sync.lastSyncAt && sync.pending === 0 && (
+                <Button size="sm" variant="ghost" icon={CloudDownload} onClick={() => void reloadData()}>
+                  Tải lại dữ liệu từ máy chủ
+                </Button>
+              )}
             </Stack>
           )}
         </Card>

@@ -4,7 +4,7 @@
  */
 import { DatabaseSync, initSqlite, exportDatabaseFile } from './shims/sqlite';
 import { getDb, getDeviceId, nowIso, transaction } from '../../../desktop/src/main/db/database';
-import { bindShop, boundTenant, openShopFile, safeTenant } from '../../../desktop/src/main/shop-switch';
+import { bindShop, boundTenant, openShopFile, resetShopFile, safeTenant } from '../../../desktop/src/main/shop-switch';
 import { cashbookSummary, createCashEntry, listCashEntries, removeCashEntry, reviewCashEntry } from '../../../desktop/src/main/repos/cashbook';
 import { createCategory, listCategories, listCategoriesWithCounts, removeCategory, renameCategory, reorderCategories } from '../../../desktop/src/main/repos/categories';
 import { createCustomer, searchCustomers, updateCustomer } from '../../../desktop/src/main/repos/customers';
@@ -253,7 +253,14 @@ const handlers: Handlers = {
   },
   settings: { get: getSettings, update: updateSettings },
   cashbook: { list: listCashEntries, create: createCashEntry, remove: removeCashEntry, review: reviewCashEntry, summary: cashbookSummary },
-  sync: { status: getSyncStatus, now: syncNow },
+  sync: {
+    status: getSyncStatus,
+    now: syncNow,
+    reloadFromServer: () => {
+      resetShopFile();
+      setTimeout(() => post({ type: 'reload' }), 300);
+    },
+  },
   bank: { status: getBankFeedStatus, poke: pokeBankFeed },
   reports: { sales: (from: string, to: string) => salesReport(from, to), day: (date: string) => dayReport(date) },
   returns: {

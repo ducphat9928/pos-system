@@ -10,7 +10,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openShopFile, safeTenant } from './shop-switch';
 
-export { bindShop, boundTenant } from './shop-switch';
+export { bindShop, boundTenant, resetShopFile } from './shop-switch';
 
 const REGISTRY_FILE = 'shops.json';
 const LEGACY_FILE = 'pos.sqlite';
