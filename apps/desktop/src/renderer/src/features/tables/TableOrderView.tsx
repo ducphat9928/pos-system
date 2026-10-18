@@ -193,13 +193,15 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
           <Button variant="ghost" icon={ArrowLeft} onClick={onBack}>
             Sơ đồ {w.seat}
           </Button>
-          <h1 className="table-order__title">{table.name}</h1>
-          {table.area && <span className="muted">{table.area}</span>}
-          {order && (
-            <span className="muted">
-              · {order.code} · {minutesSince(order.createdAt)}
-            </span>
-          )}
+          <div className="table-order__title-row">
+            <h1 className="table-order__title">{table.name}</h1>
+            {table.area && <span className="muted">{table.area}</span>}
+            {order && (
+              <span className="muted">
+                · {order.code} · {minutesSince(order.createdAt)}
+              </span>
+            )}
+          </div>
         </div>
         {order?.note && <div className="table-order__note">{order.note}</div>}
         {order?.status === 'pending_payment' && (
