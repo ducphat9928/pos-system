@@ -6,7 +6,7 @@ import { backend } from '@/lib/backend';
 import { CYCLE_LABEL, TENANT_STATUS, type Overview, type OverviewTrendPoint, type TenantStatus } from '@/lib/types';
 import { ClickableRow } from '../tenants/ClickableRow';
 import { OTHER_COLOR, PLAN_COLORS, type ChartSeries } from './chart-colors';
-import { BarList, MonthlyColumns } from './charts';
+import { BarList, Donut, MonthlyColumns } from './charts';
 import { OverviewTabs, type OverviewTab } from './OverviewTabs';
 import { PlanFilter } from './PlanFilter';
 import { StorageCard, type StorageReport } from './StorageCard';
@@ -55,7 +55,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     // Dung lượng lỗi (vd quét bảng quá lâu) không được làm hỏng trang Tổng quan
     backend<StorageReport>('/admin/storage').catch(() => null),
   ]);
-  const customers = (o.tenantsByStatus.active ?? 0) + (o.tenantsByStatus.overdue_grace ?? 0) + (o.tenantsByStatus.soft_locked ?? 0);
   const alerts = [
     o.alerts.failedMessages > 0 && { href: '/admin/notifications?status=failed', text: `${o.alerts.failedMessages} tin nhắn Zalo gửi lỗi trong 30 ngày` },
     o.alerts.repairOverdue > 0 && { href: '/admin/devices?status=repairing', text: `${o.alerts.repairOverdue} máy bảo hành quá 7 ngày chưa trả` },
@@ -79,19 +78,12 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     color: PLAN_COLORS[0]!,
     href: `/admin/tenants?status=${s}`,
   }));
-  const mrrRows = o.plans
-    .map((p, i) => ({ p, i, row: o.mrrByPlan.find((r) => r.planId === p.id) }))
-    .filter((x) => x.row && x.row.mrr > 0)
-    .map(({ p, i, row }) => ({ key: p.id, label: `${p.name} · ${row!.tenants} shop`, value: row!.mrr, display: `${formatVnd(row!.mrr)}đ`, color: PLAN_COLORS[i] ?? OTHER_COLOR }));
 
   return (
     <div className="page stack" style={{ gap: 20 }}>
-      <PageHeader
-        title="Tổng quan"
-        subtitle={`${planName ? `Gói ${planName}: ` : ''}${customers} shop đang trả phí · ${o.tenantsByStatus.trial ?? 0} shop dùng thử`}
-      />
+      <PageHeader title="Tổng quan" />
 
-      <PlanFilter plans={o.plans} value={o.plan} colors={o.plans.map((_, i) => PLAN_COLORS[i] ?? OTHER_COLOR)}>
+      <PlanFilter plans={o.plans} value={o.plan}>
         <div className="overview-grid">
           <Link href="/admin/tenants?view=paying" className="overview-stat-link">
             <Stat
@@ -136,22 +128,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               empty="Chưa có khoản thu nào trong 12 tháng"
             />
           </Card>
-          <Card title="Shop mới" description="Số shop tạo mới mỗi tháng, theo gói đang dùng">
-            <MonthlyColumns
-              months={o.trend.months}
-              series={toSeries(o, o.trend.newTenants, 'Chưa đăng ký gói')}
+          <Card title="Shop mới" description="Shop tạo mới trong 12 tháng gần nhất, theo gói đang dùng">
+            <Donut
+              slices={toSeries(o, o.trend.newTenants, 'Chưa đăng ký gói').map((s) => ({ key: s.key, label: s.label, color: s.color, value: s.values.reduce((a, b) => a + b, 0) }))}
               unit="shop"
-              empty="Chưa có shop mới trong 12 tháng"
+              empty="Chưa có shop mới trong 12 tháng."
             />
           </Card>
-          <Card title="Cửa hàng theo trạng thái" description={`Tổng ${totalTenants} shop — bấm để xem danh sách`} className={o.plan ? 'overview-charts__wide' : undefined}>
+          <Card title="Cửa hàng theo trạng thái" description={`Tổng ${totalTenants} shop — bấm để xem danh sách`}>
             <BarList rows={statusRows} empty="Chưa có cửa hàng nào." />
           </Card>
-          {!o.plan && (
-            <Card title="MRR theo gói" description="Doanh thu định kỳ quy về 1 tháng của các gói đã trả tiền">
-              <BarList rows={mrrRows} empty="Chưa có gói nào đã trả tiền." />
-            </Card>
-          )}
         </div>
 
         <OverviewTabs value={tab} items={tabs} />
