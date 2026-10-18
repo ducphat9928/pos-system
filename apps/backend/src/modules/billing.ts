@@ -76,6 +76,11 @@ billingRouter.get(
         tenantId: z.uuid().optional(),
         /** Chỉ hoá đơn thanh toán xong từ thời điểm này — ô “Đã thu tháng này” ở Tổng quan. */
         paidFrom: z.coerce.date().optional(),
+        /** Có khoản thu nhận trong [paymentFrom, paymentTo) — cột tháng ở biểu đồ “Tiền cước đã thu”. */
+        paymentFrom: z.coerce.date().optional(),
+        paymentTo: z.coerce.date().optional(),
+        /** Gói của dòng gói cước đầu tiên (cách Tổng quan chia gói); none = hoá đơn không có gói cước. */
+        planId: z.union([z.uuid(), z.literal('none')]).optional(),
         limit: z.coerce.number().int().min(1).max(500).default(100),
         offset: offsetParam,
       })
@@ -86,6 +91,16 @@ billingRouter.get(
       if (q.status) where.push(`i.status = $${params.push(q.status)}`);
       if (q.tenantId) where.push(`i.tenant_id = $${params.push(q.tenantId)}`);
       if (q.paidFrom) where.push(`i.paid_at >= $${params.push(q.paidFrom)}`);
+      if (q.paymentFrom || q.paymentTo) {
+        const range: string[] = [];
+        if (q.paymentFrom) range.push(`bp.received_at >= $${params.push(q.paymentFrom)}`);
+        if (q.paymentTo) range.push(`bp.received_at < $${params.push(q.paymentTo)}`);
+        where.push(`EXISTS (SELECT 1 FROM billing_payments bp WHERE bp.invoice_id = i.id AND ${range.join(' AND ')})`);
+      }
+      if (q.planId) {
+        const first = `(SELECT ii.plan_id FROM invoice_items ii WHERE ii.invoice_id = i.id AND ii.type = 'subscription' ORDER BY ii.created_at LIMIT 1)`;
+        where.push(q.planId === 'none' ? `${first} IS NULL` : `${first} = $${params.push(q.planId)}`);
+      }
       const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM invoices i ${cond}`, params)).rows[0]!.n;
       params.push(q.limit, q.offset);
