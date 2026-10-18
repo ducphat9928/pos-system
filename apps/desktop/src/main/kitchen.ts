@@ -12,7 +12,7 @@ import { markSent, unsentLines } from './repos/tables';
  */
 
 const KEY = 'kitchen_printer';
-const DEFAULTS: KitchenPrinterSettings = { enabled: false, printerName: '', paperWidth: 80, copies: 1 };
+const DEFAULTS: KitchenPrinterSettings = { enabled: false, printerName: '', paperWidth: 80, copies: 1, printNotes: true };
 
 export function getKitchenPrinter(): KitchenPrinterSettings {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(KEY) as { value: string } | undefined;
@@ -27,6 +27,7 @@ export function updateKitchenPrinter(input: KitchenPrinterSettings): KitchenPrin
     printerName: String(input.printerName ?? '').trim(),
     paperWidth: input.paperWidth,
     copies: input.copies,
+    printNotes: input.printNotes !== false,
   };
   getDb()
     .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
@@ -45,6 +46,8 @@ export function kitchenPrinting(): KitchenPrinterSettings | null {
 export async function printKitchenTicket(ticket: KitchenTicket): Promise<boolean> {
   const s = kitchenPrinting();
   if (!s || ticket.lines.length === 0) return false;
+  // Cửa hàng tắt in ghi chú: bỏ ghi chú khách dặn, vẫn in tuỳ chọn món
+  if (!s.printNotes) ticket = { ...ticket, lines: ticket.lines.map((l) => ({ ...l, note: null })) };
   await printHtml(kitchenTicketHtml(ticket, s.paperWidth), { printerName: s.printerName, copies: s.copies, page: { roll: s.paperWidth } });
   return true;
 }
@@ -62,7 +65,7 @@ export async function printKitchenTest(): Promise<void> {
   const s = getKitchenPrinter();
   await printHtml(
     kitchenTicketHtml(
-      { kind: 'order', tableName: 'Bàn thử', orderCode: 'IN THỬ', lines: [{ name: 'Cà phê sữa đá', qty: 2, note: 'Ít đường' }, { name: 'Trà đào', qty: 1, note: null }] },
+      { kind: 'order', tableName: 'Bàn thử', orderCode: 'IN THỬ', lines: [{ name: 'Cà phê sữa đá', qty: 2, note: s.printNotes ? 'Ít đường' : null }, { name: 'Trà đào', qty: 1, note: null }] },
       s.paperWidth,
     ),
     { printerName: s.printerName, copies: 1, page: { roll: s.paperWidth } },

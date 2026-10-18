@@ -8,6 +8,9 @@ import { escapeHtml, type PaperWidth } from './receipt';
 export interface KitchenLine {
   name: string;
   qty: number;
+  /** Tuỳ chọn món (size, topping…) — luôn in. */
+  options?: string | null;
+  /** Ghi chú khách dặn — cửa hàng có thể tắt in (KitchenPrinterSettings.printNotes). */
   note: string | null;
 }
 
@@ -25,6 +28,8 @@ export interface KitchenTicket {
 const PRINTABLE_MM: Record<PaperWidth, number> = { 80: 72, 58: 48 };
 const pad = (n: number) => String(n).padStart(2, '0');
 
+const noteOf = (l: KitchenLine) => [l.options, l.note?.trim()].filter(Boolean).join(' · ') || null;
+
 export function kitchenTicketHtml(t: KitchenTicket, paperWidth: PaperWidth): string {
   const e = escapeHtml;
   const small = paperWidth === 58;
@@ -32,7 +37,7 @@ export function kitchenTicketHtml(t: KitchenTicket, paperWidth: PaperWidth): str
   const time = `${pad(at.getHours())}:${pad(at.getMinutes())} ${pad(at.getDate())}/${pad(at.getMonth() + 1)}`;
   const rows = t.lines
     .map(
-      (l) => `<tr><td class="qty">${l.qty}</td><td class="name">${e(l.name)}${l.note ? `<div class="note">* ${e(l.note)}</div>` : ''}</td></tr>`,
+      (l) => `<tr><td class="qty">${l.qty}</td><td class="name">${e(l.name)}${noteOf(l) ? `<div class="note">* ${e(noteOf(l)!)}</div>` : ''}</td></tr>`,
     )
     .join('');
   return `<!doctype html>

@@ -36,6 +36,11 @@ interface Props {
 export function TableOrderView({ table, tables, active, onBack, onMoved, onOrdersChanged, onOpenSettings }: Props) {
   const toast = useToast();
   const kitchen = useFeature('kitchenPrint');
+  // Gợi ý "In trên phiếu bếp" ở ô ghi chú chỉ khi máy in bếp của cửa hàng này bật in ghi chú (điện thoại không có máy in bếp).
+  const [notesOnTicket, setNotesOnTicket] = useState(false);
+  useEffect(() => {
+    if (kitchen) void window.pos.tables.getKitchenPrinter?.().then((s) => setNotesOnTicket(s.enabled && s.printNotes));
+  }, [kitchen]);
   const { settings } = useShopSettings();
   const { printing, printOrder } = usePrinter();
   const { cupLabelsEnabled, printingCups, printCups, reportAuto } = useCupLabels();
@@ -343,6 +348,7 @@ export function TableOrderView({ table, tables, active, onBack, onMoved, onOrder
         <NoteModal
           productName={noteFor.productName}
           note={noteFor.note}
+          hint={kitchen && notesOnTicket ? 'In trên phiếu bếp' : undefined}
           onClose={() => setNoteFor(null)}
           onSave={async (note) => {
             await update(noteFor, { note });

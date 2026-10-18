@@ -31,7 +31,7 @@ export function NoteField({ value, onChange, autoFocus, hint }: { value: string;
 export function NoteModal({
   productName,
   note: initial,
-  hint = 'In trên phiếu bếp',
+  hint,
   onClose,
   onSave,
 }: {

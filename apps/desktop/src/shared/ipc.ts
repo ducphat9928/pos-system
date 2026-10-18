@@ -753,6 +753,8 @@ export interface KitchenPrinterSettings {
   printerName: string;
   paperWidth: 80 | 58;
   copies: number;
+  /** In ghi chú món (ít đá, không hành…) trên phiếu bếp — cài riêng từng cửa hàng (mỗi cửa hàng một file DB). */
+  printNotes: boolean;
 }
 
 export interface KitchenSendResult {

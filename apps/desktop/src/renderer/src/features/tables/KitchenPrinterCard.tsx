@@ -91,6 +91,12 @@ export function KitchenPrinterCard() {
             </Select>
           </Field>
         </FormGrid>
+        <Checkbox
+          checked={settings.printNotes}
+          disabled={!settings.enabled}
+          onChange={(v) => void update({ printNotes: v })}
+          label="In ghi chú món trên phiếu bếp (ít đá, không hành…)"
+        />
       </Stack>
     </Card>
   );
