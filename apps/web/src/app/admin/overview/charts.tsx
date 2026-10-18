@@ -153,6 +153,59 @@ export function MonthlyColumns({
   );
 }
 
+/** Biểu đồ tròn (vành khuyên): tổng ở giữa, chú thích kèm số và % bên cạnh (không cần rê chuột). */
+export function Donut({ slices, unit, empty }: { slices: { key: string; label: string; value: number; color: string }[]; unit: string; empty: string }) {
+  const shown = slices.filter((s) => s.value > 0);
+  const total = shown.reduce((s, x) => s + x.value, 0);
+  if (total === 0) return <p className="muted" style={{ margin: 0 }}>{empty}</p>;
+  const r = 15.9155; // chu vi = 100 → dasharray tính thẳng theo %
+  const gap = shown.length > 1 ? 0.6 : 0;
+  let offset = 0;
+  return (
+    <div className="donut">
+      <div className="donut__chart" role="img" aria-label={shown.map((s) => `${s.label}: ${s.value} ${unit}`).join(', ')}>
+        <svg viewBox="0 0 36 36" aria-hidden>
+          <circle cx="18" cy="18" r={r} fill="none" stroke="var(--border)" strokeWidth="4" />
+          {shown.map((s) => {
+            const pct = (s.value / total) * 100;
+            const el = (
+              <circle
+                key={s.key}
+                cx="18"
+                cy="18"
+                r={r}
+                fill="none"
+                stroke={s.color}
+                strokeWidth="4"
+                strokeDasharray={`${Math.max(pct - gap, 0.1)} ${100 - Math.max(pct - gap, 0.1)}`}
+                strokeDashoffset={-offset}
+              >
+                <title>{`${s.label}: ${s.value.toLocaleString('vi-VN')} ${unit}`}</title>
+              </circle>
+            );
+            offset += pct;
+            return el;
+          })}
+        </svg>
+        <div className="donut__center">
+          <b>{total.toLocaleString('vi-VN')}</b>
+          <span>{unit}</span>
+        </div>
+      </div>
+      <ul className="donut__legend">
+        {shown.map((s) => (
+          <li key={s.key}>
+            <span className="chart-legend__swatch" style={{ background: s.color }} />
+            <span>{s.label}</span>
+            <b>{s.value.toLocaleString('vi-VN')}</b>
+            <span className="muted">{Math.round((s.value / total) * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Biểu đồ thanh ngang, mỗi dòng có nhãn và số ngay bên cạnh (không cần rê chuột). */
 export function BarList({ rows, empty }: { rows: { key: string; label: string; value: number; display: string; color: string; href?: string }[]; empty: string }) {
   const max = Math.max(...rows.map((r) => r.value), 0);

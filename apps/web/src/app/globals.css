@@ -466,50 +466,75 @@ a.row-link {
   color: inherit;
   font-weight: 500;
 }
-/* Bộ lọc gói: một hàng chip phía trên mọi số liệu */
+/* Bộ lọc gói: ô chọn phía trên mọi số liệu */
 .plan-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.plan-filter__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.plan-filter__chip:hover {
-  background: var(--surface-hover);
-}
-.plan-filter__chip--on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-.plan-filter__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex-shrink: 0;
+  width: min(100%, 260px);
 }
 
+/* 3 thẻ biểu đồ cùng một hàng, bố cục không đổi khi lọc gói */
 .overview-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 16px;
 }
-.overview-charts__wide {
-  grid-column: 1 / -1;
+
+/* Biểu đồ tròn (vành khuyên) + chú thích */
+.donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+.donut__chart {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+}
+.donut__chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.donut__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.donut__center b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.donut__center span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.donut__legend {
+  flex: 1;
+  min-width: 140px;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.donut__legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.donut__legend li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+.donut__legend b {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Chú thích màu (hình vuông = cột) */
