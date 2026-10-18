@@ -9,6 +9,7 @@ import { ShopSettingsCard } from './ShopSettingsCard';
 import { SupportCard } from '../../../desktop/src/renderer/src/features/settings/SupportCard';
 import '../../../desktop/src/renderer/src/features/settings/settings.css';
 import { IosInstallHint } from '../components/IosInstallHint';
+import { AndroidApkHint } from '../components/AndroidApkHint';
 import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
@@ -109,6 +110,7 @@ export function HomeScreen({
       <Stack gap={12}>
         <LicenseNotice license={license} onChange={onChange} />
         <IosInstallHint />
+        <AndroidApkHint serverUrl={license.serverUrl} />
         {!c.features.cloudSync && <Alert tone="warning">Gói hiện tại chưa có đồng bộ đám mây — app điện thoại không lấy được sản phẩm từ máy tính tiền. Nâng gói ở Cổng chủ shop.</Alert>}
 
         <Card title="Hôm nay">
