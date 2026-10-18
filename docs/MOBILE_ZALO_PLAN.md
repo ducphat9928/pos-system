@@ -44,7 +44,8 @@ UI React (màn điện thoại)  ──RPC postMessage──►  Web Worker "mai
   release ký khoá này; chưa có thì ra `pos-banhang-<v>-debug.apk` chỉ để chạy thử. **Sao lưu thư mục keystore ra ngoài máy** — mất khoá thì bản sau
   không cài đè được, khách phải gỡ app (mất dữ liệu chưa đồng bộ). Máy mới: chép lại thư mục này, không chạy `apk:keygen` lại.
 - **Cài lần đầu:** chép file .apk vào máy (Zalo / USB / link tải) → mở → cho phép "cài ứng dụng không rõ nguồn". Chưa lên CH Play.
-- **Tự cập nhật:** tăng `version` trong `apps/mobile/package.json` → `pnpm --filter @pos/mobile apk` →
+- **Tự cập nhật:** tăng `version` trong `apps/mobile/package.json` rồi push `master` → GitHub Actions tự build + phát hành ([DEPLOY.md](DEPLOY.md) mục 8).
+  Làm tay (không qua CI): `pnpm --filter @pos/mobile apk` →
   `pnpm --filter @pos/mobile release:publish deploy/updates` (VPS; mặc định `apps/backend/updates`). Script ghi `android/latest.json`,
   backend phục vụ ở `/updates/android/`. App kiểm lúc mở + mỗi 6 giờ: có bản mới → thanh "Tải về" (mở Chrome tải APK, bấm cài đè, dữ liệu giữ nguyên).
   Backend đổi API không tương thích bản cũ → phát hành kèm `--required` (hoặc `--min=x.y.z`): máy cũ hơn bị chặn bằng màn "Cần cập nhật app".
