@@ -471,8 +471,12 @@ body {
   display: none;
 }
 .m-tables .table-grid {
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
+}
+.m-tables .table-card {
+  min-height: 96px;
+  padding: 12px;
 }
 .m-tables .table-areas {
   flex-wrap: nowrap;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Armchair, CalendarClock, Clock, Pause, Settings2, Timer } from 'lucide-react';
 import { formatMinutes } from '@pos/shared-types';
 import type { TableView } from '@shared/ipc';
-import { Button, cx, EmptyState, formatVnd, PageHeader, Row } from '@pos/ui';
+import { Button, cx, EmptyState, formatVnd, PageHeader } from '@pos/ui';
 import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useQrRequests } from '../../hooks/useQrRequests';
 import { TableManageModal } from './TableManageModal';
@@ -85,7 +85,7 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
       <PageHeader
         title={`Sơ đồ ${seat}`}
         actions={
-          <Row gap={8}>
+          <>
             {tables && tables.length > 0 && (
               <span className="tables-occupancy">
                 <span className="tables-occupancy__dot" />
@@ -103,7 +103,7 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
             <Button icon={Settings2} onClick={() => setManaging(true)}>
               Quản lý {seat}
             </Button>
-          </Row>
+          </>
         }
       />
 
