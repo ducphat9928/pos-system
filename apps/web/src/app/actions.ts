@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { backend, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
+import { backend, backendList, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
 import type { AdminUser, Plan, Tenant } from '@/lib/types';
 
 // ---------- Đăng nhập ----------
@@ -443,6 +443,23 @@ export async function setAdminActive(id: string, active: boolean) {
 
 export async function changeOwnPassword(current: string, next: string) {
   return devCall('/admin/auth/password', 'POST', { current, next }, []);
+}
+
+// ---------- Chấm đỏ ở sidebar admin ----------
+
+/** Số mục cần xử lý (khách/sự cố "Mới", hoá đơn chờ thanh toán), theo href của mục sidebar. Lỗi → coi như 0. */
+export async function adminNavBadges(): Promise<Record<string, number>> {
+  const count = (path: string, status: string) =>
+    backendList<unknown>(`${path}?status=${status}&limit=1`).then(
+      (r) => r.total,
+      () => 0,
+    );
+  const [leads, incidents, invoices] = await Promise.all([
+    count('/admin/leads', 'new'),
+    count('/admin/incidents', 'new'),
+    count('/admin/invoices', 'open'),
+  ]);
+  return { '/admin/leads': leads, '/admin/incidents': incidents, '/admin/invoices': invoices };
 }
 
 // ---------- Khách đăng ký (landing) ----------

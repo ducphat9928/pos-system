@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Building2, CalendarOff, FileText, Inbox, LayoutDashboard, LifeBuoy, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
 import { ChangePasswordButton } from '@/components/ChangePasswordButton';
-import { logout } from '../actions';
+import { adminNavBadges, logout } from '../actions';
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/overview', label: 'Tổng quan', icon: LayoutDashboard },
@@ -25,10 +26,27 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/profile', label: 'Hồ sơ nhà cung cấp', icon: Building2 },
 ];
 
+export type NavBadges = Record<string, number>;
+
+/** Kiểm tra lại mỗi phút để chấm đỏ tự hiện khi có khách/sự cố mới, hoá đơn chờ thanh toán. */
+const BADGE_POLL_MS = 60_000;
+
 const ROLE_LABEL = { super_admin: 'Quản trị', technician: 'Kỹ thuật viên' } as const;
 
-export function AdminSidebar({ user }: { user: AdminUser }) {
+export function AdminSidebar({ user, badges: initialBadges }: { user: AdminUser; badges: NavBadges }) {
   const pathname = usePathname();
+  const [badges, setBadges] = useState(initialBadges);
+  useEffect(() => setBadges(initialBadges), [initialBadges]);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => adminNavBadges().then((b) => alive && setBadges(b), () => {});
+    refresh();
+    const timer = setInterval(refresh, BADGE_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [pathname]);
   return (
     <nav className="sidebar">
       <div className="sidebar__brand">
@@ -42,6 +60,7 @@ export function AdminSidebar({ user }: { user: AdminUser }) {
         <Link key={href} href={href} className={cx('sidebar__item', pathname.startsWith(href) && 'sidebar__item--active')}>
           <Icon size={19} />
           {label}
+          {(badges[href] ?? 0) > 0 && <span className="sidebar__dot" title={`${badges[href]} mục cần xử lý`} aria-label={`${badges[href]} mục cần xử lý`} />}
         </Link>
       ))}
       <div className="sidebar__foot">
