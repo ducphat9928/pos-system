@@ -23,7 +23,7 @@
 }
 .table-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 12px;
 }
 .table-grid--compact {
@@ -112,12 +112,17 @@
 }
 .table-card__meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 2px 4px;
   max-width: 100%;
-  white-space: nowrap;
   font-size: 12px;
   color: var(--muted);
+}
+/* Thẻ hẹp: chữ xuống dòng, icon giữ nguyên cỡ (không bị ép mất) */
+.table-card__meta svg,
+.table-card__timer svg {
+  flex-shrink: 0;
 }
 .table-card__free {
   margin-top: auto;
@@ -318,7 +323,9 @@
 /* ---------- Tính giờ (karaoke, bida…) ---------- */
 .table-card__timer {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: 4px;
   color: var(--primary);
   font-size: 12.5px;
