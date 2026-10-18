@@ -121,7 +121,13 @@ export function App() {
     if (!nav.some((n) => n.id === page)) setPage('sales');
   });
 
-  const navigate = (id: Page) => (id === 'orders' ? openOrders() : setPage(id));
+  // Bấm mục ở thanh bên (kể cả mục đang mở) → trang Sơ đồ bàn quay về danh sách, không kẹt ở màn một bàn
+  const [navKey, setNavKey] = useState(0);
+  const navigate = (id: Page) => {
+    setNavKey((k) => k + 1);
+    if (id === 'orders') openOrders();
+    else setPage(id);
+  };
 
   useHotkeys(Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])));
 
@@ -145,7 +151,7 @@ export function App() {
       </div>
       {tableMap && (
         <div hidden={page !== 'tables'} style={{ height: '100%' }}>
-          <TablesPage active={page === 'tables'} focus={tableFocus} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
+          <TablesPage active={page === 'tables'} focus={tableFocus} navKey={navKey} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
         </div>
       )}
       {page === 'reservations' && reservations && (

@@ -17,12 +17,14 @@ interface Props {
   active: boolean;
   /** Mở thẳng một bàn (khách đặt chỗ vừa tới). */
   focus?: { key: number; tableId: string } | null;
+  /** Đổi mỗi lần bấm thanh bên → đóng bàn đang mở, về sơ đồ. */
+  navKey?: number;
   onOrdersChanged: () => void;
   onOpenSettings: () => void;
 }
 
 /** Sơ đồ bàn (bước I1): bấm bàn để gọi món / thanh toán. Dữ liệu lấy lại định kỳ (máy khác có thể vừa gọi món). */
-export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: Props) {
+export function TablesPage({ active, focus, navKey, onOrdersChanged, onOpenSettings }: Props) {
   const seat = useShopType().seatLabel.toLowerCase(); // "bàn" / "ghế" theo loại hình cửa hàng
   const { item } = useShopWords();
   const [tables, setTables] = useState<TableView[] | null>(null);
@@ -43,6 +45,8 @@ export function TablesPage({ active, focus, onOrdersChanged, onOpenSettings }: P
     load();
     setOpenId(focus.tableId);
   }, [focus, load]);
+
+  useEffect(() => setOpenId(null), [navKey]);
 
   useEffect(() => {
     if (!active || openId) return;

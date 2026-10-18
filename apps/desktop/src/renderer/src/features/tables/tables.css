@@ -189,9 +189,16 @@
 }
 .table-order__head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+/* Tên bàn + mã đơn xuống dòng dưới nút quay lại */
+.table-order__title-row {
+  display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 4px 10px;
 }
 .table-order__title {
   margin: 0;
