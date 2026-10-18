@@ -74,10 +74,11 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     handleImageScheme();
-    const { dbPath, backupDir } = openShopDatabase(app.getPath('userData'));
-    // pos.sqlite từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có
+    let shop = openShopDatabase(app.getPath('userData'));
+    // pos.sqlite từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có, hoặc sang file mới nếu không chắc là của cửa hàng này
     const lic = getLicenseState();
-    if (lic.status === 'active' && !boundTenant()) bindShop(lic.claims.tenant.id);
+    if (lic.status === 'active' && !boundTenant() && bindShop(lic.claims.tenant.id)) shop = openShopDatabase(app.getPath('userData'));
+    const { dbPath, backupDir } = shop;
     ensureDefaultStaff();
     registerIpc(dbPath);
     createWindow();

@@ -45,6 +45,36 @@ test('máy cũ chưa có shops.json: mở pos.sqlite, gắn với cửa hàng đ
   assert.equal(bindShop('spa'), false);
 });
 
+test('file cũ chưa gắn đã kéo dữ liệu về (có thể của cửa hàng khác): sang file mới, kéo lại từ đầu', () => {
+  openShopDatabase(dir);
+  addCategory('Sữa');
+  getDb().prepare('UPDATE categories SET dirty = 0').run();
+  set('sync_pull_cursor', '42');
+  set('license_token', 'token-nail');
+  set('printer_settings', 'may-in');
+
+  assert.equal(bindShop('nail'), true);
+  const { dbPath } = relaunch();
+  assert.equal(dbPath, join(dir, 'pos-nail.sqlite'));
+  assert.deepEqual(categories(), []);
+  assert.equal(boundTenant(), 'nail');
+  assert.equal(setting('license_token'), 'token-nail');
+  assert.equal(setting('printer_settings'), 'may-in');
+  assert.equal(setting('sync_pull_cursor'), null);
+  assert.equal(bindShop('nail'), false);
+});
+
+test('file cũ chưa gắn còn dữ liệu chưa đồng bộ: giữ file, gắn với cửa hàng đang đăng nhập', () => {
+  openShopDatabase(dir);
+  addCategory('Gội đầu');
+  getDb().prepare('UPDATE categories SET dirty = 1').run();
+  set('sync_pull_cursor', '42');
+
+  assert.equal(bindShop('spa'), false);
+  assert.equal(boundTenant(), 'spa');
+  assert.deepEqual(categories(), ['Gội đầu']);
+});
+
 test('đăng nhập cửa hàng khác: sang file riêng, không thấy dữ liệu cũ, mã máy + license + máy in đi theo', () => {
   openShopDatabase(dir);
   bindShop('spa');
