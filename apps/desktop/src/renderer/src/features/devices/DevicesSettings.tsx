@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Banknote, MonitorSmartphone, Pencil, Plus, QrCode, RefreshCw, Trash2, Tv } from 'lucide-react';
 import type { CounterDeviceSettings, DisplayDevice, PrinterInfo, ScreenInfo } from '@shared/ipc';
-import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Input, PageHeader, Select, Stack, useToast } from '@pos/ui';
+import { Alert, Badge, Button, Card, Checkbox, Field, FormGrid, Input, Select, Stack, useToast } from '@pos/ui';
 import { useFeature, useShopType } from '../../hooks/useLicense';
 import { useShopSettings } from '../../hooks/useShopSettings';
 import { formatDateTime } from '../../lib/format';
@@ -14,11 +14,11 @@ import { KitchenPrinterCard } from '../tables/KitchenPrinterCard';
 import './devices.css';
 
 /**
- * Thiết bị quầy — quản lý & cấu hình từng thiết bị gắn với máy bán hàng này:
+ * Thiết bị quầy (một mục trong Cài đặt) — quản lý & cấu hình từng thiết bị gắn với máy bán hàng này:
  * máy in hoá đơn, máy in bếp, máy in tem, két tiền, loa đọc tiền, màn hình khách (màn hình thứ 2),
  * hộp QR / máy tính bảng đã ghép. Cài đặt lưu theo từng máy POS.
  */
-export function DevicesPage() {
+export function DevicesSettings() {
   const { settings: shop } = useShopSettings();
   const kitchenPrint = useFeature('kitchenPrint');
   const shopType = useShopType();
@@ -32,20 +32,17 @@ export function DevicesPage() {
   }, []);
 
   return (
-    <div className="page">
-      <PageHeader title="Thiết bị quầy" subtitle="Máy in, két tiền, loa, màn hình khách và hộp QR của máy bán hàng này" />
-      <Stack gap={20}>
-        {shop && <PrinterSettingsCard shop={shop} />}
-        {s && <CashDrawerCard settings={s} onChange={setS} />}
-        {(bankWebhook || tts) && <SpeakerSettingsCard />}
-        {s && <CustomerScreenCard settings={s} onChange={setS} />}
-        <QrBoxesCard />
-        {kitchenPrint && <KitchenPrinterCard />}
-        {/* Tem ly chỉ cho quán đồ uống; máy in tem cần cho tem ly hoặc tem mã vạch (bán lẻ) */}
-        {shopType.cupLabels && <CupLabelCard />}
-        {(shopType.barcode || shopType.cupLabels) && <LabelSettingsCard barcode={shopType.barcode} />}
-      </Stack>
-    </div>
+    <Stack gap={20}>
+      {shop && <PrinterSettingsCard shop={shop} />}
+      {s && <CashDrawerCard settings={s} onChange={setS} />}
+      {(bankWebhook || tts) && <SpeakerSettingsCard />}
+      {s && <CustomerScreenCard settings={s} onChange={setS} />}
+      <QrBoxesCard />
+      {kitchenPrint && <KitchenPrinterCard />}
+      {/* Tem ly chỉ cho quán đồ uống; máy in tem cần cho tem ly hoặc tem mã vạch (bán lẻ) */}
+      {shopType.cupLabels && <CupLabelCard />}
+      {(shopType.barcode || shopType.cupLabels) && <LabelSettingsCard barcode={shopType.barcode} />}
+    </Stack>
   );
 }
 

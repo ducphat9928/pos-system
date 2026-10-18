@@ -352,6 +352,8 @@ export interface ShopSettings {
   expiryWarnDays: number;
   /** Ghi chú nhanh khi chọn món (Ít đá, Không hành…) — chủ shop tự tạo, trống = chưa có. */
   quickNotes: string[];
+  /** Mục thanh bên chủ shop ẩn đi vì không dùng (id trang, vd "vouchers") — trống = hiện đủ. */
+  hiddenNav: string[];
   /** Tích điểm / hạng thẻ thành viên (dùng chung mọi máy của shop). */
   loyalty: LoyaltySettings;
 }

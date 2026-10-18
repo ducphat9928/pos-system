@@ -38,6 +38,7 @@ const DEFAULTS: ShopSettings = {
   wifiPassword: '',
   expiryWarnDays: 30,
   quickNotes: [],
+  hiddenNav: [],
   loyalty: LOYALTY_DEFAULTS,
 };
 
@@ -65,6 +66,7 @@ export function updateSettings(input: ShopSettings): ShopSettings {
     wifiPassword: (input.wifiPassword ?? '').trim().slice(0, 64),
     expiryWarnDays: input.expiryWarnDays ?? DEFAULTS.expiryWarnDays,
     quickNotes: cleanQuickNotes(input.quickNotes),
+    hiddenNav: [...new Set((input.hiddenNav ?? []).filter((id) => /^[a-z]{1,30}$/.test(id)))].slice(0, 30),
     loyalty: cleanLoyalty(input.loyalty),
   };
   if (!Number.isInteger(s.expiryWarnDays) || s.expiryWarnDays < 1 || s.expiryWarnDays > 365) {

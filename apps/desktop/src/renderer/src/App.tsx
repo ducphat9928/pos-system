@@ -5,7 +5,6 @@ import {
   CalendarClock,
   CalendarDays,
   LogOut,
-  MonitorSmartphone,
   Package,
   ReceiptText,
   Settings,
@@ -29,15 +28,14 @@ import { QrDock } from './features/qr/QrDock';
 import { BankAlerts } from './features/bank-alerts/BankAlerts';
 import { ExpiryBanner } from './features/license/ExpiryBanner';
 import { UpdateBanner } from './features/updates/UpdateBanner';
-import { SettingsPage } from './features/settings/SettingsPage';
-import { DevicesPage } from './features/devices/DevicesPage';
+import { SettingsPage, type SettingsSection } from './features/settings/SettingsPage';
 import { AttendancePage } from './features/attendance/AttendancePage';
 import { useHotkeys } from '@pos/ui';
 import { useFeature, useIsOwner, useLicense, useShopType } from './hooks/useLicense';
 import { useShopSettings } from './hooks/useShopSettings';
 import { AppShell, type NavItem } from './layout/AppShell';
 
-type Page = 'sales' | 'tables' | 'reservations' | 'orders' | 'customers' | 'vouchers' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'devices' | 'settings';
+type Page = 'sales' | 'tables' | 'reservations' | 'orders' | 'customers' | 'vouchers' | 'products' | 'cashbook' | 'reports' | 'attendance' | 'settings';
 
 const PENDING_POLL_MS = 30_000;
 
@@ -46,6 +44,8 @@ export function App() {
   // Bộ lọc mở sẵn khi vào trang Đơn hàng; đổi key để trang mount lại với bộ lọc mới.
   const [ordersView, setOrdersView] = useState<{ key: number; status: OrderStatus | '' }>({ key: 0, status: '' });
   const [pendingCount, setPendingCount] = useState(0);
+  // Trang Cài đặt: null = danh sách mục, còn lại = đang mở chi tiết một mục
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const { settings } = useShopSettings();
   const tableMap = useFeature('tableMap');
   const qrOrder = useFeature('qrOrder');
@@ -92,7 +92,12 @@ export function App() {
     setPage('orders');
   };
 
-  const nav: NavItem<Page>[] = [
+  const openSettings = (section: SettingsSection | null) => {
+    setSettingsSection(section);
+    setPage('settings');
+  };
+
+  const allNav: NavItem<Page>[] = [
     { id: 'sales', label: 'Bán hàng', icon: ShoppingCart, shortcut: 'Alt+1' },
     // Gói F&B / Spa: sơ đồ bàn (Alt+7 để không đổi phím tắt quen thuộc của các trang khác)
     ...(tableMap ? [{ id: 'tables' as const, label: shop.seatLabel, icon: Armchair, shortcut: 'Alt+7' }] : []),
@@ -108,13 +113,13 @@ export function App() {
     ...(isOwner ? [{ id: 'reports' as const, label: 'Báo cáo', icon: BarChart3, shortcut: 'Alt+5' }] : []),
     // Gói Pro (shop vừa / lớn): nhân viên chấm công bằng PIN
     ...(payroll ? [{ id: 'attendance' as const, label: 'Chấm công', icon: CalendarClock, shortcut: 'Alt+9' }] : []),
-    ...(isOwner
-      ? [
-          { id: 'devices' as const, label: 'Thiết bị quầy', icon: MonitorSmartphone, shortcut: 'Alt+8' },
-          { id: 'settings' as const, label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' },
-        ]
-      : []),
+    // Thiết bị quầy nằm trong Cài đặt (Alt+8 mở thẳng mục đó)
+    ...(isOwner ? [{ id: 'settings' as const, label: 'Cài đặt', icon: Settings, shortcut: 'Alt+6' }] : []),
   ];
+  // Chủ shop ẩn được mục không dùng (Cài đặt → Danh mục bên trái); Bán hàng và Cài đặt luôn hiện để không tự khoá mình
+  const hideableNav = allNav.filter((n) => n.id !== 'sales' && n.id !== 'settings');
+  const hiddenNav = settings?.hiddenNav ?? [];
+  const nav = allNav.filter((n) => !hiddenNav.includes(n.id) || !hideableNav.includes(n));
 
   // Đổi người đăng nhập (chủ shop → thu ngân) khi đang ở trang bị ẩn → về Bán hàng
   useEffect(() => {
@@ -126,10 +131,14 @@ export function App() {
   const navigate = (id: Page) => {
     setNavKey((k) => k + 1);
     if (id === 'orders') openOrders();
+    else if (id === 'settings') openSettings(null);
     else setPage(id);
   };
 
-  useHotkeys(Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])));
+  useHotkeys({
+    ...Object.fromEntries(nav.map((n) => [n.shortcut!, () => navigate(n.id)])),
+    ...(isOwner ? { 'Alt+8': () => openSettings('devices') } : {}),
+  });
 
   return (
     <AppShell nav={nav} active={page} onNavigate={navigate} shopName={settings?.shopName} footer={<UserBox />} banner={
@@ -146,12 +155,12 @@ export function App() {
           pendingCount={pendingCount}
           onOrdersChanged={refreshPending}
           onOpenPendingOrders={() => openOrders('pending_payment')}
-          onOpenSettings={() => setPage('settings')}
+          onOpenSettings={() => openSettings('bank')}
         />
       </div>
       {tableMap && (
         <div hidden={page !== 'tables'} style={{ height: '100%' }}>
-          <TablesPage active={page === 'tables'} focus={tableFocus} navKey={navKey} onOrdersChanged={refreshPending} onOpenSettings={() => setPage('settings')} />
+          <TablesPage active={page === 'tables'} focus={tableFocus} navKey={navKey} onOrdersChanged={refreshPending} onOpenSettings={() => openSettings('bank')} />
         </div>
       )}
       {page === 'reservations' && reservations && (
@@ -173,8 +182,7 @@ export function App() {
       {page === 'cashbook' && <CashbookPage />}
       {page === 'reports' && <ReportsPage />}
       {page === 'attendance' && payroll && <AttendancePage active />}
-      {page === 'devices' && <DevicesPage />}
-      {page === 'settings' && <SettingsPage />}
+      {page === 'settings' && <SettingsPage section={settingsSection} onSection={setSettingsSection} navItems={hideableNav} />}
       <BankAlerts onOrdersChanged={refreshPending} />
       {tableMap && qrOrder && <QrDock onOrdersChanged={refreshPending} />}
     </AppShell>
