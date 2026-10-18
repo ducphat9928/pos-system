@@ -7,11 +7,15 @@
  * - Đăng nhập cửa hàng khác: chép mã máy, license, cấu hình phần cứng (máy in, ngăn kéo…) vào sổ (`carry`),
  *   đổi file đang mở rồi khởi động lại app — lần mở sau ghi `carry` vào file mới.
  *   File cũ giữ nguyên: quay lại cửa hàng cũ thì dữ liệu (kể cả đơn chưa đồng bộ) vẫn còn.
+ * - File chưa gắn mà đã kéo dữ liệu về: không biết của cửa hàng nào (bản cũ dùng chung một file cho mọi cửa hàng
+ *   → có thể lẫn dữ liệu cửa hàng trước) → sang file mới kéo lại từ đầu, trừ khi còn dữ liệu chưa đồng bộ.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, openDatabase } from './db/database';
+import { ENTITIES } from './sync-apply';
 
 const BOUND_KEY = 'shop_tenant_id';
+const CURSOR_KEY = 'sync_pull_cursor';
 /** Của máy, không của cửa hàng — luôn ghi đè sang file mới. */
 const MACHINE_KEYS = ['device_id', 'license_token', 'license_server_url', 'license_max_seen', 'license_last_refresh', 'pos_user'];
 /** Cấu hình phần cứng của máy: chỉ chép khi file của cửa hàng kia chưa có (cửa hàng đó có thể đã cài riêng). */
@@ -87,6 +91,12 @@ export function boundTenant(): string | null {
   return settingsOf(getDb(), [BOUND_KEY])[BOUND_KEY] ?? null;
 }
 
+/** File chưa gắn nhưng đã kéo dữ liệu từ máy chủ, và mọi thứ đã đồng bộ hết → bỏ được, kéo lại vào file mới. */
+function unknownSyncedData(db: DatabaseSync): boolean {
+  if (!Number(settingsOf(db, [CURSOR_KEY])[CURSOR_KEY] ?? 0)) return false;
+  return ENTITIES.every((e) => !db.prepare(`SELECT 1 FROM ${e} WHERE dirty = 1 LIMIT 1`).get());
+}
+
 /**
  * Gọi sau khi đăng nhập / kích hoạt thành công (license đã lưu vào file đang mở).
  * Trả `true` khi đã chuyển sang file của cửa hàng khác — người gọi phải khởi động lại app.
@@ -97,7 +107,7 @@ export function bindShop(tenantId: string): boolean {
   const db = getDb();
   const reg = readRegistry(f);
   const bound = boundTenant();
-  if (!bound || bound === tenantId) {
+  if (bound === tenantId || (!bound && !unknownSyncedData(db))) {
     if (!bound) db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(BOUND_KEY, tenantId);
     if (reg.tenants[tenantId] !== reg.active) writeRegistry(f, { ...reg, tenants: { ...reg.tenants, [tenantId]: reg.active } });
     return false;
@@ -106,7 +116,9 @@ export function bindShop(tenantId: string): boolean {
   const target = reg.tenants[tenantId] ?? f.fileFor(tenantId);
   // shop_tenant_id đi cùng: file mới chưa từng mở cũng gắn ngay với cửa hàng này.
   const carry = { machine: { ...settingsOf(db, MACHINE_KEYS), [BOUND_KEY]: tenantId }, hardware: settingsOf(db, HARDWARE_KEYS) };
-  writeRegistry(f, { active: target, tenants: { ...reg.tenants, [bound]: reg.active, [tenantId]: target }, carry });
+  // File chưa gắn bị bỏ lại trên đĩa, không ghi vào sổ của cửa hàng nào
+  const tenants = bound ? { ...reg.tenants, [bound]: reg.active } : reg.tenants;
+  writeRegistry(f, { active: target, tenants: { ...tenants, [tenantId]: target }, carry });
   const del = db.prepare('DELETE FROM settings WHERE key = ?');
   for (const k of SIGN_IN_KEYS) del.run(k);
   return true;

@@ -79,9 +79,14 @@ const REGISTRY_DB = '/shops.sqlite3';
 /** File dữ liệu của cửa hàng đang mở; '/pos.sqlite3' = file từ bản cũ (trước khi tách theo cửa hàng). */
 let dbPath = '/pos.sqlite3';
 
+let registry: DatabaseSync | null = null;
+
 function openShopDatabase(): void {
-  const reg = new DatabaseSync(REGISTRY_DB);
-  reg.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  if (!registry) {
+    registry = new DatabaseSync(REGISTRY_DB);
+    registry.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  }
+  const reg = registry;
   const active = openShopFile({
     read: () => (reg.prepare("SELECT value FROM kv WHERE key = 'registry'").get()?.value as string | undefined) ?? null,
     write: (json) => void reg.prepare("INSERT INTO kv (key, value) VALUES ('registry', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(json),
@@ -90,9 +95,9 @@ function openShopDatabase(): void {
     path: (file) => `/${file}`,
   });
   dbPath = `/${active}`;
-  // File từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có
+  // File từ bản cũ đang đăng nhập: gắn với cửa hàng của license hiện có, hoặc sang file mới nếu không chắc là của cửa hàng này
   const lic = getLicenseState();
-  if (lic.status === 'active' && !boundTenant()) bindShop(lic.claims.tenant.id);
+  if (lic.status === 'active' && !boundTenant() && bindShop(lic.claims.tenant.id)) openShopDatabase();
 }
 
 /**
