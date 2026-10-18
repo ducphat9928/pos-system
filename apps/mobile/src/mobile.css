@@ -311,7 +311,6 @@ body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 640px;
   max-height: 92dvh;
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--surface);
