@@ -8,4 +8,6 @@ export interface ChartSeries {
   label: string;
   color: string;
   values: number[];
+  /** Giá trị ?plan= khi bấm vào phần của dãy này (id gói, hoặc none = không có gói). */
+  plan?: string;
 }

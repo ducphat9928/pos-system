@@ -40,6 +40,7 @@ function toSeries(o: Overview, points: OverviewTrendPoint[], otherLabel: string)
       const i = o.plans.findIndex((p) => p.id === id);
       return {
         key: id ?? 'other',
+        plan: id ?? 'none',
         label: id ? o.plans[i]!.name : otherLabel,
         color: id ? (PLAN_COLORS[i] ?? OTHER_COLOR) : OTHER_COLOR,
         values: o.trend.months.map((m) => points.find((x) => x.month === m && x.planId === id)?.value ?? 0),
@@ -120,17 +121,24 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         )}
 
         <div className="overview-charts">
-          <Card title="Tiền cước đã thu" description="12 tháng gần nhất, theo gói của hoá đơn">
+          <Card title="Tiền cước đã thu" description="12 tháng gần nhất, theo gói — bấm cột để xem hoá đơn">
             <MonthlyColumns
               months={o.trend.months}
               series={toSeries(o, o.trend.revenue, 'Bán máy, dịch vụ')}
               unit="vnd"
               empty="Chưa có khoản thu nào trong 12 tháng"
+              linkBase="/admin/invoices"
             />
           </Card>
-          <Card title="Shop mới" description="Shop tạo mới trong 12 tháng gần nhất, theo gói đang dùng">
+          <Card title="Shop mới" description="12 tháng gần nhất, theo gói đang dùng — bấm để xem danh sách">
             <Donut
-              slices={toSeries(o, o.trend.newTenants, 'Chưa đăng ký gói').map((s) => ({ key: s.key, label: s.label, color: s.color, value: s.values.reduce((a, b) => a + b, 0) }))}
+              slices={toSeries(o, o.trend.newTenants, 'Chưa đăng ký gói').map((s) => ({
+                key: s.key,
+                label: s.label,
+                color: s.color,
+                value: s.values.reduce((a, b) => a + b, 0),
+                href: `/admin/tenants?from=${o.trend.months[0]}&plan=${s.plan}`,
+              }))}
               unit="shop"
               empty="Chưa có shop mới trong 12 tháng."
             />

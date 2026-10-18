@@ -77,6 +77,9 @@ const listQuery = z.object({
   paying: z.literal('1').optional(),
   /** Chỉ shop tạo từ thời điểm này — ô “Shop mới tháng này”. */
   createdFrom: z.coerce.date().optional(),
+  createdTo: z.coerce.date().optional(),
+  /** Gói của đăng ký đang hiệu lực; none = chưa đăng ký gói — biểu đồ “Shop mới” ở Tổng quan. */
+  planId: z.union([z.uuid(), z.literal('none')]).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: offsetParam,
 });
@@ -106,6 +109,8 @@ tenantsRouter.get(
       const params: unknown[] = [];
       if (q.paying) where.push(`s.id IS NOT NULL AND t.status IN ('active', 'overdue_grace', 'soft_locked')`);
       if (q.createdFrom) where.push(`t.created_at >= $${params.push(q.createdFrom)}`);
+      if (q.createdTo) where.push(`t.created_at < $${params.push(q.createdTo)}`);
+      if (q.planId) where.push(q.planId === 'none' ? 's.id IS NULL' : `s.plan_id = $${params.push(q.planId)}`);
       if (q.status) {
         params.push(q.status);
         where.push(`t.status = $${params.length}`);

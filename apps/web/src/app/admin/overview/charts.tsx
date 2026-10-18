@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatVnd } from '@pos/ui/utils';
 import type { ChartSeries } from './chart-colors';
 
@@ -29,21 +30,32 @@ function niceTicks(max: number, integer: boolean): number[] {
 const monthLabel = (m: string) => `T${Number(m.slice(5))}`;
 const monthFull = (m: string) => `Tháng ${Number(m.slice(5))}/${m.slice(0, 4)}`;
 
+/** Thêm tham số lọc (bỏ qua giá trị rỗng) vào đường dẫn danh sách. */
+function withParams(base: string, params: Record<string, string | undefined>): string {
+  const [path, query] = base.split('?');
+  const qs = new URLSearchParams(query);
+  for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
+  return `${path}?${qs}`;
+}
+
 /**
  * Biểu đồ cột chồng theo tháng (mỗi gói một màu). Rê chuột / Tab vào cột để xem số từng gói;
- * bảng số liệu bên dưới để đọc không cần rê chuột.
+ * bảng số liệu bên dưới để đọc không cần rê chuột. Có linkBase: bấm cột → danh sách của tháng đó
+ * (?month=), bấm một màu trong cột → lọc thêm theo gói (?plan=).
  */
 export function MonthlyColumns({
   months,
   series,
   unit,
   empty,
+  linkBase,
 }: {
   months: string[];
   series: ChartSeries[];
   /** vnd: số tiền; shop: số cửa hàng (trục số nguyên). */
   unit: 'vnd' | 'shop';
   empty: string;
+  linkBase?: string;
 }) {
   const integer = unit === 'shop';
   const format = (n: number) => (integer ? `${n.toLocaleString('vi-VN')} shop` : `${formatVnd(n)}đ`);
@@ -54,6 +66,9 @@ export function MonthlyColumns({
   const ticks = niceTicks(Math.max(...totals, 0), integer);
   const top = ticks[ticks.length - 1]!;
   const n = months.length;
+  // Chỉ còn một gói (đang lọc gói ở Tổng quan) → bấm cả cột cũng lọc theo gói đó
+  const colPlan = shown.length === 1 ? shown[0]!.plan : undefined;
+  const href = (m: string, plan?: string) => (linkBase ? withParams(linkBase, { month: m, plan }) : undefined);
 
   return (
     <div className="vchart">
@@ -74,25 +89,30 @@ export function MonthlyColumns({
           </div>
         ))}
         <div className="vchart__cols" onMouseLeave={() => setHover(null)}>
-          {months.map((m, i) => (
-            <button
-              key={m}
-              type="button"
-              className={hover === i ? 'vchart__col vchart__col--on' : 'vchart__col'}
-              aria-label={`${monthFull(m)}: ${format(totals[i]!)}`}
-              onMouseEnter={() => setHover(i)}
-              onFocus={() => setHover(i)}
-              onBlur={() => setHover(null)}
-            >
-              {totals[i]! > 0 && (
-                <span className="vchart__stack" style={{ height: `${(totals[i]! / top) * 100}%` }}>
-                  {shown.map((s) =>
-                    (s.values[i] ?? 0) > 0 ? <span key={s.key} style={{ flexGrow: s.values[i], background: s.color }} /> : null,
-                  )}
-                </span>
-              )}
-            </button>
-          ))}
+          {months.map((m, i) => {
+            const label = `${monthFull(m)}: ${format(totals[i]!)}`;
+            const link = totals[i]! > 0 ? href(m, colPlan) : undefined;
+            return (
+              <div key={m} className={hover === i ? 'vchart__col vchart__col--on' : 'vchart__col'} onMouseEnter={() => setHover(i)}>
+                {link ? (
+                  <Link href={link} className="vchart__hit" aria-label={label} onFocus={() => setHover(i)} onBlur={() => setHover(null)} />
+                ) : (
+                  <span className="vchart__hit" role="img" aria-label={label} />
+                )}
+                {totals[i]! > 0 && (
+                  <span className="vchart__stack" style={{ height: `${(totals[i]! / top) * 100}%` }}>
+                    {shown.map((s) => {
+                      if ((s.values[i] ?? 0) <= 0) return null;
+                      const seg = link && href(m, s.plan ?? colPlan);
+                      const style = { flexGrow: s.values[i], background: s.color };
+                      // Bấm một màu → lọc thêm theo gói; bàn phím dùng link cả cột (tránh quá nhiều điểm Tab)
+                      return seg ? <Link key={s.key} href={seg} style={style} tabIndex={-1} aria-hidden /> : <span key={s.key} style={style} />;
+                    })}
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </div>
         {totals.every((t) => t === 0) && <p className="vchart__empty">{empty}</p>}
         {hover !== null && totals[hover]! > 0 && (
@@ -116,6 +136,7 @@ export function MonthlyColumns({
                     <span className="muted">{s.label}</span>
                   </div>
                 ))}
+            {linkBase && <div className="chart-tip__hint">{shown.length > 1 ? 'Bấm cột để xem danh sách, bấm một màu để lọc theo gói' : 'Bấm cột để xem danh sách'}</div>}
           </div>
         )}
       </div>
@@ -154,7 +175,16 @@ export function MonthlyColumns({
 }
 
 /** Biểu đồ tròn (vành khuyên): tổng ở giữa, chú thích kèm số và % bên cạnh (không cần rê chuột). */
-export function Donut({ slices, unit, empty }: { slices: { key: string; label: string; value: number; color: string }[]; unit: string; empty: string }) {
+export function Donut({
+  slices,
+  unit,
+  empty,
+}: {
+  slices: { key: string; label: string; value: number; color: string; href?: string }[];
+  unit: string;
+  empty: string;
+}) {
+  const router = useRouter();
   const shown = slices.filter((s) => s.value > 0);
   const total = shown.reduce((s, x) => s + x.value, 0);
   if (total === 0) return <p className="muted" style={{ margin: 0 }}>{empty}</p>;
@@ -179,6 +209,8 @@ export function Donut({ slices, unit, empty }: { slices: { key: string; label: s
                 strokeWidth="4"
                 strokeDasharray={`${Math.max(pct - gap, 0.1)} ${100 - Math.max(pct - gap, 0.1)}`}
                 strokeDashoffset={-offset}
+                className={s.href ? 'donut__slice' : undefined}
+                onClick={s.href ? () => router.push(s.href!) : undefined}
               >
                 <title>{`${s.label}: ${s.value.toLocaleString('vi-VN')} ${unit}`}</title>
               </circle>
@@ -193,14 +225,27 @@ export function Donut({ slices, unit, empty }: { slices: { key: string; label: s
         </div>
       </div>
       <ul className="donut__legend">
-        {shown.map((s) => (
-          <li key={s.key}>
-            <span className="chart-legend__swatch" style={{ background: s.color }} />
-            <span>{s.label}</span>
-            <b>{s.value.toLocaleString('vi-VN')}</b>
-            <span className="muted">{Math.round((s.value / total) * 100)}%</span>
-          </li>
-        ))}
+        {shown.map((s) => {
+          const inner = (
+            <>
+              <span className="chart-legend__swatch" style={{ background: s.color }} />
+              <span className="donut__label">{s.label}</span>
+              <b>{s.value.toLocaleString('vi-VN')}</b>
+              <span className="muted">{Math.round((s.value / total) * 100)}%</span>
+            </>
+          );
+          return (
+            <li key={s.key}>
+              {s.href ? (
+                <Link href={s.href} className="donut__row">
+                  {inner}
+                </Link>
+              ) : (
+                <div className="donut__row">{inner}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
