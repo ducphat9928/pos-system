@@ -5,11 +5,12 @@
  * - GET  /admin/leads/:id               chi tiết + lịch sử chăm sóc + các lần gửi khác cùng SĐT
  * - PATCH /admin/leads/:id { status?, note?, adminNote?, tenantId? }   đổi trạng thái / ghi chú (ghi lịch sử)
  */
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { SHOP_TYPE_KEYS, type ShopType } from '@pos/shared-types';
 import { pool, withAdmin } from '../db/pool.js';
 import { requireAdmin } from '../http/auth.js';
+import { clientIp } from '../http/client-ip.js';
 import { HttpError, notFound, route } from '../http/errors.js';
 import { offsetParam, setTotal } from '../http/paging.js';
 
@@ -49,17 +50,6 @@ const leadInput = z.object({
 const hits = new Map<string, number[]>();
 const MAX_PER_WINDOW = 5;
 const WINDOW_MS = 10 * 60_000;
-
-/** IP mạng nội bộ / cùng máy (server web gọi sang). */
-const isInternal = (ip: string) => /^(::1|127\.|::ffff:127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::ffff:(10|192\.168)\.)/.test(ip);
-
-function clientIp(req: Request): string {
-  const ip = req.ip ?? '';
-  // Server web (Next server action) chuyển tiếp IP khách qua x-client-ip — chỉ tin khi request đến từ mạng nội bộ,
-  // gọi thẳng từ ngoài thì header này bị bỏ qua (không giả IP để né giới hạn được)
-  const fwd = req.headers['x-client-ip'];
-  return (isInternal(ip) && typeof fwd === 'string' && fwd.trim() ? fwd.trim() : ip).slice(0, 64);
-}
 
 publicLeadsRouter.post(
   '/leads',

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { backend, backendList, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
+import { clientIpHeader } from '@/lib/client-ip';
 import type { AdminUser, Plan, Tenant } from '@/lib/types';
 
 // ---------- Đăng nhập ----------
@@ -14,6 +15,7 @@ export async function login(_prev: ActionResult | null, form: FormData): Promise
     const { token, user } = await backend<{ token: string; user: AdminUser }>('/admin/auth/login', {
       method: 'POST',
       auth: false,
+      headers: await clientIpHeader(),
       body: { email: String(form.get('email') ?? ''), password: String(form.get('password') ?? '') },
     });
     (await cookies()).set(TOKEN_COOKIE, token, {

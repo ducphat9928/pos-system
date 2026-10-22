@@ -15,13 +15,13 @@ export async function getOwnerToken(): Promise<string | undefined> {
   return (await cookies()).get(OWNER_COOKIE)?.value;
 }
 
-export async function portalBackend<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+export async function portalBackend<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean; headers?: Record<string, string> } = {}): Promise<T> {
   const token = init.auth === false ? undefined : await getOwnerToken();
   let res: Response;
   try {
     res = await fetch(BACKEND_URL + path, {
       method: init.method ?? 'GET',
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...init.headers, ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: 'no-store',
     });

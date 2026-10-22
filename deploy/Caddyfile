@@ -1,19 +1,53 @@
-# Caddy tự xin chứng chỉ HTTPS (Let's Encrypt) cho hai tên miền — cần bản ghi DNS A trỏ về VPS trước khi chạy.
+# Caddy tự xin chứng chỉ HTTPS (Let's Encrypt) cho hai tên miền — cần bản ghi DNS trỏ về VPS trước khi chạy.
+# Chống DDoS / spam: docs/ANTI_ABUSE_PLAN.md (Đợt 1). Chạy được cả khi chưa bật Cloudflare (khi đó IP khách = IP kết nối).
 {
 	email {$ACME_EMAIL}
+	servers {
+		# Đứng sau Cloudflare: IP thật của khách lấy từ CF-Connecting-IP, chỉ tin khi kết nối đến từ dải IP Cloudflare
+		# (https://www.cloudflare.com/ips/ — cập nhật khi Cloudflare đổi dải, hiếm khi xảy ra). Kết nối khác không giả được IP.
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+		# Chống Slowloris (mở kết nối rồi gửi rất chậm). Body cho rộng tay: máy POS ở quán mạng yếu đẩy /sync vài MB.
+		timeouts {
+			read_header 10s
+			read_body 2m
+			idle 2m
+		}
+	}
+}
+
+# Gửi IP thật của khách cho app (thay X-Forwarded-For) — backend TRUST_PROXY=1 đọc đúng 1 tầng, web chuyển tiếp qua x-client-ip.
+(to_app) {
+	header_up X-Forwarded-For {client_ip}
 }
 
 # Web: trang chủ bảng giá, Web Admin /admin, cổng chủ shop /portal
 # App bán hàng điện thoại /app/ (PWA, file tĩnh trong web): /app → /app/, /app/ → index.html
 {$WEB_DOMAIN} {
 	encode zstd gzip
+	# Lớn nhất là ảnh thiết bị (8 MB) tải qua /api/devices
+	request_body {
+		max_size 12MB
+	}
 	redir /app /app/ 308
 	rewrite /app/ /app/index.html
-	reverse_proxy web:3000
+	reverse_proxy web:3000 {
+		import to_app
+	}
 }
 
 # Backend: máy POS (/pos, /pos/stream WebSocket, /sync, /updates), webhook SePay (/webhooks)
 {$API_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy backend:4000
+	# Route công khai / đăng nhập / webhook chỉ cần vài KB; còn lại lớn nhất là /sync (5 MB) và ảnh thiết bị (8 MB)
+	@small path /public/* /webhooks/* /auth/* /admin/auth/* /portal/auth/* /pos/activate /pos/login
+	request_body @small {
+		max_size 64KB
+	}
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy backend:4000 {
+		import to_app
+	}
 }

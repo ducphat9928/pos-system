@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { BackendError, toActionError, type ActionResult } from '@/lib/backend';
+import { clientIpHeader } from '@/lib/client-ip';
 import { OWNER_COOKIE, portalBackend } from '@/lib/portal';
 
 export async function portalLogin(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
@@ -14,6 +15,7 @@ export async function portalLogin(_prev: ActionResult | null, form: FormData): P
     const r = await portalBackend<{ token: string; user: { role: string; mustChangePassword: boolean } }>('/portal/auth/login', {
       method: 'POST',
       auth: false,
+      headers: await clientIpHeader(),
       body: { email, password: String(form.get('password') ?? '') },
     });
     home = r.user.mustChangePassword ? '/portal/password' : r.user.role === 'owner' ? '/portal' : '/portal/download';

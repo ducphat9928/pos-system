@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
 import { errorHandler, HttpError } from './http/errors.js';
-import { posRateLimit } from './http/rate-limit.js';
+import { authRateLimit, posRateLimit, publicRateLimit } from './http/rate-limit.js';
 import { activationRouter } from './modules/activation.js';
 import { adminAuthRouter } from './modules/admin-auth.js';
 import { adminUsersRouter } from './modules/admin-users.js';
@@ -43,6 +43,9 @@ const posCors: express.RequestHandler = (req, res, next) => {
   res.status(204).end();
 };
 
+/** Chưa đăng nhập, mỗi lượt băm mật khẩu / kiểm mã — giới hạn chặt theo IP. */
+const AUTH_PATHS = ['/admin/auth/login', '/portal/auth/login', '/pos/activate', '/pos/login', '/auth/zalo'];
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -54,6 +57,11 @@ export function createApp() {
   app.use(['/pos', '/sync', '/auth', '/public/display', '/updates/android'], posCors);
   // Giới hạn tần suất theo máy, trước khi đọc body (máy spam không tốn CPU giải nén / parse)
   app.use(['/pos', '/sync'], posRateLimit);
+  // Đăng nhập / route công khai: giới hạn theo IP khách (sau Cloudflare + Caddy là IP thật) và body nhỏ — chỉ cần vài KB,
+  // đọc trước body 5 MB chung bên dưới (express.json bỏ qua body đã đọc)
+  app.use(AUTH_PATHS, authRateLimit);
+  app.use('/public', publicRateLimit);
+  app.use([...AUTH_PATHS, '/public'], express.json({ limit: '64kb' }));
   // /sync/push gửi tới 500 dòng mỗi lần; máy POS gửi body nén gzip (content-encoding) — express tự giải nén
   app.use(express.json({ limit: '5mb' }));
 

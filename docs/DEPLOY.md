@@ -7,16 +7,53 @@ Một VPS chạy tất cả: **Postgres 17 + backend + web + Caddy (HTTPS tự �
 | `WEB_DOMAIN` (vd `pos.ten-mien.vn`) | web :3000 | trang chủ bảng giá, Web Admin `/admin`, cổng chủ shop `/portal` |
 | `API_DOMAIN` (vd `api.pos.ten-mien.vn`) | backend :4000 | máy POS (`/pos`, WebSocket `/pos/stream`, `/sync`, `/updates`), webhook SePay `/webhooks` |
 
-> ⚠️ **Trước khi mở bán trên VPS: làm Đợt 1 của [ANTI_ABUSE_PLAN.md](ANTI_ABUSE_PLAN.md)** — DNS qua Cloudflare (proxy), tường lửa VPS
-> chỉ nhận cổng 80/443 từ IP Cloudflare, `trusted_proxies` cho Caddy, giới hạn body / timeout. Các bước "mở cổng" và "bản ghi A"
-> bên dưới sẽ đổi theo kế hoạch đó (chưa làm — hỏi lại khi bắt đầu cài VPS).
+> ⚠️ **Trước khi mở bán: làm mục [1b. Cloudflare & tường lửa](#1b-cloudflare--tường-lửa-chống-ddos)** (Đợt 1 của [ANTI_ABUSE_PLAN.md](ANTI_ABUSE_PLAN.md)).
+> Phần trong repo (Caddy tin IP Cloudflare, giới hạn body / timeout, giới hạn theo IP ở backend) đã có sẵn, chỉ còn phần tài khoản Cloudflare và VPS.
 
 ## 1. Chuẩn bị
 
 - VPS Ubuntu 22.04+/Debian 12, tối thiểu 1 vCPU · 2 GB RAM · 20 GB SSD (build ảnh web cần ~1,5 GB RAM; máy 1 GB thì thêm swap).
 - Cài Docker: `curl -fsSL https://get.docker.com | sh`
-- Mở cổng 80, 443 (TCP + UDP) trên tường lửa.
-- DNS: hai bản ghi **A** `WEB_DOMAIN` và `API_DOMAIN` trỏ về IP VPS (Caddy chỉ xin được chứng chỉ khi DNS đã trỏ đúng).
+- Mở cổng 80, 443 (TCP + UDP) trên tường lửa — mục 1b sẽ siết lại chỉ cho Cloudflare.
+- DNS: hai bản ghi **A** `WEB_DOMAIN` và `API_DOMAIN` trỏ về IP VPS (Caddy chỉ xin được chứng chỉ khi DNS đã trỏ đúng) — đặt trên Cloudflare theo mục 1b.
+
+## 1b. Cloudflare & tường lửa (chống DDoS)
+
+Cloudflare (gói Free) đứng trước VPS: giấu IP thật, hấp thụ DDoS, lọc bot. Caddy đã cấu hình sẵn để lấy IP thật của khách
+từ `CF-Connecting-IP` (chỉ khi kết nối đến từ dải IP Cloudflare), nên giới hạn theo IP của backend vẫn đúng từng khách.
+
+1. **Đưa tên miền lên Cloudflare**: dash.cloudflare.com → Add a site → gói Free → đổi nameserver ở nơi mua tên miền sang 2 nameserver Cloudflare đưa (vài phút – vài giờ).
+2. **DNS**: bản ghi **A** `WEB_DOMAIN` và `API_DOMAIN` → IP VPS, cột Proxy **bật (đám mây cam)**.
+3. **SSL/TLS → Overview: Full (strict)**. Caddy vẫn tự xin chứng chỉ Let's Encrypt qua cổng 80 (Cloudflare chuyển tiếp được). Network → WebSockets: On (mặc định) cho `/pos/stream`.
+4. **Security → WAF → Rate limiting rules** (Free có 1 quy tắc) — chặn dò mật khẩu / spam form:
+   - Biểu thức: `(http.request.method eq "POST" and (http.host eq "WEB_DOMAIN" or http.request.uri.path in {"/pos/login" "/pos/activate"}))` (thay `WEB_DOMAIN` bằng tên thật)
+   - 30 request / 10 giây / IP → Block (gói Free chặn 10 giây). Người dùng thật không bấm nhanh tới mức đó; máy POS chỉ gọi 2 đường dẫn này lúc đăng nhập.
+5. (Tuỳ chọn) **Security → WAF → Custom rules**: chặn trang quản trị từ nước ngoài —
+   `(http.host eq "WEB_DOMAIN" and (starts_with(http.request.uri.path, "/admin") or http.request.uri.path eq "/login" or starts_with(http.request.uri.path, "/tech")) and ip.src.country ne "VN")` → Block.
+6. **Không bật Bot Fight Mode**: gói Free không cho miễn theo đường dẫn, sẽ chặn nhầm máy POS, app điện thoại và webhook SePay (không phải trình duyệt).
+7. **Tường lửa VPS** — làm SAU bước 2 (Proxy đã bật), nếu không web/API sẽ không vào được:
+   ```bash
+   sudo bash /root/pos-system/deploy/firewall-cloudflare.sh install   # 80/443 chỉ nhận IP Cloudflare, tự áp lại khi khởi động + mỗi tuần
+   sudo bash /root/pos-system/deploy/firewall-cloudflare.sh off       # gỡ (khi cần trỏ thẳng DNS về VPS)
+   ```
+   Docker mở cổng bằng iptables riêng nên **ufw không chặn được cổng của container** — script đặt luật trong chain `DOCKER-USER`.
+   SSH: chỉ đăng nhập bằng khoá (`PasswordAuthentication no` trong `/etc/ssh/sshd_config`), hoặc giới hạn IP trong tường lửa của nhà cung cấp VPS / `ufw allow from <IP của bạn> to any port 22`.
+8. **Kiểm tra**: `curl https://API_DOMAIN/health` → `{"ok":true…}`; gọi thẳng IP VPS phải không trả lời:
+   `curl -m 5 --resolve API_DOMAIN:443:<IP VPS> https://API_DOMAIN/health` → hết thời gian chờ.
+
+Khi đang bị đánh mạnh: bật **Under Attack Mode** cho `WEB_DOMAIN` (Security → Settings, hoặc Page Rule riêng tên miền web).
+**Không bật cho `API_DOMAIN`** — máy POS và webhook ngân hàng không chạy được thử thách JS. IP VPS từng lộ (đã trỏ DNS thẳng trước đây)
+thì kẻ phá vẫn biết, nhưng tường lửa ở bước 7 đã chặn kết nối không qua Cloudflare.
+
+Giới hạn trong app (tự có, không cần cấu hình; đổi ngưỡng bằng biến môi trường của backend nếu cần):
+
+| Chỗ | Ngưỡng mặc định | Biến |
+|---|---|---|
+| Đăng nhập Admin / cổng chủ shop / app bán hàng, kích hoạt máy, đăng nhập Zalo | 20 lượt / phút / IP | `AUTH_RATE_PER_MIN` |
+| Mọi `/public/*` (gọi món QR, màn hình khách, form đăng ký…) | 600 lượt / phút / IP (cả quán chung 1 wifi) | `PUBLIC_RATE_PER_MIN` |
+| Máy POS `/pos`, `/sync` | 120 lượt / phút / máy | `POS_RATE_PER_MIN` |
+| Body: route công khai / đăng nhập / webhook | 64 KB (Caddy + backend) | — |
+| Body: còn lại | 12 MB (Caddy), JSON 5 MB (backend) | — |
 
 ## 2. Lần đầu
 

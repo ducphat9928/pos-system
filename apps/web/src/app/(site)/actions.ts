@@ -1,7 +1,7 @@
 'use server';
 
-import { headers } from 'next/headers';
 import { BackendError, backend } from '@/lib/backend';
+import { clientIpHeader } from '@/lib/client-ip';
 
 export interface LeadInput {
   name: string;
@@ -20,14 +20,11 @@ export type LeadResult = { ok: true } | { ok: false; error: string; fields?: Rec
 
 /** Form "Dùng thử / Nhận báo giá" → backend /public/leads (kèm IP khách để chống spam theo IP). */
 export async function submitLead(input: LeadInput): Promise<LeadResult> {
-  const h = await headers();
-  // Sau Caddy: X-Forwarded-For "khách, proxy…" → lấy IP đầu
-  const ip = (h.get('x-forwarded-for')?.split(',')[0] ?? h.get('x-real-ip') ?? '').trim();
   try {
     await backend('/public/leads', {
       method: 'POST',
       auth: false,
-      headers: ip ? { 'x-client-ip': ip } : undefined,
+      headers: await clientIpHeader(),
       body: {
         name: input.name,
         phone: input.phone,
