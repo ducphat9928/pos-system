@@ -35,6 +35,10 @@ if [ -f "$APP/deploy/.env" ] && (cd "$APP/deploy" && docker compose ps --status 
     sh -c 'pg_dump -Fc -f "/backups/${PGDATABASE}-$(date +%Y%m%d-%H%M%S)-predeploy.dump"')
 fi
 
+# Caddyfile bind-mount theo inode: container caddy vẫn đọc file cũ sau khi thay mã → đổi thì tạo lại container ở dưới.
+caddy_changed=
+cmp -s "$APP/deploy/Caddyfile" "$APP.new/deploy/Caddyfile" 2>/dev/null || caddy_changed=1
+
 # Thư mục được bind-mount (backups, uploads…) giữ nguyên inode khi mv → container đang chạy không bị ảnh hưởng.
 move_state "$APP/deploy" "$APP.new/deploy"
 rm -rf "$APP.old"
@@ -50,6 +54,16 @@ if ! docker compose up -d --build --remove-orphans; then
     rm -rf "$APP.failed" && mv "$APP" "$APP.failed" && mv "$APP.old" "$APP"
   fi
   exit 1
+fi
+
+if [ -n "$caddy_changed" ]; then
+  if docker compose run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null; then
+    echo "· Caddyfile đổi — tạo lại caddy"
+    docker compose up -d --no-deps --force-recreate caddy
+  else
+    echo "✗ Caddyfile mới không hợp lệ — caddy vẫn chạy cấu hình cũ, sửa rồi triển khai lại"
+    exit 1
+  fi
 fi
 
 api=$(grep -E '^API_DOMAIN=' .env | cut -d= -f2-)

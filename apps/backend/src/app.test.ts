@@ -22,7 +22,7 @@ import { setFcmAccount, setFcmHttp } from './notify/fcm.js';
 import { toSmsText } from './notify/sms.js';
 import { attachRealtime, type Realtime } from './realtime/index.js';
 import { setZaloHttp } from './modules/zalo-login.js';
-import { setPosRateLimit } from './http/rate-limit.js';
+import { authRateLimit, publicRateLimit, setPosRateLimit } from './http/rate-limit.js';
 import { gzipSync } from 'node:zlib';
 import WebSocket from 'ws';
 
@@ -2244,6 +2244,49 @@ describe('Tổng quan Admin', () => {
     assert.equal((await api('GET', '/admin/overview', undefined, false)).status, 401);
   });
 });
+
+describe('Chống spam theo IP (route công khai / đăng nhập)', () => {
+  const login = (ip: string | null) =>
+    fetch(base + '/admin/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(ip ? { 'x-client-ip': ip } : {}) },
+      body: JSON.stringify({ email: 'khong-co@zzt.test', password: 'sai-mat-khau' }),
+    });
+
+  after(() => {
+    authRateLimit.setLimit(20);
+    publicRateLimit.setLimit(600);
+  });
+
+  test('đăng nhập quá ngưỡng / IP khách → 429 + Retry-After; IP khác và lượt server web tự gọi không bị ảnh hưởng', async () => {
+    authRateLimit.setLimit(3);
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await login('203.0.113.7')).status);
+    assert.deepEqual(statuses, [401, 401, 401, 429]);
+    const blocked = await login('203.0.113.7');
+    assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
+    assert.equal((await login('203.0.113.8')).status, 401);
+    // Server web render trang (không kèm IP khách) → không tính, không chặn
+    assert.equal((await login(null)).status, 401);
+  });
+
+  test('route công khai quá ngưỡng / IP → 429', async () => {
+    publicRateLimit.setLimit(2);
+    const get = () => fetch(base + '/public/plans', { headers: { 'x-client-ip': '203.0.113.20' } }).then((r) => r.status);
+    assert.deepEqual([await get(), await get(), await get()], [200, 200, 429]);
+    publicRateLimit.setLimit(600);
+  });
+
+  test('body route công khai tối đa 64 KB → 413', async () => {
+    const res = await fetch(base + '/public/leads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'ZZT Lớn', phone: '0900000000', message: 'x'.repeat(70_000) }),
+    });
+    assert.equal(res.status, 413);
+  });
+});
+
 
 describe('Thống kê thanh toán của shop (Admin)', () => {
   /** Ghi thẳng đơn + payment như máy POS đã đồng bộ lên. */

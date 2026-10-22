@@ -116,6 +116,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(400).json({ error: 'JSON không hợp lệ' });
     return;
   }
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Dữ liệu gửi lên quá lớn' });
+    return;
+  }
   const pgErr = fromPg(err ?? {});
   if (pgErr) {
     res.status(pgErr.status).json({ error: pgErr.message });

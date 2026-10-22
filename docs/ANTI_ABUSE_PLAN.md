@@ -9,13 +9,13 @@
 | Chỗ | Đang chống | Thiếu |
 |---|---|---|
 | `/pos`, `/sync` | Giới hạn 120 lượt / phút / máy (`http/rate-limit.ts`, theo `x-device-id` hoặc IP) | Thùng theo `x-device-id` — kẻ phá đổi id mỗi request là né được |
-| Đăng nhập Admin / cổng chủ shop / thu ngân | Sai 10 lần / 15 phút → khoá **theo email** | Không giới hạn **theo IP**: dò nhiều email một lúc vẫn được; hash mật khẩu tốn CPU → dùng để làm nghẽn |
+| Đăng nhập Admin / cổng chủ shop / thu ngân | Sai 10 lần / 15 phút → khoá **theo email**; ✅ 20 lượt / phút / **IP** (`authRateLimit`, gồm `/pos/activate`, `/auth/zalo`) | Chưa giới hạn số phép băm mật khẩu đồng thời |
 | `/pos/activate` (mã kích hoạt) | Khoá theo IP khi sai nhiều | — |
-| `/public/order/:token` (khách gọi món QR) | Giới hạn yêu cầu đang chờ theo bàn & theo quán | Không giới hạn theo IP; token bàn lộ ra (ảnh chụp mã QR) là spam được tới ngưỡng |
+| `/public/order/:token` (khách gọi món QR) | Giới hạn yêu cầu đang chờ theo bàn & theo quán; ✅ mọi `/public/*` 600 lượt / phút / IP (`publicRateLimit`, web chuyển tiếp IP khách) | Token bàn lộ ra (ảnh chụp mã QR) vẫn spam được tới ngưỡng |
 | `/public/leads` (form đăng ký) | 5 lần / 10 phút / IP, ô bẫy bot, chỉ tin `x-client-ip` từ mạng nội bộ | Bot đổi IP (proxy / botnet) vẫn spam được; chưa có captcha |
 | WebSocket `/pos/stream` | `maxPayload` 16 KB, xác thực license | Chưa giới hạn số kết nối / IP |
-| Body request | `express.json` tối đa 5 MB cho mọi route | Route công khai chỉ cần vài KB |
-| Caddy | HTTPS, nén | Chưa giới hạn tần suất, chưa giới hạn kích thước body, IP thật của VPS lộ trên DNS |
+| Body request | `express.json` tối đa 5 MB; ✅ route công khai / đăng nhập 64 KB (backend + Caddy) | — |
+| Caddy | HTTPS, nén; ✅ `trusted_proxies` Cloudflare + `CF-Connecting-IP`, timeout chống Slowloris, giới hạn body | Cloudflare proxy + tường lửa `deploy/firewall-cloudflare.sh`: chủ dự án làm theo DEPLOY.md mục 1b |
 
 Các giới hạn đều **trong bộ nhớ** — mất khi khởi động lại, chỉ đúng khi chạy 1 tiến trình backend (hiện đúng vậy).
 
@@ -55,10 +55,14 @@ Các giới hạn đều **trong bộ nhớ** — mất khi khởi động lại
 
 | Đợt | Việc | Công sức | Chi phí |
 |---|---|---|---|
-| **1 — trước khi mở bán** | Cloudflare proxy + tường lửa chỉ nhận IP Cloudflare + `trusted_proxies`; Caddy body / timeout; giới hạn theo IP cho route công khai & đăng nhập; body 16 KB cho `/public` | ~1 ngày | 0đ |
+| **1 — trước khi mở bán** ✅ phần repo xong 2026-10-22; còn bật Cloudflare + chạy script tường lửa ([DEPLOY.md mục 1b](DEPLOY.md#1b-cloudflare--tường-lửa-chống-ddos)) | Cloudflare proxy + tường lửa chỉ nhận IP Cloudflare + `trusted_proxies`; Caddy body / timeout; giới hạn theo IP cho route công khai & đăng nhập; body 16 KB cho `/public` | ~1 ngày | 0đ |
 | **2 — khi có khách thật** | Turnstile cho form đăng ký (bật / tắt bằng cấu hình); gộp lead trùng, trần lead / ngày, cờ nghi spam; trần theo IP cho `/pos`, `/sync`; giới hạn WebSocket | ~1–2 ngày | 0đ |
 | **3 — vận hành** | Bảng giám sát + nhắn Zalo khi vượt ngưỡng; công tắc khẩn cấp; `statement_timeout`; sổ tay ứng phó | ~1–2 ngày | 0đ |
 | Khi > 1 máy chủ | Chuyển bộ đếm giới hạn từ bộ nhớ sang Postgres / Redis | tuỳ | Redis nhỏ ~0–100k/tháng |
+
+Khác kế hoạch ban đầu khi làm Đợt 1: body route công khai 64 KB (không phải 16 KB — gọi món nhiều món kèm ghi chú cần vài chục KB);
+**không bật Bot Fight Mode** (gói Free không miễn được theo đường dẫn → chặn nhầm máy POS / webhook SePay); quy tắc rate limit gói Free
+chỉ chặn được 10 giây (không phải 1 phút) — đủ để làm chậm dò mật khẩu, phần còn lại do giới hạn trong app.
 
 Đợt 1 phần Cloudflare / tường lửa là cấu hình tài khoản & VPS (chủ dự án làm theo hướng dẫn trong [DEPLOY.md](DEPLOY.md));
 phần Caddy và code backend làm trong repo.

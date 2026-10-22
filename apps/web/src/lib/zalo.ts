@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientIpHeader } from './client-ip';
 
 /**
  * Đăng nhập Zalo (bước Z2) — phía server Next. Backend lo OAuth (src/modules/zalo-login.ts);
@@ -25,7 +26,8 @@ export async function zaloApps(): Promise<Record<ZaloApp, boolean>> {
 export async function zaloCall<T>(path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
   const res = await fetch(BACKEND_URL + path, {
     method: init.method ?? 'GET',
-    headers: { 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+    // Chưa đăng nhập (bắt đầu / hoàn tất đăng nhập Zalo) → kèm IP khách cho giới hạn tần suất của backend
+    headers: { 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : await clientIpHeader()) },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     cache: 'no-store',
   });
