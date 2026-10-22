@@ -2156,7 +2156,7 @@ describe('Tài khoản kỹ thuật viên (G+)', () => {
     assert.ok(tok);
     assert.equal((await as(tok, 'GET', '/admin/devices?limit=5')).status, 200);
     assert.equal((await as(tok, 'GET', '/admin/devices/alerts')).status, 200);
-    for (const path of ['/admin/tenants', '/admin/overview', '/admin/invoices', '/admin/plans', '/admin/notifications', '/admin/users', '/admin/holidays']) {
+    for (const path of ['/admin/tenants', '/admin/overview', '/admin/payment-stats', '/admin/invoices', '/admin/plans', '/admin/notifications', '/admin/users', '/admin/holidays']) {
       assert.equal((await as(tok, 'GET', path)).status, 403, path);
     }
     assert.equal((await as(tok, 'POST', '/admin/devices/bulk', { modelId: randomUUID(), serials: ['ZZX1'] })).status, 403);
@@ -2242,6 +2242,70 @@ describe('Tổng quan Admin', () => {
 
   test('chưa đăng nhập → 401', async () => {
     assert.equal((await api('GET', '/admin/overview', undefined, false)).status, 401);
+  });
+});
+
+describe('Thống kê thanh toán của shop (Admin)', () => {
+  /** Ghi thẳng đơn + payment như máy POS đã đồng bộ lên. */
+  async function seedOrder(tenantId: string, at: string, pays: { method: string; amount: number; status?: string }[], orderStatus = 'paid') {
+    const oid = randomUUID();
+    await withAdmin(async (db) => {
+      const put = (entity: string, id: string, data: object) =>
+        db.query("INSERT INTO sync_records (tenant_id, entity, id, data, updated_at, version, device_id) VALUES ($1, $2, $3, $4, now(), 1, 'dev-test')", [
+          tenantId,
+          entity,
+          id,
+          JSON.stringify({ id, created_at: at, ...data }),
+        ]);
+      await put('orders', oid, { status: orderStatus, total: pays.reduce((s, p) => s + p.amount, 0) });
+      for (const p of pays) await put('payments', randomUUID(), { order_id: oid, method: p.method, amount: p.amount, status: p.status ?? 'confirmed' });
+    });
+  }
+
+  test('xếp shop theo lượt chuyển khoản, lọc khoảng ngày / tối thiểu / tìm kiếm / hình thức', async () => {
+    const a = (await api('POST', '/admin/tenants', { code: 'ZZTPAY1', name: 'Shop CK nhiều' })).body.id;
+    const b = (await api('POST', '/admin/tenants', { code: 'ZZTPAY2', name: 'Shop CK ít' })).body.id;
+    const day = '2031-03-15T03:00:00Z';
+    for (let i = 0; i < 3; i++) await seedOrder(a, day, [{ method: 'vietqr', amount: 100_000 }]);
+    await seedOrder(a, day, [{ method: 'cash', amount: 50_000 }]);
+    await seedOrder(b, day, [
+      { method: 'vietqr', amount: 500_000 },
+      { method: 'cash', amount: 10_000 },
+    ]);
+    // Không tính: payment chưa xác nhận, đơn huỷ, ngoài khoảng ngày
+    await seedOrder(b, day, [{ method: 'vietqr', amount: 999, status: 'pending' }]);
+    await seedOrder(b, day, [{ method: 'vietqr', amount: 999 }], 'cancelled');
+    await seedOrder(b, '2031-04-02T03:00:00Z', [{ method: 'vietqr', amount: 999 }]);
+
+    const get = (q: string) => api('GET', `/admin/payment-stats?from=2031-03-01&to=2031-03-31&search=ZZTPAY&${q}`);
+    const r = await get('');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('x-total-count'), '2');
+    assert.deepEqual(
+      r.body.rows.map((x: any) => [x.code, x.count, x.amount, x.allCount]),
+      [
+        ['ZZTPAY1', 3, 300_000, 4],
+        ['ZZTPAY2', 1, 500_000, 2],
+      ],
+    );
+    assert.equal(r.body.rows[0].share, 75);
+    assert.deepEqual(r.body.summary, { shops: 2, count: 4, amount: 800_000 });
+
+    assert.deepEqual((await get('sort=amount')).body.rows.map((x: any) => x.code), ['ZZTPAY2', 'ZZTPAY1']);
+    assert.deepEqual((await get('minCount=2')).body.rows.map((x: any) => x.code), ['ZZTPAY1']);
+    assert.deepEqual((await get('method=cash')).body.rows.map((x: any) => [x.code, x.count]), [
+      ['ZZTPAY1', 1],
+      ['ZZTPAY2', 1],
+    ]);
+    assert.equal((await get('method=all')).body.summary.count, 6);
+    const page2 = (await get('limit=1&offset=1')).body;
+    assert.equal(page2.rows[0].code, 'ZZTPAY2');
+    assert.equal(page2.summary.shops, 2);
+    assert.equal((await api('GET', '/admin/payment-stats?from=2031-03-31&to=2031-03-01')).status, 400);
+  });
+
+  test('chưa đăng nhập → 401', async () => {
+    assert.equal((await api('GET', '/admin/payment-stats?from=2031-03-01&to=2031-03-31', undefined, false)).status, 401);
   });
 });
 
