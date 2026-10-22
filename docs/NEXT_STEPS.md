@@ -45,6 +45,11 @@ Chủ dự án còn phải tự làm (không phải code):
 - [ ] Đăng ký Zalo OA + duyệt 4 mẫu ZNS → điền `ZALO_*`, `ZNS_TEMPLATE_*` (tham số mẫu ghi ở `apps/backend/src/notify/index.ts`).
 - [ ] Điền `PUBLIC_BACKEND_URL`, `PUBLIC_WEB_URL`, `PUBLIC_CONTACT_PHONE`, `PUBLIC_CONTACT_ZALO` trong `apps/web/.env.local`.
 - [ ] Máy bán hàng cài giọng đọc Tiếng Việt (Windows Settings → Time & Language → Speech).
+- [ ] **Trước khi mở bán trên VPS — chống DDoS (phần còn lại của Đợt 1, [DEPLOY.md mục 1b](DEPLOY.md#1b-cloudflare--tường-lửa-chống-ddos))**. Phần trong repo đã xong 2026-10-22, còn:
+  - [ ] Đưa tên miền lên Cloudflare (gói Free), bản ghi A `WEB_DOMAIN` + `API_DOMAIN` bật **Proxy (đám mây cam)**.
+  - [ ] SSL/TLS: **Full (strict)**; thêm 1 quy tắc Rate limiting (POST trên web + `/pos/login`, `/pos/activate`); **không** bật Bot Fight Mode.
+  - [ ] SAU KHI Proxy đã bật: `sudo bash /root/pos-system/deploy/firewall-cloudflare.sh install` (làm ngược thứ tự là web/API không vào được).
+  - [ ] SSH chỉ đăng nhập bằng khoá; kiểm tra gọi thẳng IP VPS không còn trả lời.
 
 ---
 
