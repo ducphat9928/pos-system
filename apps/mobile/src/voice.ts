@@ -9,6 +9,7 @@ import { bankVoiceClips } from '@pos/shared-types';
 import { playClips } from '@pos/ui/voice';
 import { pos, posEvents } from './api';
 import { isNative, PosPush } from './native';
+import { syncBankNotify } from './bank-notify';
 import { useFeature } from '../../desktop/src/renderer/src/hooks/useLicense';
 
 export interface VoicePrefs {
@@ -62,12 +63,20 @@ export function useBankVoice(): void {
 
   useEffect(() => {
     void registerPush();
-    return posEvents.onBankEvent((e) => {
+    // Đọc thông báo MB: chép license xuống phần Java lúc mở app và mỗi lần quay lại (đăng xuất / đổi shop)
+    void syncBankNotify();
+    const onShow = () => document.visibilityState === 'visible' && void syncBankNotify();
+    document.addEventListener('visibilitychange', onShow);
+    const off = posEvents.onBankEvent((e) => {
       const prefs = getVoicePrefs();
       // Chạy nền thì phần Java đọc theo tin đẩy — không đọc trùng
       if (!e.fresh || !ttsRef.current || !prefs.enabled || document.visibilityState !== 'visible') return;
       const short = e.result === 'short' && e.order ? e.order.order.total - e.order.order.paidAmount : null;
       void playClips(['ting', ...bankVoiceClips(e.amount, short)], prefs.volume).catch((err: unknown) => console.warn('[voice] không phát được', err));
     });
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onShow);
+    };
   }, []);
 }

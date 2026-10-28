@@ -41,6 +41,27 @@ export const PosPush = registerPlugin<{
   openAutostartSettings(): Promise<{ opened: 'autostart' | 'details' }>;
 }>('PosPush');
 
+export interface BankNotifyStatus {
+  /** Đã cấp quyền "Truy cập thông báo" cho app. */
+  permission: boolean;
+  enabled: boolean;
+  /** Máy có cài app MB Bank. */
+  bankAppInstalled: boolean;
+  /** Số thông báo chờ gửi lên máy chủ (mất mạng). */
+  queued: number;
+  lastSentAt: number | null;
+  /** not_selected = shop không chọn nguồn này; offline; http_401… */
+  lastError: string | null;
+}
+
+/** Nhận tiền từ thông báo app MB Bank trên máy này (BankNotifyPlugin.java). */
+export const BankNotify = registerPlugin<{
+  configure(opts: { enabled: boolean; serverUrl: string | null; token: string | null; deviceId: string | null }): Promise<void>;
+  status(): Promise<BankNotifyStatus>;
+  openPermissionSettings(): Promise<void>;
+  flush(): Promise<void>;
+}>('BankNotify');
+
 const KEY = 'pos.btPrinter';
 
 /** Máy in đã chọn trên máy này (null = in bằng lệnh in của Android). */
