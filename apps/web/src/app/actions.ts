@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { backend, backendList, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
 import { clientIpHeader } from '@/lib/client-ip';
-import type { AdminUser, Plan, Tenant } from '@/lib/types';
+import type { AdminUser, BankBillingMode, Plan, Tenant } from '@/lib/types';
 
 // ---------- Đăng nhập ----------
 
@@ -279,6 +279,17 @@ export async function issueShopBankWebhook(tenantId: string): Promise<{ ok: true
   }
 }
 
+/** Nhận tiền vào qua thông báo app MB Bank trên máy Android của shop (thay SePay). */
+export async function switchToAndroidBankSource(tenantId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook/android`, { method: 'POST' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã chuyển sang nhận tiền qua máy Android (thông báo MB)' };
+}
+
 export async function disableShopBankWebhook(tenantId: string): Promise<ActionResult> {
   try {
     await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook`, { method: 'DELETE' });
@@ -287,6 +298,43 @@ export async function disableShopBankWebhook(tenantId: string): Promise<ActionRe
   }
   revalidatePath(`/admin/tenants/${tenantId}`);
   return { ok: true, message: 'Đã tắt webhook ngân hàng' };
+}
+
+export async function setShopBankBilling(tenantId: string, input: { mode: BankBillingMode; monthlyFee: number; perUseFee: number }): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-billing`, { method: 'PUT', body: input });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã lưu cách thu phí' };
+}
+
+/** Lượt tiền vào của shop theo ngày / tuần / tháng (thẻ trong trang shop). */
+export async function getTenantBankUsage(
+  tenantId: string,
+  group: 'day' | 'week' | 'month',
+  from: string,
+  to: string,
+): Promise<{ ok: true; points: unknown[] } | { ok: false; error: string }> {
+  try {
+    const qs = new URLSearchParams({ group, from, to });
+    const r = await backend<{ points: unknown[] }>(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-usage?${qs}`);
+    return { ok: true, points: r.points };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
+export async function deleteShopBankBilling(tenantId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-billing`, { method: 'DELETE' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã thôi thu phí loa đọc tiền' };
 }
 
 // ---------- Thiết bị (bước G) ----------

@@ -185,12 +185,34 @@ export const PAYMENT_METHOD = { vietqr: 'Chuyển khoản (tự động)', cash:
 export const CYCLE_LABEL = { monthly: 'Tháng', semiannual: '6 tháng', yearly: 'Năm' } as const;
 
 /** Webhook ngân hàng của shop (bước F) — key chỉ thấy một lần lúc cấp. */
+/** Nguồn nhận tiền vào: SePay (webhook) / máy Android của shop đọc thông báo app MB. */
+export type ShopBankSource = 'sepay' | 'android_notify';
+export const BANK_SOURCE: Record<ShopBankSource, string> = { sepay: 'SePay', android_notify: 'Máy Android (MB)' };
+
 export interface ShopBankWebhook {
   configured: boolean;
-  provider: string | null;
+  provider: ShopBankSource | null;
   keyHint: string | null;
   createdAt: string | null;
   lastEventAt: string | null;
+}
+
+/** Thu phí kết nối ngân hàng + loa đọc tiền: trọn gói tháng / theo lượt tiền vào, trả sau cuối tháng. */
+export type BankBillingMode = 'monthly' | 'per_use';
+export const BANK_BILLING_MODE: Record<BankBillingMode, string> = { monthly: 'Theo tháng', per_use: 'Theo lượt' };
+
+export interface ShopBankBilling {
+  /** null = chưa thu phí */
+  mode: BankBillingMode | null;
+  monthlyFee: number;
+  perUseFee: number;
+  nextMode: BankBillingMode | null;
+  /** YYYY-MM-01 — tháng bắt đầu áp nextMode */
+  nextFrom: string | null;
+  /** YYYY-MM-01 — tháng hiện tại */
+  month: string;
+  uses: number;
+  estimate: number;
 }
 
 export interface ShopBankEvent {

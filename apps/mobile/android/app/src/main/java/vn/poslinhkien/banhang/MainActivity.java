@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BtPrinterPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(PosPushPlugin.class);
+        registerPlugin(BankNotifyPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

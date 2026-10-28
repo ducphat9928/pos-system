@@ -31,6 +31,29 @@ Máy POS: đủ tiền → đơn "Đã thanh toán", đóng mã QR, loa đọc "
 4. **App POS** của shop → Cài đặt → **Tài khoản nhận chuyển khoản**: chọn ngân hàng + số tài khoản + tên chủ tài khoản **trùng với tài khoản ở bước 1** (VietQR in ra phải trỏ về đúng tài khoản SePay đang theo dõi).
 5. **Kiểm tra**: tạo một đơn nhỏ (vd 2.000đ) → chọn Chuyển khoản → quét mã → chuyển → máy POS phải tự báo "Đã nhận" trong vài giây. Thẻ "Webhook ngân hàng" trên Admin hiện giao dịch vừa nhận.
 
+## Nguồn nhận tiền: SePay hoặc máy Android (thông báo MB)
+
+Web Admin → Cửa hàng → thẻ **"Kết nối ngân hàng"** → công tắc **Nguồn nhận tiền**, chuyển qua lại được (chuyển sang Android thì key SePay cũ hết tác dụng ngay; chuyển về SePay thì cấp key mới).
+
+- **SePay**: như các bước trên.
+- **Máy Android (MB)** — miễn phí, không cần SePay: một máy Android ở quầy cài **app bán hàng bản APK ≥ 0.1.10** (đã đăng nhập shop) và **app MB Bank** (tài khoản nhận tiền bán hàng, bật thông báo biến động số dư). Trong app bán hàng: **Thêm → Nhận tiền từ thông báo MB** → tích bật → **Cấp quyền** "Truy cập thông báo". Nên bỏ giới hạn pin + bật tự khởi động (thẻ Loa báo tiền).
+  - Luồng: thông báo MB → `BankNotifyService.java` chuyển nguyên văn lên `POST /pos/bank-notify` (license máy) → máy chủ tách số tiền + nội dung (`apps/backend/src/bank/notify-parse.ts`) → như webhook SePay (máy POS khác nhận qua WebSocket, tin đẩy loa, đếm lượt tính phí).
+  - Chống trùng theo nội dung thông báo (dòng số dư khác nhau mỗi giao dịch) → hai máy cùng bật vẫn một giao dịch. Mất mạng → máy giữ hàng đợi, gửi lại khi có mạng.
+  - **MB đổi mẫu thông báo** → chỉ sửa `notify-parse.ts` trên máy chủ, không cần phát hành lại APK. Thêm ngân hàng khác → thêm gói app vào `NOTIFY_PACKAGES` (backend) + `BankNotifySender.PACKAGES` và `<queries>` trong AndroidManifest (APK mới).
+  - Đánh đổi: máy phải luôn bật, có mạng, được chạy nền; khách sửa nội dung chuyển khoản → loa vẫn đọc nhưng đơn phải bấm "Đã nhận tiền" tay.
+  - **Chưa thử với thông báo MB thật** — mẫu trong `notify-parse.ts` theo dạng `TK …|GD: +150,000VND …|SD: …|ND: …`; lần đầu cài cho shop: chuyển thử 2.000đ, xem Admin có hiện giao dịch không.
+
+## Thu phí dịch vụ: theo tháng / theo lượt
+
+Cùng thẻ "Kết nối ngân hàng" → **Thu phí dịch vụ**: Admin chọn cho từng shop (chỉ Admin đổi được), đơn giá đặt riêng từng shop:
+
+- **Theo tháng**: trọn gói mỗi tháng có dùng (đang bật kết nối hoặc có tiền vào trong tháng).
+- **Theo lượt**: mỗi giao dịch tiền vào = một lượt (SePay gửi lại / nhiều máy cùng đọc vẫn một lượt) × đơn giá.
+- **Trả sau**: đầu tháng job billing chốt tháng trước thành hoá đơn INV… (hạn 7 ngày, hiện ở cổng chủ shop), mỗi tháng một lần (`bank_addon_bills`). Đơn giá 0đ → không tạo hoá đơn.
+- Đổi chế độ khi đang thu → **áp từ tháng sau** (tháng này vẫn tính chế độ cũ); đổi đơn giá → áp ngay cho tháng chưa chốt. Lần đầu đặt → áp ngay tháng này (tháng đầu theo tháng thu trọn gói).
+- **Thôi thu phí** → các tháng đã qua vẫn chốt hoá đơn; tháng đang dùng dở không thu.
+- Mã nguồn: `apps/backend/src/bank/billing.ts`.
+
 ## Chạy thử trên máy dev (chưa có VPS)
 
 SePay phải gọi được tới backend qua internet — `http://localhost:4000` thì không. Hai cách:
@@ -68,8 +91,7 @@ Mỗi lần gửi đổi `id` (trùng `id` thì bị coi là giao dịch đã nh
 
 - **Casso** (casso.vn): tương tự SePay (có gói miễn phí giới hạn) — thêm được bằng một route webhook mới nếu shop đã dùng Casso.
 - **Open API trực tiếp của ngân hàng** (MB, VietinBank, BIDV…): cần ký hợp đồng doanh nghiệp với từng ngân hàng — chỉ đáng làm khi có nhiều shop dùng cùng một ngân hàng.
-- **Miễn phí hoàn toàn — đọc thông báo app ngân hàng trên điện thoại Android**: một máy Android ở quán đăng nhập app ngân hàng của shop, bật thông báo biến động số dư; app POS Android (quyền "Truy cập thông báo", `NotificationListenerService`) đọc số tiền + nội dung rồi gửi lên backend như một webhook. Đánh đổi: mỗi ngân hàng một mẫu thông báo (đổi mẫu là phải sửa), vài ngân hàng không ghi nội dung chuyển khoản (đọc được số tiền nhưng không khớp được mã HD…), máy phải luôn bật và được chạy nền. Hợp cho shop nhỏ không muốn trả phí SePay.
 - **Email báo giao dịch** của ngân hàng (đọc hộp thư qua IMAP): miễn phí với ngân hàng có gửi email, nhưng thường trễ hơn và mỗi ngân hàng một mẫu.
 - SMS Banking: ngân hàng thu phí SMS hàng tháng — không lợi hơn SePay.
 
-Mã nguồn: `apps/backend/src/modules/webhooks.ts` (nhận webhook), `src/modules/bank-webhooks.ts` (Admin bật / đổi key), `apps/desktop/src/main/bank-feed.ts` + `realtime.ts` (máy POS nhận và xác nhận đơn).
+Mã nguồn: `apps/backend/src/modules/webhooks.ts` (nhận webhook), `src/modules/pos.ts` (`/pos/bank-notify`), `src/modules/bank-webhooks.ts` (Admin bật / đổi key), `apps/desktop/src/main/bank-feed.ts` + `realtime.ts` (máy POS nhận và xác nhận đơn).

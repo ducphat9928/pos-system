@@ -53,6 +53,7 @@ import {
   getLicenseState,
   login,
   logout,
+  posConnection,
   posRequest,
   refreshLicense,
   renew,
@@ -304,6 +305,7 @@ const handlers: Handlers = {
     registerPush: async (token: string | null) => {
       await posRequest('POST', '/pos/push-token', { token });
     },
+    connection: posConnection,
   },
 };
 

@@ -5,11 +5,14 @@
  * - GET  /pos/bank-events      tiền vào tài khoản bán hàng của shop (sau con trỏ ?after=) → tự xác nhận đơn + loa
  * - POST /pos/login            app mobile: email + mật khẩu chủ shop / thu ngân → tự kích hoạt máy, trả license + người dùng
  * - POST /pos/push-token       app Android: token Firebase của máy (null = bỏ) → máy chủ đánh thức máy đọc loa khi tiền vào
+ * - POST /pos/bank-notify      app Android: nguyên văn thông báo app ngân hàng MB (shop chọn nguồn 'android_notify') → như webhook SePay
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { LicenseClaims, LicenseResponse } from '@pos/shared-types';
-import { getShopWebhook, listPosBankEvents } from '../bank/shop.js';
+import { NOTIFY_PACKAGES, parseBankNotification } from '../bank/notify-parse.js';
+import { pushBankVoice } from '../bank/push.js';
+import { getShopWebhook, listPosBankEvents, recordShopBankEvent } from '../bank/shop.js';
 import { billingBank, createSubscriptionInvoice, openSubscriptionInvoice, paymentInfo } from '../billing/service.js';
 import { pool, withTenant, type Db } from '../db/pool.js';
 import { HttpError, route } from '../http/errors.js';
@@ -355,12 +358,7 @@ posRouter.get(
       .parse(req.query);
     const out = await withTenant(claims.tenant.id, async (db) => {
       // Gói hiện tại (DB, không tin license cũ) phải có bankWebhook — gói Bình dân xác nhận đơn chuyển khoản bằng tay.
-      const f = await db.query<{ allowed: boolean | null }>(
-        `SELECT (p.features->>'bankWebhook')::boolean AS allowed FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-         WHERE s.tenant_id = $1 AND s.status <> 'cancelled'`,
-        [claims.tenant.id],
-      );
-      if (f.rows[0]?.allowed !== true) return { configured: false, allowed: false, events: [] };
+      if (!(await bankAllowed(db, claims.tenant.id))) return { configured: false, allowed: false, events: [] };
       return {
         configured: (await getShopWebhook(db, claims.tenant.id)).configured,
         allowed: true,
@@ -368,5 +366,51 @@ posRouter.get(
       };
     });
     res.json(out);
+  }),
+);
+
+/** Gói hiện tại (DB, không tin license cũ) có tự xác nhận đơn chuyển khoản. */
+async function bankAllowed(db: Db, tenantId: string): Promise<boolean> {
+  const f = await db.query<{ allowed: boolean | null }>(
+    `SELECT (p.features->>'bankWebhook')::boolean AS allowed FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+     WHERE s.tenant_id = $1 AND s.status <> 'cancelled'`,
+    [tenantId],
+  );
+  return f.rows[0]?.allowed === true;
+}
+
+posRouter.post(
+  '/bank-notify',
+  route(async (req, res) => {
+    const claims = await posAuth(req);
+    const b = z
+      .object({
+        package: z.enum(NOTIFY_PACKAGES),
+        title: z.string().max(500).default(''),
+        text: z.string().min(1).max(4000),
+        /** Lúc thông báo hiện trên máy (ms) */
+        postedAt: z.number().int().positive(),
+      })
+      .parse(req.body ?? {});
+    const ok = await withTenant(claims.tenant.id, async (db) => {
+      const w = await getShopWebhook(db, claims.tenant.id);
+      return w.provider === 'android_notify' && (await bankAllowed(db, claims.tenant.id));
+    });
+    // 409: máy ngừng gửi (shop dùng SePay / chưa bật / gói không có) — phần Java bỏ thông báo, không xếp hàng gửi lại
+    if (!ok) throw new HttpError(409, 'Cửa hàng chưa chọn nhận tiền qua thông báo trên máy Android');
+    const p = parseBankNotification(b.title, b.text);
+    if (!p) {
+      res.json({ result: 'ignored' });
+      return;
+    }
+    // Giờ trên máy có thể lệch — không nhận giờ tương lai
+    const at = new Date(Math.min(b.postedAt, Date.now()));
+    const result = await recordShopBankEvent(
+      claims.tenant.id,
+      { provider: 'android_mb', txnId: p.txnId, direction: 'in', amount: p.amount, description: p.description, accountNumber: p.accountNumber, transactedAt: at },
+      { ...b, deviceId: claims.deviceId },
+    );
+    res.json({ result: result.status, amount: p.amount });
+    if (result.status === 'recorded') void pushBankVoice(result.tenantId, p.amount, result.orderCode);
   }),
 );

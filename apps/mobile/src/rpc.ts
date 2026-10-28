@@ -44,6 +44,8 @@ export interface MobileApi {
     exportDb(): Promise<Uint8Array>;
     /** Token Firebase của máy (bản APK) → máy chủ đánh thức máy đọc loa báo tiền khi app chạy nền. */
     registerPush(token: string | null): Promise<void>;
+    /** Máy chủ + license của máy — phần Java tự gửi thông báo ngân hàng khi app chạy nền. null = chưa đăng nhập. */
+    connection(): Promise<{ serverUrl: string; token: string; deviceId: string } | null>;
   };
 }
 
@@ -66,7 +68,7 @@ export const MOBILE_CHANNELS: { [G in keyof MobileApi]: (keyof MobileApi[G])[] }
   attendance: ['employees', 'punch', 'mine'],
   support: ['info', 'report'],
   license: ['get', 'login', 'logout', 'user', 'zaloLoginUrl', 'zaloRedeem', 'zaloLinkUrl', 'zaloLinkStatus', 'zaloUnlink', 'refresh', 'billing', 'renew', 'applyUnlock', 'useSoftLockToday', 'beginSale', 'endSale'],
-  app: ['info', 'exportDb', 'registerPush'],
+  app: ['info', 'exportDb', 'registerPush', 'connection'],
 };
 
 export type WorkerRequest = { id: number; group: string; fn: string; args: unknown[] };

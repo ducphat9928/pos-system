@@ -15,6 +15,7 @@ import { LicenseNotice } from '../components/LicenseNotice';
 import { ZaloLinkCard } from './ZaloLinkCard';
 import { PrinterCard } from './PrinterCard';
 import { VoiceCard } from './VoiceCard';
+import { BankNotifyCard } from './BankNotifyCard';
 import { isNative } from '../native';
 import { useShopType } from '../../../desktop/src/renderer/src/hooks/useLicense';
 
@@ -186,6 +187,8 @@ export function HomeScreen({
         {user && <ZaloLinkCard serverUrl={license.serverUrl} />}
 
         <VoiceCard />
+
+        <BankNotifyCard />
 
         {isNative && <PrinterCard settings={settings} />}
 

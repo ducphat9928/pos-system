@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Building2, CalendarOff, Landmark, FileText, Inbox, LayoutDashboard, LifeBuoy, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, Building2, CalendarOff, Landmark, FileText, Inbox, LayoutDashboard, LifeBuoy, LogOut, MessageSquare, Package, Plug, Printer, Scale, Store, Users, type LucideIcon } from 'lucide-react';
 import { BRAND } from '@pos/shared-types';
 import { BrandMark, Button, cx } from '@pos/ui';
 import type { AdminUser } from '@/lib/types';
@@ -19,6 +19,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/invoices', label: 'Hoá đơn', icon: FileText },
   { href: '/admin/reconcile', label: 'Đối soát', icon: Scale },
   { href: '/admin/payment-stats', label: 'Thống kê thanh toán', icon: Landmark },
+  { href: '/admin/bank-usage', label: 'Thống kê lượt loa', icon: BarChart3 },
   { href: '/admin/notifications', label: 'Tin nhắn', icon: MessageSquare },
   { href: '/admin/plans', label: 'Gói cước', icon: Package },
   { href: '/admin/holidays', label: 'Kỳ nghỉ', icon: CalendarOff },
