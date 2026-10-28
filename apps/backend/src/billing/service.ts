@@ -154,15 +154,15 @@ export interface InvoiceLine {
 /** Hoá đơn tay (bán thiết bị, phí sửa chữa / lắp đặt) — thu qua VietQR / tiền mặt như hoá đơn cước. */
 export async function createInvoice(
   db: Db,
-  opts: { tenantId: string; lines: InvoiceLine[]; dueDays?: number; note?: string | null; createdBy?: string | null },
+  opts: { tenantId: string; lines: InvoiceLine[]; dueDays?: number; note?: string | null; createdBy?: string | null; source?: 'admin' | 'auto' },
 ): Promise<{ id: string; code: string; total: number }> {
   if (!opts.lines.length) throw new HttpError(400, 'Hoá đơn phải có ít nhất một dòng');
   const total = opts.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
   const code = await nextInvoiceCode(db);
   const inv = await db.query<{ id: string }>(
     `INSERT INTO invoices (code, tenant_id, source, subtotal, discount, total, due_date, note, created_by)
-     VALUES ($1, $2, 'admin', $3, 0, $3, now() + make_interval(days => $4), $5, $6) RETURNING id`,
-    [code, opts.tenantId, total, opts.dueDays ?? NEW_INVOICE_DUE_DAYS, opts.note ?? null, opts.createdBy ?? null],
+     VALUES ($1, $2, $7, $3, 0, $3, now() + make_interval(days => $4), $5, $6) RETURNING id`,
+    [code, opts.tenantId, total, opts.dueDays ?? NEW_INVOICE_DUE_DAYS, opts.note ?? null, opts.createdBy ?? null, opts.source ?? 'admin'],
   );
   const id = inv.rows[0]!.id;
   for (const l of opts.lines) {

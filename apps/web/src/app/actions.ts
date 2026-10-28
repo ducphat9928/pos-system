@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { backend, backendList, BackendError, formValues, TOKEN_COOKIE, toActionError, type ActionResult } from '@/lib/backend';
 import { clientIpHeader } from '@/lib/client-ip';
-import type { AdminUser, Plan, Tenant } from '@/lib/types';
+import type { AdminUser, BankBillingMode, Plan, Tenant } from '@/lib/types';
 
 // ---------- Đăng nhập ----------
 
@@ -287,6 +287,26 @@ export async function disableShopBankWebhook(tenantId: string): Promise<ActionRe
   }
   revalidatePath(`/admin/tenants/${tenantId}`);
   return { ok: true, message: 'Đã tắt webhook ngân hàng' };
+}
+
+export async function setShopBankBilling(tenantId: string, input: { mode: BankBillingMode; monthlyFee: number; perUseFee: number }): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-billing`, { method: 'PUT', body: input });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã lưu cách thu phí' };
+}
+
+export async function deleteShopBankBilling(tenantId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-billing`, { method: 'DELETE' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã thôi thu phí loa đọc tiền' };
 }
 
 // ---------- Thiết bị (bước G) ----------

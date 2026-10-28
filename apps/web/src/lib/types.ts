@@ -193,6 +193,24 @@ export interface ShopBankWebhook {
   lastEventAt: string | null;
 }
 
+/** Thu phí kết nối ngân hàng + loa đọc tiền: trọn gói tháng / theo lượt tiền vào, trả sau cuối tháng. */
+export type BankBillingMode = 'monthly' | 'per_use';
+export const BANK_BILLING_MODE: Record<BankBillingMode, string> = { monthly: 'Theo tháng', per_use: 'Theo lượt' };
+
+export interface ShopBankBilling {
+  /** null = chưa thu phí */
+  mode: BankBillingMode | null;
+  monthlyFee: number;
+  perUseFee: number;
+  nextMode: BankBillingMode | null;
+  /** YYYY-MM-01 — tháng bắt đầu áp nextMode */
+  nextFrom: string | null;
+  /** YYYY-MM-01 — tháng hiện tại */
+  month: string;
+  uses: number;
+  estimate: number;
+}
+
 export interface ShopBankEvent {
   id: number;
   amount: number;

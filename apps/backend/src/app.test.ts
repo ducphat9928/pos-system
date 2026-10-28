@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
 import { classifyDescription } from './bank/match.js';
+import { closeBankAddonMonth, createDueBankBills } from './bank/billing.js';
 import { runArchiveJob, warnUpcomingPurges } from './billing/archive.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
 import { createDueRenewals } from './billing/service.js';
@@ -2369,6 +2370,99 @@ describe('Tính năng theo gói: webhook ngân hàng', () => {
     });
     const r = await fetch(`${base}/pos/bank-events?after=0`, { headers: { authorization: `Bearer ${license}`, 'x-device-id': device } }).then((x) => x.json() as any);
     assert.deepEqual(r, { configured: false, allowed: false, events: [] });
+  });
+});
+
+describe('Thu phí loa đọc tiền: theo tháng / theo lượt', () => {
+  let txn = 0;
+  const shop = async (code: string, webhook: boolean) => {
+    const id = (await api('POST', '/admin/tenants', { code, name: `Shop ${code}` })).body.id as string;
+    const key = webhook ? ((await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey as string) : '';
+    return { id, key };
+  };
+  const pay = (key: string, amount: number, extra: Record<string, unknown> = {}) =>
+    fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${key}` },
+      body: JSON.stringify({ id: `bill-${Date.now()}-${++txn}`, transactionDate: '2026-10-03 18:00:00', content: 'chuyen tien', transferType: 'in', transferAmount: amount, ...extra }),
+    }).then((r) => r.json() as Promise<any>);
+  const thisMonth = () => withAdmin(async (db) => (await db.query("SELECT date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS m")).rows[0].m as string);
+  const nextMonth = () => withAdmin(async (db) => (await db.query("SELECT (date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '1 month')::date::text AS m")).rows[0].m as string);
+  const items = (code: string) =>
+    withAdmin(async (db) => (await db.query('SELECT it.description, it.qty, it.unit_price::int AS "unitPrice", i.source FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id WHERE i.code = $1', [code])).rows);
+
+  test('theo lượt: mỗi giao dịch tiền vào một lượt (gửi lại / tiền ra không tính), chốt tháng một lần', async () => {
+    const a = await shop('ZZTBILLA', true);
+    const dup = { id: `bill-dup-${Date.now()}` };
+    await pay(a.key, 100000);
+    await pay(a.key, 50000, dup);
+    await pay(a.key, 50000, dup);
+    await pay(a.key, 20000, { transferType: 'out' });
+    await pay(a.key, 70000);
+
+    const none = (await api('GET', `/admin/tenants/${a.id}/bank-billing`)).body;
+    assert.equal(none.mode, null);
+    assert.equal(none.uses, 3);
+
+    assert.equal((await api('PUT', `/admin/tenants/${a.id}/bank-billing`, { mode: 'per_use', monthlyFee: -1, perUseFee: 500 })).status, 400);
+    const set = await api('PUT', `/admin/tenants/${a.id}/bank-billing`, { mode: 'per_use', monthlyFee: 99000, perUseFee: 500 });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    assert.equal(set.body.mode, 'per_use'); // lần đầu đặt → áp ngay
+    assert.equal(set.body.estimate, 1500);
+
+    const month = await thisMonth();
+    const code = await withAdmin((db) => closeBankAddonMonth(db, a.id, month));
+    assert.ok(code);
+    const [line] = await items(code!);
+    assert.equal(line.qty, 3);
+    assert.equal(line.unitPrice, 500);
+    assert.equal(line.source, 'auto');
+    assert.match(line.description, /theo lượt \(3 giao dịch tiền vào\)/);
+    assert.equal(await withAdmin((db) => closeBankAddonMonth(db, a.id, month)), null); // chạy lại không tạo trùng
+  });
+
+  test('đổi chế độ khi đang dùng → hẹn từ tháng sau; chọn lại chế độ cũ = huỷ hẹn', async () => {
+    const b = await shop('ZZTBILLB', true);
+    await api('PUT', `/admin/tenants/${b.id}/bank-billing`, { mode: 'per_use', monthlyFee: 99000, perUseFee: 500 });
+    const sw = (await api('PUT', `/admin/tenants/${b.id}/bank-billing`, { mode: 'monthly', monthlyFee: 99000, perUseFee: 500 })).body;
+    assert.equal(sw.mode, 'per_use');
+    assert.equal(sw.nextMode, 'monthly');
+    assert.equal(sw.nextFrom, await nextMonth());
+
+    const back = (await api('PUT', `/admin/tenants/${b.id}/bank-billing`, { mode: 'per_use', monthlyFee: 99000, perUseFee: 500 })).body;
+    assert.equal(back.mode, 'per_use');
+    assert.equal(back.nextMode, null);
+
+    // Hẹn lại rồi chốt tháng này: tháng này vẫn tính theo lượt (0 lượt → không hoá đơn), tháng sau thành theo tháng
+    await api('PUT', `/admin/tenants/${b.id}/bank-billing`, { mode: 'monthly', monthlyFee: 99000, perUseFee: 500 });
+    const month = await thisMonth();
+    assert.equal(await withAdmin((db) => closeBankAddonMonth(db, b.id, month)), null);
+    const after = (await api('GET', `/admin/tenants/${b.id}/bank-billing`)).body;
+    assert.equal(after.mode, 'monthly');
+    assert.equal(after.nextMode, null);
+  });
+
+  test('theo tháng: thu trọn gói khi webhook đang bật; không bật, không có tiền vào → không thu', async () => {
+    const c = await shop('ZZTBILLC', true);
+    const d = await shop('ZZTBILLD', false);
+    for (const s of [c, d]) await api('PUT', `/admin/tenants/${s.id}/bank-billing`, { mode: 'monthly', monthlyFee: 99000, perUseFee: 0 });
+    assert.equal((await api('GET', `/admin/tenants/${c.id}/bank-billing`)).body.estimate, 99000);
+    const month = await thisMonth();
+    const code = await withAdmin((db) => closeBankAddonMonth(db, c.id, month));
+    const [line] = await items(code!);
+    assert.equal(line.qty, 1);
+    assert.equal(line.unitPrice, 99000);
+    assert.equal(await withAdmin((db) => closeBankAddonMonth(db, d.id, month)), null);
+  });
+
+  test('job chốt tháng trước: shop mới đặt trong tháng này chưa bị tính; thôi thu phí → xoá cài đặt', async () => {
+    const e = await shop('ZZTBILLE', true);
+    await api('PUT', `/admin/tenants/${e.id}/bank-billing`, { mode: 'monthly', monthlyFee: 99000, perUseFee: 0 });
+    const codes = await withAdmin((db) => createDueBankBills(db));
+    const mine = await withAdmin(async (db) => (await db.query('SELECT 1 FROM invoices WHERE tenant_id = $1', [e.id])).rowCount);
+    assert.equal(mine, 0, `không được tạo hoá đơn: ${codes.join(',')}`);
+    assert.equal((await api('DELETE', `/admin/tenants/${e.id}/bank-billing`)).status, 200);
+    assert.equal((await api('GET', `/admin/tenants/${e.id}/bank-billing`)).body.mode, null);
   });
 });
 
