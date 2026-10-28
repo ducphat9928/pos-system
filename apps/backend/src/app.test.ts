@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from './app.js';
 import { classifyDescription } from './bank/match.js';
+import { parseBankNotification } from './bank/notify-parse.js';
 import { closeBankAddonMonth, createDueBankBills } from './bank/billing.js';
 import { runArchiveJob, warnUpcomingPurges } from './billing/archive.js';
 import { computeLockFrom, updateTenantStatuses } from './billing/expiration.js';
@@ -2463,6 +2464,69 @@ describe('Thu phí loa đọc tiền: theo tháng / theo lượt', () => {
     assert.equal(mine, 0, `không được tạo hoá đơn: ${codes.join(',')}`);
     assert.equal((await api('DELETE', `/admin/tenants/${e.id}/bank-billing`)).status, 200);
     assert.equal((await api('GET', `/admin/tenants/${e.id}/bank-billing`)).body.mode, null);
+  });
+});
+
+describe('Nguồn nhận tiền: thông báo app MB trên máy Android', () => {
+  const MB = 'TK 03xxx789|GD: +150,000VND 28/10/26 10:15 |SD: 1,234,567VND|ND: NGUYEN VAN A chuyen tien HD2610280001';
+
+  test('tách số tiền + nội dung; tiền ra / thông báo khác → bỏ qua', () => {
+    const p = parseBankNotification('Thông báo biến động số dư', MB)!;
+    assert.equal(p.amount, 150000);
+    assert.equal(p.description, 'NGUYEN VAN A chuyen tien HD2610280001');
+    assert.equal(p.accountNumber, '03xxx789');
+    assert.equal(classifyDescription(p.description).type, 'pos_order');
+    assert.equal(parseBankNotification('x', MB.replace('+150,000', '-150,000')), null);
+    assert.equal(parseBankNotification('MB', 'Mã OTP của quý khách là 123456'), null);
+    assert.equal(parseBankNotification('t', 'Tài khoản 0123: +50.000 VND. Nội dung: ck HD2610280002')!.amount, 50000);
+    // cùng thông báo → cùng mã chống trùng; khác số dư → khác mã
+    assert.equal(parseBankNotification('t', MB)!.txnId, parseBankNotification('t', MB)!.txnId);
+    assert.notEqual(parseBankNotification('t', MB)!.txnId, parseBankNotification('t', MB.replace('1,234,567', '1,384,567'))!.txnId);
+  });
+
+  test('shop chọn nguồn Android: máy POS gửi thông báo → ghi giao dịch, hai máy cùng thông báo chỉ một lượt; SePay key hết tác dụng', async () => {
+    const id = (await api('POST', '/admin/tenants', { code: 'ZZTMBNOTI', name: 'Shop MB' })).body.id;
+    const plans = (await api('GET', '/admin/plans')).body;
+    const planId = plans.find((p: any) => p.features?.bankWebhook).id;
+    const inv = (await api('POST', `/admin/tenants/${id}/subscription`, { planId, billingCycle: 'monthly' })).body;
+    await api('POST', `/admin/invoices/${inv.id}/payments`, { amount: inv.total, method: 'cash' });
+    const devices: { license: string; device: string }[] = [];
+    for (let i = 0; i < 2; i++) {
+      const act = (await api('POST', `/admin/tenants/${id}/activation-codes`)).body.code;
+      const device = randomUUID();
+      devices.push({ device, license: (await api('POST', '/pos/activate', { code: act, deviceId: device }, false)).body.token });
+    }
+    const notify = (d: (typeof devices)[number], text: string, pkg = 'com.mbmobile') =>
+      fetch(base + '/pos/bank-notify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${d.license}`, 'x-device-id': d.device },
+        body: JSON.stringify({ package: pkg, title: 'Thông báo biến động số dư', text, postedAt: Date.now() }),
+      }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
+    const key = (await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey;
+    assert.equal((await notify(devices[0]!, MB)).status, 409); // đang dùng SePay
+
+    const sw = await api('POST', `/admin/tenants/${id}/bank-webhook/android`);
+    assert.equal(sw.status, 200, JSON.stringify(sw.body));
+    assert.equal(sw.body.provider, 'android_notify');
+    const sepay = await fetch(base + '/webhooks/sepay/shop', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Apikey ${key}` },
+      body: JSON.stringify({ id: 'mb-x', transactionDate: '2026-10-28 10:00:00', content: 'x', transferType: 'in', transferAmount: 1000 }),
+    });
+    assert.equal(sepay.status, 401);
+
+    const r1 = await notify(devices[0]!, MB);
+    assert.equal(r1.status, 200, JSON.stringify(r1.body));
+    assert.equal(r1.body.result, 'recorded');
+    assert.equal((await notify(devices[1]!, MB)).body.result, 'duplicate');
+    assert.equal((await notify(devices[0]!, 'Mã OTP 123456')).body.result, 'ignored');
+    assert.equal((await notify(devices[0]!, MB, 'com.other.app')).status, 400);
+
+    const ev = (await fetch(`${base}/pos/bank-events?after=0`, { headers: { authorization: `Bearer ${devices[1]!.license}`, 'x-device-id': devices[1]!.device } }).then((x) => x.json())) as any;
+    assert.equal(ev.configured, true);
+    assert.deepEqual(ev.events.map((e: any) => [e.amount, e.orderCode]), [[150000, 'HD2610280001']]);
+    assert.equal((await api('GET', `/admin/tenants/${id}/bank-billing`)).body.uses, 1);
   });
 });
 

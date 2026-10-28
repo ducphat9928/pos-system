@@ -279,6 +279,17 @@ export async function issueShopBankWebhook(tenantId: string): Promise<{ ok: true
   }
 }
 
+/** Nhận tiền vào qua thông báo app MB Bank trên máy Android của shop (thay SePay). */
+export async function switchToAndroidBankSource(tenantId: string): Promise<ActionResult> {
+  try {
+    await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook/android`, { method: 'POST' });
+  } catch (err) {
+    return toActionError(err);
+  }
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true, message: 'Đã chuyển sang nhận tiền qua máy Android (thông báo MB)' };
+}
+
 export async function disableShopBankWebhook(tenantId: string): Promise<ActionResult> {
   try {
     await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-webhook`, { method: 'DELETE' });

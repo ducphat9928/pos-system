@@ -10,16 +10,19 @@ import { classifyDescription } from './match.js';
 
 export const hashWebhookKey = (key: string) => createHash('sha256').update(key.trim()).digest('hex');
 
+/** Nguồn nhận tiền vào: SePay gọi webhook, hoặc máy Android của shop đọc thông báo app ngân hàng (POST /pos/bank-notify). */
+export type ShopBankSource = 'sepay' | 'android_notify';
+
 export interface ShopWebhookInfo {
   configured: boolean;
-  provider: string | null;
+  provider: ShopBankSource | null;
   keyHint: string | null;
   createdAt: Date | null;
   lastEventAt: Date | null;
 }
 
 export async function getShopWebhook(db: Db, tenantId: string): Promise<ShopWebhookInfo> {
-  const r = await db.query<{ provider: string; key_hint: string; created_at: Date; last_event_at: Date | null }>(
+  const r = await db.query<{ provider: ShopBankSource; key_hint: string | null; created_at: Date; last_event_at: Date | null }>(
     'SELECT provider, key_hint, created_at, last_event_at FROM tenant_bank_webhooks WHERE tenant_id = $1',
     [tenantId],
   );
@@ -33,13 +36,24 @@ export async function getShopWebhook(db: Db, tenantId: string): Promise<ShopWebh
 export async function issueShopWebhookKey(db: Db, tenantId: string, adminId: string | null): Promise<string> {
   const key = `shk_${randomBytes(24).toString('base64url')}`;
   await db.query(
-    `INSERT INTO tenant_bank_webhooks (tenant_id, key_hash, key_hint, created_by)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tenant_id) DO UPDATE SET key_hash = excluded.key_hash, key_hint = excluded.key_hint,
+    `INSERT INTO tenant_bank_webhooks (tenant_id, provider, key_hash, key_hint, created_by)
+     VALUES ($1, 'sepay', $2, $3, $4)
+     ON CONFLICT (tenant_id) DO UPDATE SET provider = 'sepay', key_hash = excluded.key_hash, key_hint = excluded.key_hint,
        created_by = excluded.created_by, created_at = now(), last_event_at = NULL`,
     [tenantId, hashWebhookKey(key), key.slice(-4), adminId],
   );
   return key;
+}
+
+/** Chuyển shop sang nhận tiền qua thông báo app ngân hàng trên máy Android — key SePay cũ (nếu có) hết tác dụng. */
+export async function setAndroidNotifySource(db: Db, tenantId: string, adminId: string | null): Promise<void> {
+  await db.query(
+    `INSERT INTO tenant_bank_webhooks (tenant_id, provider, key_hash, key_hint, created_by)
+     VALUES ($1, 'android_notify', NULL, NULL, $2)
+     ON CONFLICT (tenant_id) DO UPDATE SET provider = 'android_notify', key_hash = NULL, key_hint = NULL,
+       created_by = excluded.created_by, created_at = now(), last_event_at = NULL`,
+    [tenantId, adminId],
+  );
 }
 
 export type ShopIngestResult =
@@ -49,11 +63,16 @@ export type ShopIngestResult =
 
 export async function ingestShopBankEvent(apiKey: string, e: BankEvent, raw: unknown): Promise<ShopIngestResult> {
   // Bảng key không bật RLS: tìm shop trước, rồi mọi ghi chép trong ngữ cảnh shop đó.
-  const found = await pool.query<{ tenant_id: string }>('SELECT tenant_id FROM tenant_bank_webhooks WHERE key_hash = $1', [
+  const found = await pool.query<{ tenant_id: string }>("SELECT tenant_id FROM tenant_bank_webhooks WHERE key_hash = $1 AND provider = 'sepay'", [
     hashWebhookKey(apiKey),
   ]);
   const tenantId = found.rows[0]?.tenant_id;
   if (!tenantId) return { status: 'bad_key' };
+  return recordShopBankEvent(tenantId, e, raw);
+}
+
+/** Ghi tiền vào của shop (đã biết shop) — dùng chung cho SePay và thông báo Android. */
+export async function recordShopBankEvent(tenantId: string, e: BankEvent, raw: unknown): Promise<ShopIngestResult> {
   await pool.query('UPDATE tenant_bank_webhooks SET last_event_at = now() WHERE tenant_id = $1', [tenantId]);
 
   if (e.direction !== 'in' || e.amount <= 0) return { status: 'ignored' }; // loa chỉ đọc tiền vào
