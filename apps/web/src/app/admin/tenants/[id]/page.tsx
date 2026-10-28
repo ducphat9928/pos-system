@@ -22,6 +22,7 @@ import {
   type SupplyMove,
   type Tenant,
 } from '@/lib/types';
+import { BankUsageCard } from './BankUsageCard';
 import { BankWebhookCard } from './BankWebhookCard';
 import { CloudDataCard } from './CloudDataCard';
 import { EditTenantForm } from './EditTenantForm';
@@ -90,9 +91,12 @@ export default async function TenantDetailPage({
       />
 
       <div className="detail-grid">
-        <Card title="Thông tin cửa hàng">
-          <EditTenantForm tenant={tenant} justCreated={created === '1'} plans={plans} models={models} />
-        </Card>
+        <div className="stack" style={{ gap: 20, minWidth: 0 }}>
+          <Card title="Thông tin cửa hàng">
+            <EditTenantForm tenant={tenant} justCreated={created === '1'} plans={plans} models={models} />
+          </Card>
+          {(bankWebhook.configured || bankBilling.mode || bankEvents.length > 0) && <BankUsageCard tenantId={tenant.id} billing={bankBilling} />}
+        </div>
 
         <div className="stack" style={{ gap: 20 }}>
           <Card

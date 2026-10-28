@@ -17,6 +17,7 @@ import { suppliesRouter } from './modules/supplies.js';
 import { expirationRouter } from './modules/expiration.js';
 import { notificationsRouter } from './modules/notifications.js';
 import { overviewRouter } from './modules/overview.js';
+import { bankUsageRouter } from './modules/bank-usage.js';
 import { paymentStatsRouter } from './modules/payment-stats.js';
 import { posRouter } from './modules/pos.js';
 import { publicRouter } from './modules/public.js';
@@ -103,6 +104,7 @@ export function createApp() {
   app.use('/admin', notificationsRouter);
   app.use('/admin', overviewRouter);
   app.use('/admin', paymentStatsRouter);
+  app.use('/admin', bankUsageRouter);
   app.use('/admin', adminUsersRouter);
   app.use('/admin/integrations', zaloAdminRouter);
   app.use('/admin/storage', storageRouter);

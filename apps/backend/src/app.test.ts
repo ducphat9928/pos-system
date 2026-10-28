@@ -2467,6 +2467,48 @@ describe('Thu phí loa đọc tiền: theo tháng / theo lượt', () => {
   });
 });
 
+describe('Thống kê lượt tiền vào theo ngày / tuần / tháng (Admin)', () => {
+  test('một shop và mọi shop: kỳ trống hiện 0, tháng đã chốt kèm hoá đơn; khoảng sai → 400', async () => {
+    const id = (await api('POST', '/admin/tenants', { code: 'ZZTUSAGE', name: 'Shop Đếm Lượt' })).body.id;
+    const key = (await api('POST', `/admin/tenants/${id}/bank-webhook`)).body.apiKey;
+    for (const amount of [10000, 20000, 30000]) {
+      await fetch(base + '/webhooks/sepay/shop', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Apikey ${key}` },
+        body: JSON.stringify({ id: `usage-${randomUUID()}`, transactionDate: '2026-10-28 09:00:00', content: 'ck', transferType: 'in', transferAmount: amount }),
+      });
+    }
+    const today = await withAdmin(async (db) => (await db.query("SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS d")).rows[0].d as string);
+    const weekAgo = await withAdmin(async (db) => (await db.query("SELECT ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 6)::text AS d")).rows[0].d as string);
+
+    const day = (await api('GET', `/admin/tenants/${id}/bank-usage?group=day&from=${weekAgo}&to=${today}`)).body;
+    assert.equal(day.points.length, 7);
+    assert.deepEqual([day.points[0].period, day.points[0].uses, day.points[0].amount], [today, 3, 60000]); // mới trước
+    assert.equal(day.points[6].uses, 0);
+
+    const week = (await api('GET', `/admin/tenants/${id}/bank-usage?group=week&from=${today}&to=${today}`)).body;
+    assert.equal(week.points.length, 1);
+    assert.equal(week.points[0].uses, 3);
+    assert.equal(new Date(`${week.points[0].period}T00:00:00Z`).getUTCDay(), 1); // tuần bắt đầu thứ Hai
+
+    await api('PUT', `/admin/tenants/${id}/bank-billing`, { mode: 'per_use', monthlyFee: 0, perUseFee: 1000 });
+    const m = today.slice(0, 8) + '01';
+    const code = await withAdmin((db) => closeBankAddonMonth(db, id, m));
+    const month = (await api('GET', `/admin/tenants/${id}/bank-usage?group=month&from=${today}&to=${today}`)).body;
+    assert.equal(month.points[0].period, m);
+    assert.deepEqual([month.points[0].bill.invoiceCode, month.points[0].bill.total, month.points[0].bill.uses], [code, 3000, 3]);
+
+    const all = await api('GET', `/admin/bank-usage?group=day&from=${today}&to=${today}&search=ZZTUSAGE`);
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    assert.equal(all.headers.get('x-total-count'), '1');
+    assert.deepEqual([all.body.rows[0].code, all.body.rows[0].uses, all.body.rows[0].mode, all.body.rows[0].perUseFee, all.body.rows[0].source], ['ZZTUSAGE', 3, 'per_use', 1000, 'sepay']);
+    assert.ok(all.body.series[0].uses >= 3);
+
+    assert.equal((await api('GET', `/admin/tenants/${id}/bank-usage?group=day&from=${today}&to=${weekAgo}`)).status, 400);
+    assert.equal((await api('GET', '/admin/bank-usage?group=day&from=2024-01-01&to=2026-01-01')).status, 400);
+  });
+});
+
 describe('Nguồn nhận tiền: thông báo app MB trên máy Android', () => {
   const MB = 'TK 03xxx789|GD: +150,000VND 28/10/26 10:15 |SD: 1,234,567VND|ND: NGUYEN VAN A chuyen tien HD2610280001';
 

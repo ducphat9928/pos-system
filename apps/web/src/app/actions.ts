@@ -310,6 +310,23 @@ export async function setShopBankBilling(tenantId: string, input: { mode: BankBi
   return { ok: true, message: 'Đã lưu cách thu phí' };
 }
 
+/** Lượt tiền vào của shop theo ngày / tuần / tháng (thẻ trong trang shop). */
+export async function getTenantBankUsage(
+  tenantId: string,
+  group: 'day' | 'week' | 'month',
+  from: string,
+  to: string,
+): Promise<{ ok: true; points: unknown[] } | { ok: false; error: string }> {
+  try {
+    const qs = new URLSearchParams({ group, from, to });
+    const r = await backend<{ points: unknown[] }>(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-usage?${qs}`);
+    return { ok: true, points: r.points };
+  } catch (err) {
+    const e = toActionError(err);
+    return { ok: false, error: e.ok ? 'Lỗi' : e.error };
+  }
+}
+
 export async function deleteShopBankBilling(tenantId: string): Promise<ActionResult> {
   try {
     await backend(`/admin/tenants/${encodeURIComponent(tenantId)}/bank-billing`, { method: 'DELETE' });
